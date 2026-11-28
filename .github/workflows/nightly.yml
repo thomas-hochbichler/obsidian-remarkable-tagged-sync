@@ -1,5 +1,13 @@
 # The nightly measurement (ticket 14): what changed out there while nothing changed in here.
 #
+# No longer nightly. Since 2026-11-28 it runs once per release instead of every night, to stop
+# paying for cloud OCR on days that ship nothing. The trigger is the release commit reaching
+# `main`: the squash-merged bump touches `manifest.json`, which almost nothing else does. Its
+# verdict commit lands on top a few minutes later, and that commit is the one to tag
+# (docs/RELEASING.md, step 6): the release gate wants a verdict under 72 h old, and this is how
+# every release gets one. The name, the file and the `[nightly]` issues keep the old word so the
+# verdict's history and the release gate stay one series.
+#
 # Measuring jobs and one merge. `ocr` sends the fifteen committed reference pages through the
 # live cloud backends and scores them as character error rate; `vision` sends the same pages through
 # Apple's own OCR on a pinned macOS runner; `perf` times the heavy synthetic page on this fixed
@@ -24,14 +32,16 @@
 name: Nightly
 
 on:
-  schedule:
-    - cron: "0 3 * * *"
+  push:
+    branches: [main]
+    paths: [manifest.json]
+  # By hand, for a maintenance release (it reads `main`'s verdict) or after fixing a red part.
   workflow_dispatch:
 
 permissions:
   contents: write
   # For the standing `[nightly] ocr` issue the verdict job keeps: opened on a bad night, commented
-  # on while it stays bad, closed by the first green one -- plus the monthly drift comment.
+  # on while it stays bad, closed by the first green one -- plus the drift comment.
   issues: write
 
 jobs:
@@ -236,18 +246,18 @@ jobs:
               fi
             fi
           done
-      # Layer §7.2: the nightly of the 1st posts the 30-day table on the standing drift issue.
-      # One comment a month gets read; one a night gets muted.
-      - name: Post the monthly drift table
+      # Layer §7.2: every run posts the 7/30/90-day table on the standing drift issue. It used to
+      # be the nightly of the 1st only -- one comment a month gets read, one a night gets muted --
+      # but a run per release is rarer than either, and a date check would almost never fire.
+      - name: Post the drift table
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ "$(date -u +%d)" = "01" ] || exit 0
           title="OCR drift"
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
           if [ -z "$number" ]; then
-            number=$(gh issue create --title "$title" --body "Standing issue: the nightly of the 1st posts the 30-day drift table here." | grep -oE '[0-9]+$')
+            number=$(gh issue create --title "$title" --body "Standing issue: every measurement run posts the drift table here." | grep -oE '[0-9]+$')
           fi
           { echo '```'; node scripts/ocr-curve.mjs; echo '```'; } > /tmp/curve.md
           gh issue comment "$number" --body-file /tmp/curve.md

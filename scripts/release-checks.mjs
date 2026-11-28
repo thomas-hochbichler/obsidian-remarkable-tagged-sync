@@ -10,7 +10,7 @@
 //   node scripts/release-checks.mjs coverage [--write]      # needs a coverage run first
 //   node scripts/release-checks.mjs badges                  # same run, writes the shields files
 //   node scripts/release-checks.mjs disabled
-//   node scripts/release-checks.mjs nightly [--if-release]   # ci.yml: only on a release commit
+//   node scripts/release-checks.mjs nightly [--if-release]   # --if-release: release/1.10.x's ci.yml only
 //   node scripts/release-checks.mjs tag <version>           # before `git tag`: every gate the tag will meet
 //   node scripts/release-checks.mjs latest <version> <current Latest>   # release.yml: true or false
 //   node scripts/release-checks.mjs ocr-baseline [--write] [--accept <key> --because "<why>"]
@@ -554,10 +554,13 @@ function disabledTests() {
 // from the day it lands is the failure this rollout was ordered to avoid, so it waited until real
 // verdicts were being committed and the floors had been revised against their spread.
 //
-// In ci.yml it runs on a release commit only (`--if-release`, below): a stale verdict must not
+// In ci.yml it ran on a release commit only (`--if-release`, below): a stale verdict must not
 // turn `main` red for a reason no commit caused, but a release PR that is going to fail on the tag
 // should fail on the PR -- 1.10.0 spent two tags finding out. Never on a beta, because a beta is
-// very often the fix for whatever made the nightly red.
+// very often the fix for whatever made the nightly red. `main`'s ci.yml dropped it on 2026-11-28,
+// when the measurement moved from every night to the release commit reaching `main`: a release PR
+// now always sees the previous release's verdict. The tag pre-check still keeps a tag from being
+// spent on a bad verdict. `release/1.10.x` carries its own ci.yml, which still calls the flag.
 //
 // A maintenance release reads `main`'s verdict, under the same rules. The nightly commits to `main`
 // only and its secrets are limited to `main`, so the file on the branch goes stale the day the

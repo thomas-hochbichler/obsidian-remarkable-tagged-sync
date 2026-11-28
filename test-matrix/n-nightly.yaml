@@ -316,6 +316,13 @@
       file: scripts/nightly-merge.test.mjs
       test: "the commit subject > carries the Vision median too, since the OS can move it with nothing changed here"
 
+    - id: N5.8
+      scenario: The release commit's measurement lands on main and the release is tagged on it
+      expect: The commit subject carries no skip marker -- GitHub starts no workflow for a tag pushed on a commit that carries one
+      layer: unit
+      file: scripts/nightly-merge.test.mjs
+      test: "the commit subject > carries no skip marker, so the release can be tagged on the verdict commit"
+
 - feature: N6
   name: The OCR baseline and its change discipline
   code: scripts/ocr-baseline.mjs

@@ -158,15 +158,13 @@ jobs:
       - name: Version gate
         run: node scripts/release-checks.mjs version
 
-      # --- gate 2b: the nightly verdict, on a release commit only ------------------------------
+      # --- gate 2b: the nightly verdict -- not here any more -------------------------------------
       #
-      # release.yml runs this gate on the tag. Running it here too stops a release PR in a minute
-      # instead of the tag an hour later -- 1.10.0 spent two tags on a verdict that had been red
-      # for four nights. The script decides what a release commit is (the manifest version has its
-      # changelog section and no tag yet) and skips everywhere else, so a stale verdict never turns
-      # `main` red on its own.
-      - name: Nightly verdict (release commit only)
-        run: node scripts/release-checks.mjs nightly --if-release
+      # It used to run on the release commit, to stop a release PR before it cost a tag. Since the
+      # measurement runs once per release, triggered by that commit reaching `main` (nightly.yml),
+      # the verdict on a release PR is always the previous release's and always stale, so the gate
+      # would block every release PR. The tag pre-check (docs/RELEASING.md, step 6) still runs it
+      # before a tag is spent, and release.yml runs it on the tag.
 
       # --- gate 3: changelog (weak on purpose) -------------------------------------------------
       #
