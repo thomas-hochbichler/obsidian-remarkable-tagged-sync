@@ -16,7 +16,7 @@ enforce.
 | 3 | Rename the changelog heading | `## [Unreleased]` → `## [1.0.6] - 2026-08-01` |
 | 4 | Commit and push the branch | `git commit -am "Release 1.0.6" && git push -u origin release/1.0.6` |
 | 5 | Open the PR, wait for green, squash-merge | `gh pr create --title "Release 1.0.6"`, then `gh pr merge --squash --delete-branch` |
-| 6 | Pre-check, then tag the **merged** commit on `main` and push the tag | `git switch main && git pull --ff-only && node scripts/release-checks.mjs tag 1.0.6 && git tag 1.0.6 && git push origin 1.0.6` |
+| 6 | Wait for the measurement the merge started, pre-check, then tag its verdict commit on `main` and push the tag | `gh run watch --exit-status $(gh run list -w nightly.yml -L 1 --json databaseId -q '.[0].databaseId') && git switch main && git pull --ff-only && node scripts/release-checks.mjs tag 1.0.6 && git tag 1.0.6 && git push origin 1.0.6` |
 | 7 | Wait for the release workflow | it builds, attests, publishes and uploads |
 | 8 | **After** the tag: `npm run freeze-state`, in a PR of its own | rewrites `test-fixtures/legacy-state/` in place |
 
@@ -25,16 +25,22 @@ Details that matter:
 - **`main` takes no direct push.** A repository rule requires a pull request and the `verify`
   check, so the release commit goes the same way every other change does. `git push origin main`
   is rejected with `GH013`.
-- **The tag belongs on the squashed commit.** Squash-merging rewrites the commit, so tag only
-  after step 5 and after pulling `main` — a tag on the pre-merge commit points at something that
-  is not on `main`.
+- **The measurement runs once per release, not every night.** The squash-merged bump touches
+  `manifest.json`, and that push starts `nightly.yml` on `main`. It takes up to twenty minutes and
+  ends with a `chore(nightly): …` verdict commit on top of the release commit. The release gate
+  wants a verdict under 72 hours old, so the tag goes on that verdict commit, which is what step 6
+  waits for. The verdict commit carries no skip marker, so a tag on it starts the release workflow
+  like any other.
+- **The tag belongs on `main`'s tip after the measurement.** Squash-merging rewrites the commit,
+  so tag only after step 5 and after pulling `main` — a tag on the pre-merge commit points at
+  something that is not on `main`.
 - **The pre-check is step 6, not optional.** `release-checks.mjs tag` runs the version, changelog
   and nightly gates on the tree the tag will carry, and refuses two commits no workflow can
-  report on: one whose message carries a skip marker (the nightly's verdict commit — GitHub then
-  starts *no* workflow for the tag push, silently) and one that is not `origin/main` (for a 1.10.x
-  version: `origin/release/1.10.x`, see *Maintenance releases*). If the nightly landed after your
-  release commit, merge one ordinary commit and tag that. 1.10.0 spent three tags on these before
-  the check existed.
+  report on: one whose message carries a skip marker (a coverage-badge commit, for example —
+  GitHub then starts *no* workflow for the tag push, silently) and one that is not `origin/main`
+  (for a 1.10.x version: `origin/release/1.10.x`, see *Maintenance releases*). 1.10.0 spent three
+  tags on these before the check existed. If the pre-check calls the verdict stale, the
+  measurement has not landed yet: wait for it, pull, and run the pre-check again.
 
 - **Bump `package-lock.json` by running `npm install`** (or `npm i --package-lock-only`) after
   editing `package.json` — never by hand-editing it. Two version fields and the license must all
@@ -74,7 +80,7 @@ after a failure.
 | 2 | git author email | ✅ | — |
 | 3 | version consistency across the four files, and the frozen state | ✅ | ✅ **plus tag == version** |
 | 4 | changelog | ✅ weaker — see below | ✅ hard |
-| 4b | nightly verdict (`.nightly-verdict.json`, 72 h window) | ✅ release commit only | ✅ |
+| 4b | nightly verdict (`.nightly-verdict.json`, 72 h window) | — (the tag pre-check runs it) | ✅ |
 | 5 | lint ratchet | ✅ | ✅ |
 | 6 | `tsc -noEmit` + 1805 tests | ✅ | ✅ |
 | 7 | build | ✅ | ✅ |
@@ -176,7 +182,7 @@ The steps:
 | 2 | Cherry-pick it onto the branch | `git switch release/1.10.x && git pull --ff-only && git cherry-pick <sha>` |
 | 3 | Bump the four files to 1.10.N (`"1.10.N": "1.5.7"`, the floor stays), rename the changelog heading, commit | as in the eight steps; no pull request, the branch has no ruleset |
 | 4 | Push and wait for the branch's CI to go green | `git push && gh run watch` |
-| 5 | Audit, pre-check, tag, push the tag | `npm audit --audit-level=moderate && node scripts/release-checks.mjs tag 1.10.N && git tag 1.10.N && git push origin 1.10.N` |
+| 5 | Measure `main`, then audit, pre-check, tag, push the tag | `gh workflow run nightly.yml --ref main`, wait for it (`gh run watch --exit-status`), then `npm audit --audit-level=moderate && node scripts/release-checks.mjs tag 1.10.N && git tag 1.10.N && git push origin 1.10.N` |
 | 6 | Wait for the release workflow | the same `release.yml` |
 | 7 | **After** the release exists: a pull request on `main` | the table above, plus `CHANGELOG.md` |
 
@@ -193,7 +199,9 @@ Details that matter:
   the branch's last pick fails the tag even when `main` is clean.
 - **The nightly verdict is `main`'s.** The nightly commits to `main` only and its secrets are limited
   to `main`, so the file on the branch is always stale; a 1.10.x version reads `origin/main`'s, by the
-  same rules, and still fails by default. It says the outside world is fine. It says nothing about
+  same rules, and still fails by default. `main` is measured only when its own release commit lands,
+  so step 5 starts a measurement by hand. The branch's own CI still runs the verdict gate on the
+  release commit and stays red on it until that measurement is in. It says the outside world is fine. It says nothing about
   the branch's own speed or Vision result, which is one more reason for main first: the fix has been
   through a night there if it has waited for one. A catastrophe on `main` blocks the branch too, even
   one only `main`'s newer code caused: repair `main`, re-run the nightly, then tag.
@@ -239,7 +247,7 @@ gh attestation verify main.js --repo thomas-hochbichler/obsidian-remarkable-tagg
 | Situation | What to do |
 |---|---|
 | The run failed and **no release exists** | delete the tag, fix it, re-tag the **same** version |
-| It failed on the **nightly verdict** | `node scripts/release-checks.mjs nightly` names the part; a backend's reason sits in `.nightly-verdict.json` at `parts.ocr.detail.backends.<key>.reason` (a large file — query it, do not print it). Fix the backend list in `tests/support/nightly/ocr.ts` if a provider is the cause, `gh workflow run nightly.yml --ref main`, then tag the commit *after* the verdict commit (step 6's pre-check says which) |
+| It failed on the **nightly verdict** | `node scripts/release-checks.mjs nightly` names the part; a backend's reason sits in `.nightly-verdict.json` at `parts.ocr.detail.backends.<key>.reason` (a large file — query it, do not print it). Fix the backend list in `tests/support/nightly/ocr.ts` if a provider is the cause, `gh workflow run nightly.yml --ref main`, then tag the new verdict commit (step 6's pre-check confirms it) |
 | A release **exists** | never touch it — bump to the next version |
 
 ```bash

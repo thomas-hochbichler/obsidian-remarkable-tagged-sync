@@ -41,7 +41,11 @@ export function mergeParts({ parts, previous, now, run }) {
 	return { schema: 1, commit: run.commit, runId: run.runId, runUrl: run.runUrl, parts: merged };
 }
 
-/** `chore(nightly): ocr pass (median CER 3.9 %) · perf pass (render 210 ms) · vision pass (median CER 17.4 %, layer 87.2 % placed) [skip ci]` */
+/** `chore(nightly): ocr pass (median CER 3.9 %) · perf pass (render 210 ms) · vision pass (median CER 17.4 %, layer 87.2 % placed)`
+ *
+ * No skip marker: the release is tagged on this commit, and GitHub starts no workflow for a tag
+ * pushed on a commit that carries one. CI runs on it instead, which is cheap now that the
+ * measurement runs once per release rather than every night. */
 export function commitSubject(verdict) {
 	const pieces = PARTS.map((name) => {
 		const part = verdict.parts[name];
@@ -59,7 +63,7 @@ export function commitSubject(verdict) {
 		if (name === "perf" && typeof renderMs === "number") numbers.push(`render ${Math.round(renderMs)} ms`);
 		return `${name} ${part.status}${numbers.length === 0 ? "" : ` (${numbers.join(", ")})`}`;
 	});
-	return `chore(nightly): ${pieces.join(" · ")} [skip ci]`;
+	return `chore(nightly): ${pieces.join(" · ")}`;
 }
 
 function main() {
