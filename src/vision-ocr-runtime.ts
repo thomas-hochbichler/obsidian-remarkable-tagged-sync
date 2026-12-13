@@ -84,7 +84,6 @@ function nodeRequire(id: "path"): typeof import("path");
 function nodeRequire(id: "child_process"): typeof import("child_process");
 function nodeRequire(id: string): unknown {
 	if (!Platform.isDesktop) throw new Error("Tagged Sync: node modules are desktop-only");
-	// eslint-disable-next-line @typescript-eslint/no-require-imports -- Deliberate: a static import would load node modules on mobile, where they do not exist. The desktop guard above is the whole point of this function.
 	const loaded: unknown = require(id);
 	return loaded;
 }

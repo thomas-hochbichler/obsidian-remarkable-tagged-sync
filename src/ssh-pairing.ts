@@ -32,7 +32,6 @@ function nodeRequire(id: "crypto"): typeof import("crypto");
 function nodeRequire(id: "net"): typeof import("net");
 function nodeRequire(id: string): unknown {
 	if (!Platform.isDesktop) throw new Error("Tagged Sync: connecting to a device directly is desktop-only");
-	// eslint-disable-next-line @typescript-eslint/no-require-imports -- Deliberate: see local-ocr-runtime.
 	const loaded: unknown = require(id);
 	return loaded;
 }

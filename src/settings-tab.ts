@@ -117,6 +117,13 @@ const SET_RULES: Record<string, (typed: string) => unknown> = {
 };
 
 /**
+ * What a `SET_RULES` key's control handed over, as the text its rule reads. Those are text and secret
+ * controls, so a string or, from a cleared Keychain picker, `null`; a number or boolean is written out
+ * as it always was, and nothing else is text.
+ */
+const controlText = (value: unknown): string => (typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "");
+
+/**
  * *Tablet*'s key, read and written apart from the rest: it shows the guess until a pick and stores
  * only the pick (send spec §7). `"auto"` is never offered.
  */
@@ -285,7 +292,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		const [head, sub] = key.split(".");
 		const data = this.plugin.data as unknown as Record<string, unknown>;
 		if (!(head in data) || (sub !== undefined && !(sub in (data[head] as object)))) throw new Error(`Tagged Sync: no setting "${key}"`);
-		const stored = key in SET_RULES ? SET_RULES[key](String(value ?? "")) : value;
+		const stored = key in SET_RULES ? SET_RULES[key](controlText(value)) : value;
 		// *Tablet* shows the guess, so the guess is no reason to skip: picking the tablet it shows is a pick.
 		if ((key === TABLET_KEY ? this.plugin.data.vaultSend.tablet : this.getControlValue(key)) === stored) return;
 		// The next sync makes notes due if a switch still differs then (`settleMarginNotesChoice`,

@@ -15,7 +15,6 @@ import { Platform } from "obsidian";
 
 function nodeCrypto(): typeof import("crypto") {
 	if (!Platform.isDesktop) throw new Error("Tagged Sync: hashing a file is desktop-only");
-	// eslint-disable-next-line @typescript-eslint/no-require-imports -- Deliberate: see the file header.
 	const loaded: unknown = require("crypto");
 	return loaded as typeof import("crypto");
 }

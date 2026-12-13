@@ -100,6 +100,12 @@ const NOTHING: ZoteroNoteParts = { line: null, links: {}, keys: { zoteroKey: nul
  */
 const keysUnknown: ZoteroKeys = {};
 
+/** A document matched to its attachment, and the link that says so. */
+interface Identified {
+	readonly attachment: ZoteroAttachment;
+	readonly link: ZoteroLink;
+}
+
 export interface ZoteroPass {
 	/** The Zotero half for one written note. Never throws, whatever Zotero does. */
 	run(unit: ZoteroUnit): Promise<ZoteroNoteParts>;
@@ -267,7 +273,10 @@ export function createZoteroPass(deps: ZoteroPassDeps): ZoteroPass {
 	const libraryOn = (library: ZoteroLibrary): boolean => deps.client.libraries.some((enabled) => sameLibrary(enabled, library));
 
 	/** Which attachment this document is, asking the user at most once (§2.3). `null` = no Zotero part. */
-	const identify = async (unit: ZoteroUnit): Promise<{ attachment: ZoteroAttachment; link: ZoteroLink } | "gone" | "off" | null> => {
+	// Built through a function typed as the object alone: written in place, against a return type that
+	// also holds "gone" and "off", the `link` key reads as the deprecated String.prototype.link.
+	const identified = (attachment: ZoteroAttachment, link: ZoteroLink): Identified => ({ attachment, link });
+	const identify = async (unit: ZoteroUnit): Promise<Identified | "gone" | "off" | null> => {
 		const links = deps.links();
 		const link = linkFor(links, unit.docId);
 		const declined = wasDeclined(links, unit.docId);
@@ -289,8 +298,8 @@ export function createZoteroPass(deps: ZoteroPassDeps): ZoteroPass {
 
 		if (match.kind === "none") return null;
 		if (match.kind === "gone") return "gone";
-		if (match.kind === "linked") return { attachment: match.attachment, link: link! };
-		if (match.kind === "link") return { attachment: match.attachment, link: await store(unit, match.attachment, "hash") };
+		if (match.kind === "linked") return identified(match.attachment, link!);
+		if (match.kind === "link") return identified(match.attachment, await store(unit, match.attachment, "hash"));
 
 		// A question, and only where there is somebody to answer it.
 		if (deps.ask === undefined) return null;
@@ -310,7 +319,7 @@ export function createZoteroPass(deps: ZoteroPassDeps): ZoteroPass {
 			await deps.saveLinks(withDeclinedLink(deps.links(), unit.docId));
 			return null;
 		}
-		return { attachment: chosen, link: await store(unit, chosen, null) };
+		return identified(chosen, await store(unit, chosen, null));
 	};
 
 	/** Writes a new link. `matchedBy` records a link the user was never asked about -- see {@link ZoteroLink.matchedBy}. */

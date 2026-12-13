@@ -10,15 +10,15 @@
  * internals: `@electron/remote` is deprecated, gated, and not something a plugin should be reaching
  * through for one dialog.
  *
- * `document` is a parameter with a default rather than a global reference, so the picker's logic is
- * testable without a DOM. The default is evaluated only when a caller leaves it out.
+ * The document is a parameter with a default rather than a global reference, so the picker's logic is
+ * testable without a DOM. The default, `activeDocument`, is the window the user is working in (a
+ * popout's own, not the main window's), and is evaluated only when a caller leaves it out.
  */
 
 import { Platform } from "obsidian";
 
 function nodeFs(): typeof import("fs") {
 	if (!Platform.isDesktop) throw new Error("Tagged Sync: reading a file by path is desktop-only");
-	// eslint-disable-next-line @typescript-eslint/no-require-imports -- Deliberate: see the file header.
 	const loaded: unknown = require("fs");
 	return loaded as typeof import("fs");
 }
@@ -59,7 +59,7 @@ export interface FilePicker {
  * promise that never settles when there is no choice -- and the caller is a send the user is
  * standing in front of. Both handlers resolve, and the first one to arrive wins.
  */
-export function pickPdfFile(picker: FilePicker = document): Promise<Uint8Array | null> {
+export function pickPdfFile(picker: FilePicker = activeDocument): Promise<Uint8Array | null> {
 	return new Promise((resolve) => {
 		const input = picker.createElement("input");
 		input.type = "file";

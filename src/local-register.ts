@@ -416,7 +416,6 @@ if (offeredOnThisPlatform()) {
 		unavailableLabel() {
 			const block = blockForThisMachine();
 			if (block) {
-				// eslint-disable-next-line @typescript-eslint/no-require-imports -- Desktop-guarded above by blockForThisMachine.
 				const platform = Platform.isDesktop ? (require("os") as typeof import("os")).platform() : "";
 				return localModelUnavailableLabel(block, platform);
 			}
