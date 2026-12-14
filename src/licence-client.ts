@@ -17,6 +17,18 @@ import { type Fetch, obsidianFetch } from "./obsidian-fetch";
 const POLAR_API = "https://api.polar.sh/v1/customer-portal/license-keys";
 
 /**
+ * The Polar API version every call asks for (issue #293).
+ *
+ * Without a `Polar-Version` header Polar answers with whatever version is current that day, so the
+ * contract this file relies on -- 404 for every validate failure, 403 for both a full and a dead key
+ * on activate, the `{ error, detail }` body, the `id` an activation returns -- would change under a
+ * released plugin the day Polar promotes a new version (2027-01 on January 11, 2027), with no
+ * release of ours involved. Pinned, a move to a newer version is a change here, made after checking
+ * that version's reference, and shipped like any other.
+ */
+export const POLAR_API_VERSION = "2026-10";
+
+/**
  * Public identifier of the Polar organization selling Tagged Sync Pro. Not a secret, and not a
  * credential: it only says which organization's keys to look up.
  */
@@ -95,7 +107,7 @@ export function createPolarLicenceApi(
 		withTimeout(
 			fetchImpl(`${POLAR_API}/${path}`, {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
+				headers: { "Content-Type": "application/json", "Polar-Version": POLAR_API_VERSION },
 				body: JSON.stringify({ organization_id: organizationId, ...body }),
 			}),
 			timeoutMs,
