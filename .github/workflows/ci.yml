@@ -115,6 +115,13 @@ jobs:
               || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           EXPECTED: thomas@hochbichler.com
+          # The branch's own tip. On a pull request HEAD is not the branch: actions/checkout checks
+          # out GitHub's test merge of it into `main` (refs/pull/<n>/merge), and GitHub authors that
+          # commit as the PR's author. On a Dependabot PR that is dependabot[bot], so once a human
+          # pushed a fix the actor check above no longer stood down and the gate failed a commit
+          # nobody wrote (PR #291, 2026-12-13). The head SHA is that merge's second parent and is
+          # already fetched. On a push it is HEAD.
+          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # What this branch ADDS to `main` -- which is the set of commits it has to answer for, on
           # a push and on a pull request alike. It used to be "what this push added", and that was
@@ -128,11 +135,11 @@ jobs:
           # first-push fallback `HEAD~0..HEAD` is an empty range, so the case it was written for --
           # a brand new branch -- was the one case that checked nothing at all.
           if git fetch --no-tags --quiet origin main && git rev-parse --verify --quiet FETCH_HEAD >/dev/null; then
-            range="FETCH_HEAD..HEAD"
+            range="FETCH_HEAD..$TIP"
           else
             # `main` is out of reach (a fork's first sync, a network blip). The tip is still worth
             # checking, and checking one commit beats checking none.
-            range="-1"
+            range="-1 $TIP"
           fi
           echo "checking authors in $range"
           bad=0
