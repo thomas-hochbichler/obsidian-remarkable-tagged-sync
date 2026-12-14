@@ -150,10 +150,13 @@ unfixable runtime finding is answered with an `overrides` entry in `package.json
 the dependency. A red audit step is read, not retried: an advisory-endpoint outage exits with the
 same code as a finding.
 
-`minimatch` sits in `overrides` at 11.0.1 for this reason: GHSA-g3hv-75wg-m249 (moderate, dev tooling
-only) names everything below it, and ESLint's plugins ask for versions 3 to 10, so no update could
+`minimatch` sits in `overrides` for this reason: GHSA-g3hv-75wg-m249 (moderate, dev tooling
+only) names everything below 11.0.1, and ESLint's plugins ask for versions 3 to 10, so no update could
 clear it and no release could pass the gate. With the override ESLint reported the same findings over
-the same files as without it. Drop the entry once the tree asks for 11 on its own.
+the same files as without it. Drop the entry once the tree asks for 11 on its own. The pin is exact,
+so Dependabot cannot move it ("latest resolvable version" stays at the pin and the security update
+fails): when a new minimatch advisory lands, raise the pin by hand. It went from 11.0.1 to 11.0.10
+for GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4.
 
 Locally, the same two commands run on demand. There is no pre-push hook for them on purpose.
 
