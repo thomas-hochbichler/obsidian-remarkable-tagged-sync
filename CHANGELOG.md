@@ -17,6 +17,9 @@ workflow publishes the section as the GitHub release body. See
 - **The file dialog opens in the window you are working in.** When a paper sent to your reMarkable
   has no copy Zotero can hand over, Tagged Sync asks you to pick the PDF. Started from a pop-out
   window, that dialog now belongs to the pop-out rather than to Obsidian's main window.
+- **The Pro licence check keeps working when Polar changes its API.** Polar makes a new API
+  version the default on January 11, 2027. Tagged Sync now asks for the version its licence check
+  was built against (2026-10), so validating, activating and freeing a licence behave as before.
 
 ## [1.12.1] - 2026-11-17
 

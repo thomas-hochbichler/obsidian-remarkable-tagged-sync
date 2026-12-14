@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPolarLicenceApi, LICENCE_TIMEOUT_MS } from "./licence-client";
+import { createPolarLicenceApi, LICENCE_TIMEOUT_MS, POLAR_API_VERSION } from "./licence-client";
 
 const ORG = "org_123";
 
@@ -13,9 +13,13 @@ vi.stubGlobal("window", {
 
 /** Answers each call in turn, and records what was asked. */
 function stubFetch(...responses: Response[]) {
-	const calls: { url: string; body: Record<string, unknown> }[] = [];
+	const calls: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
 	const impl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-		calls.push({ url: String(input), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+		calls.push({
+			url: String(input),
+			headers: new Headers(init?.headers),
+			body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+		});
 		const next = responses.shift();
 		if (next === undefined) throw new Error("unexpected extra request");
 		return next;
@@ -137,6 +141,30 @@ describe("activate", () => {
 		expect(await createPolarLicenceApi(ORG, impl).activate("TSPRO-1", "v")).toEqual({
 			outcome: "activation-limit",
 		});
+	});
+});
+
+// Issue #293. Without the header Polar answers in whatever version is current that day, so the
+// contract the tests above pin down would move under a released plugin on Polar's schedule.
+describe("the Polar API version", () => {
+	it("is sent on both validate calls", async () => {
+		const { impl, calls } = stubFetch(status(404), ok());
+		await createPolarLicenceApi(ORG, impl).validate("TSPRO-1", "act_1");
+		expect(calls).toHaveLength(2);
+		for (const call of calls) expect(call.headers.get("Polar-Version")).toBe("2026-10");
+	});
+
+	it("is sent on activate, next to the content type", async () => {
+		const { impl, calls } = stubFetch(ok({ id: "act_1" }));
+		await createPolarLicenceApi(ORG, impl).activate("TSPRO-1", "My vault");
+		expect(calls[0].headers.get("Polar-Version")).toBe(POLAR_API_VERSION);
+		expect(calls[0].headers.get("Content-Type")).toBe("application/json");
+	});
+
+	it("is sent on deactivate", async () => {
+		const { impl, calls } = stubFetch(status(204));
+		await createPolarLicenceApi(ORG, impl).deactivate("TSPRO-1", "act_1");
+		expect(calls[0].headers.get("Polar-Version")).toBe("2026-10");
 	});
 });
 

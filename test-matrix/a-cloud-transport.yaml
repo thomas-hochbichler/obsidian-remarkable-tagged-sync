@@ -281,6 +281,33 @@
       test: "a licence server that never answers > does not leave a timer running behind a call that answered in time"
 
 
+- feature: I18
+  name: The licence check asks Polar for the API version it was built against
+  code: src/licence-client.ts
+  tier: pro
+  scenarios:
+    - id: I18.1
+      scenario: A validate that is re-asked without the activation (two requests)
+      expect: Both carry the `Polar-Version` header, set to 2026-10. Without the header Polar answers in whatever version is current that day, so the 404 contract the re-ask relies on would move under a released plugin on Polar's schedule (2027-01 becomes the default on January 11, 2027 -- issue #293)
+      layer: unit
+      file: src/licence-client.test.ts
+      test: "the Polar API version > is sent on both validate calls"
+
+    - id: I18.2
+      scenario: An activation from the paste field
+      expect: Carries the pinned version, and the JSON content type is still there beside it -- the 403 wording that tells a full licence from a withdrawn one is read under that version
+      layer: unit
+      file: src/licence-client.test.ts
+      test: "the Polar API version > is sent on activate, next to the content type"
+
+    - id: I18.3
+      scenario: Freeing this vault's slot
+      expect: Carries the pinned version too, so no call to Polar is left on the unpinned default
+      layer: unit
+      file: src/licence-client.test.ts
+      test: "the Polar API version > is sent on deactivate"
+
+
 - feature: A9
   name: Where the notes come from is a seam, not an assumption
   code: src/transport.ts
