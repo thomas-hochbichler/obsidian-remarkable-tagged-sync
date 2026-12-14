@@ -37,7 +37,6 @@ function nodeRequire(id: "fs"): typeof import("fs");
 function nodeRequire(id: "path"): typeof import("path");
 function nodeRequire(id: string): unknown {
 	if (!Platform.isDesktop) throw new Error("Tagged Sync: node modules are desktop-only");
-	// eslint-disable-next-line @typescript-eslint/no-require-imports -- Deliberate: see the doc comment.
 	const loaded: unknown = require(id);
 	return loaded;
 }

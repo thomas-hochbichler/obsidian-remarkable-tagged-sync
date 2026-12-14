@@ -293,7 +293,7 @@ describe("sending a paper", () => {
 	// dialog they close is an answer, and the send stops without a failure.
 	it("asks for the file when neither connection can produce it, and stops when that is closed", async () => {
 		const input = { type: "", accept: "", onchange: null as (() => void) | null, oncancel: null as (() => void) | null, files: null, click: () => input.oncancel?.() };
-		vi.stubGlobal("document", { createElement: () => input });
+		vi.stubGlobal("activeDocument", { createElement: () => input });
 		const harnessed = harness({ client: fakeClient({ fileBytes: async () => null }) });
 
 		await sendThrough(harnessed);

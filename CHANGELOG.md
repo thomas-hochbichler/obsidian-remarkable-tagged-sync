@@ -12,6 +12,12 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+### Fixed
+
+- **The file dialog opens in the window you are working in.** When a paper sent to your reMarkable
+  has no copy Zotero can hand over, Tagged Sync asks you to pick the PDF. Started from a pop-out
+  window, that dialog now belongs to the pop-out rather than to Obsidian's main window.
+
 ## [1.12.1] - 2026-11-17
 
 ### Fixed
