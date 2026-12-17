@@ -12,6 +12,8 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-17
+
 ### Fixed
 
 - **The file dialog opens in the window you are working in.** When a paper sent to your reMarkable
@@ -19,7 +21,8 @@ workflow publishes the section as the GitHub release body. See
   window, that dialog now belongs to the pop-out rather than to Obsidian's main window.
 - **The Pro licence check keeps working when Polar changes its API.** Polar makes a new API
   version the default on January 11, 2027. Tagged Sync now asks for the version its licence check
-  was built against (2026-10), so validating, activating and freeing a licence behave as before.
+  was built against (2026-10), so checking a licence, activating it and freeing a vault's slot
+  behave as before.
 - **A licence server answer that is not about your key no longer ends Pro.** Polar answers
   "not found" both for a key it does not know and for an API version it has retired. Tagged Sync
   now only treats the first as a verdict on your key. Anything else counts as no answer, which
