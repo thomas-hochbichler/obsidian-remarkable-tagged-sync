@@ -229,7 +229,6 @@ src/licence-client.test.ts :: activate > returns the activation id Polar issued
 src/licence-client.test.ts :: deactivate > names the activation to free
 src/licence-client.test.ts :: validate > asks nothing further when the answer is yes
 src/licence-client.test.ts :: validate > calls the key dead only when it fails on its own too
-src/licence-client.test.ts :: validate > falls back to unknown-key when the body cannot be read
 src/licence-client.test.ts :: validate > re-asks without the activation, and treats an answer as a freed slot
 src/licence-client.test.ts :: validate > sends the key, the activation and the public organization id
 src/licence-client.test.ts :: validate > tells a withdrawn key apart from one that never existed

@@ -31,11 +31,16 @@ const ok = (body: unknown = {}) => new Response(JSON.stringify(body), { status: 
 const status = (code: number) => new Response(null, { status: code });
 
 // Polar's real bodies, copied from live calls on 2026-08-14. The two 404s differ only in `detail`.
-const NEVER_EXISTED = new Response(JSON.stringify({ error: "ResourceNotFound", detail: "Not found" }), { status: 404 });
+const neverExisted = () =>
+	new Response(JSON.stringify({ error: "ResourceNotFound", detail: "Not found" }), { status: 404 });
 const REVOKED_404 = new Response(
 	JSON.stringify({ error: "ResourceNotFound", detail: "License key is no longer active." }),
 	{ status: 404 },
 );
+// Copied from a live call on 2026-12-17 with `Polar-Version: 1999-01`. Polar answers 404 for an API
+// version it does not know or has removed -- the pinned one, once its time is up -- and this body
+// has no `error`, where every 404 about a key says `ResourceNotFound`.
+const unknownVersion = () => new Response(JSON.stringify({ detail: "Not Found" }), { status: 404 });
 const REVOKED_403 = new Response(
 	JSON.stringify({
 		error: "NotPermitted",
@@ -72,7 +77,7 @@ describe("validate", () => {
 	});
 
 	it("calls the key dead only when it fails on its own too", async () => {
-		const { impl } = stubFetch(status(404), NEVER_EXISTED);
+		const { impl } = stubFetch(status(404), neverExisted());
 		expect(await createPolarLicenceApi(ORG, impl).validate("TSPRO-1", "act_1")).toBe("unknown-key");
 	});
 
@@ -82,10 +87,18 @@ describe("validate", () => {
 		expect(await createPolarLicenceApi(ORG, impl).validate("TSPRO-1", "act_1")).toBe("withdrawn");
 	});
 
-	// The fallback must be the blunter sentence, never a wrong claim that someone was refunded.
-	it("falls back to unknown-key when the body cannot be read", async () => {
+	// A 404 that is not Polar's own answer about a key -- a gateway page, say -- is no verdict. It
+	// used to count as one, and an unknown key revokes Pro.
+	it("treats a 404 it cannot read as no answer", async () => {
 		const { impl } = stubFetch(status(404), new Response("<html>gateway</html>", { status: 404 }));
-		expect(await createPolarLicenceApi(ORG, impl).validate("TSPRO-1", "act_1")).toBe("unknown-key");
+		expect(await createPolarLicenceApi(ORG, impl).validate("TSPRO-1", "act_1")).toBe("unreachable");
+	});
+
+	// Issue #299. Once Polar removes the pinned version, every validate answers 404. Read as an
+	// unknown key, that would revoke Pro for every buyer on the same day.
+	it("keeps Pro when Polar no longer knows the pinned API version", async () => {
+		const { impl } = stubFetch(unknownVersion(), unknownVersion());
+		expect(await createPolarLicenceApi(ORG, impl).validate("TSPRO-1", "act_1")).toBe("unreachable");
 	});
 
 	// Anything that is not a clear 404 is silence, and silence never locks Pro.
@@ -115,10 +128,16 @@ describe("activate", () => {
 	});
 
 	it("maps 404 to an unknown key", async () => {
-		const gone = stubFetch(status(404));
+		const gone = stubFetch(neverExisted());
 		expect(await createPolarLicenceApi(ORG, gone.impl).activate("TSPRO-1", "v")).toEqual({
 			outcome: "unknown-key",
 		});
+	});
+
+	// Issue #299. Someone pasting a good key must not be told it does not exist.
+	it("does not call a key unknown when Polar no longer knows the pinned API version", async () => {
+		const { impl } = stubFetch(unknownVersion());
+		expect(await createPolarLicenceApi(ORG, impl).activate("TSPRO-1", "v")).toEqual({ outcome: "unreachable" });
 	});
 
 	// Polar refuses with 403 both when the slots are full and when the key is no longer active. Told
