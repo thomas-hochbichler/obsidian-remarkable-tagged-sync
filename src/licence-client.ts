@@ -24,7 +24,8 @@ const POLAR_API = "https://api.polar.sh/v1/customer-portal/license-keys";
  * on activate, the `{ error, detail }` body, the `id` an activation returns -- would change under a
  * released plugin the day Polar promotes a new version (2027-01 on January 11, 2027), with no
  * release of ours involved. Pinned, a move to a newer version is a change here, made after checking
- * that version's reference, and shipped like any other.
+ * that version's reference, and shipped like any other. It must ship before Polar removes the pinned
+ * version; if it does not, the check falls silent rather than revoking Pro (see `isKeyVerdict`).
  */
 export const POLAR_API_VERSION = "2026-10";
 
@@ -37,6 +38,20 @@ export const POLAR_ORGANIZATION_ID = "e1f4bd71-6fb3-4f0f-a602-f42985a89e15";
 /** Polar's wording for a key that exists and cannot be used. Read, never relied on — see below. */
 const NOT_ACTIVE = "no longer active";
 
+/** The documented `error` of every 404 Polar sends about a key (schema `ResourceNotFound`). */
+const KEY_NOT_FOUND = "ResourceNotFound";
+
+type ErrorBody = { error?: unknown; detail?: unknown };
+
+/** The error body, or an empty one when it is not JSON. A body can be read once, so read it here. */
+async function errorBody(response: Response): Promise<ErrorBody> {
+	try {
+		return (await response.json()) as ErrorBody;
+	} catch {
+		return {};
+	}
+}
+
 /**
  * Whether the error body says what we are asking about.
  *
@@ -46,18 +61,27 @@ const NOT_ACTIVE = "no longer active";
  * Polar rewords the message this falls back to the older, blunter wording rather than to a wrong
  * claim. Nothing about locking, unlocking or storing state depends on it.
  */
-async function detailSays(response: Response, phrase: string): Promise<boolean> {
-	try {
-		const body = (await response.json()) as { detail?: unknown };
-		return typeof body.detail === "string" && body.detail.includes(phrase);
-	} catch {
-		return false;
-	}
+function detailSays(body: ErrorBody, phrase: string): boolean {
+	return typeof body.detail === "string" && body.detail.includes(phrase);
+}
+
+/**
+ * ⚠️ Whether a 404 is Polar's verdict on the key, or a 404 about something else (issue #299).
+ *
+ * Polar also answers 404 for an API version it does not know, and the pinned version is removed one
+ * quarter after it stops being the default. That 404 carries no `error` (a live call on 2026-12-17
+ * gave `{"detail":"Not Found"}`). Read as an unknown key it would revoke Pro for every buyer on the
+ * same day. Unlike `detail`, `error` is documented, so a 404 without it is no answer at all.
+ */
+function isKeyVerdict(body: ErrorBody): boolean {
+	return body.error === KEY_NOT_FOUND;
 }
 
 /** A 404 from validate: Polar answers the same for a key that never existed and one that is dead. */
 async function deadKeyReason(response: Response): Promise<LicenceOutcome> {
-	return (await detailSays(response, NOT_ACTIVE)) ? "withdrawn" : "unknown-key";
+	const body = await errorBody(response);
+	if (!isKeyVerdict(body)) return "unreachable";
+	return detailSays(body, NOT_ACTIVE) ? "withdrawn" : "unknown-key";
 }
 
 /**
@@ -155,11 +179,13 @@ export function createPolarLicenceApi(
 				if (typeof body.id !== "string") return { outcome: "unreachable" };
 				return { outcome: "valid", activationId: body.id };
 			}
-			if (response.status === 404) return { outcome: "unknown-key" };
+			if (response.status === 404) {
+				return { outcome: isKeyVerdict(await errorBody(response)) ? "unknown-key" : "unreachable" };
+			}
 			// The remaining 403 causes are all about activations, so an unreadable body lands on the
 			// limit message -- which is what this said before the body was read at all.
 			if (response.status === 403) {
-				return { outcome: (await detailSays(response, NOT_ACTIVE)) ? "withdrawn" : "activation-limit" };
+				return { outcome: detailSays(await errorBody(response), NOT_ACTIVE) ? "withdrawn" : "activation-limit" };
 			}
 			return { outcome: "unreachable" };
 		},
