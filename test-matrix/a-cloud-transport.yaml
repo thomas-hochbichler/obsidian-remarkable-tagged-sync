@@ -280,6 +280,27 @@
       file: src/licence-client.test.ts
       test: "a licence server that never answers > does not leave a timer running behind a call that answered in time"
 
+    - id: I8.6
+      scenario: Polar no longer knows the pinned API version (removed after its deprecation quarter), so both validate calls answer 404 with a body that has no `error`
+      expect: "`unreachable`, and Pro keeps working on the last good verdict. Read as an unknown key, it would revoke Pro for every buyer on the same day (issue #299)"
+      layer: unit
+      file: src/licence-client.test.ts
+      test: "validate > keeps Pro when Polar no longer knows the pinned API version"
+
+    - id: I8.7
+      scenario: The same, on an activation from the paste field
+      expect: "`unreachable`, so the key is kept and activated later -- the buyer is not told their key does not exist"
+      layer: unit
+      file: src/licence-client.test.ts
+      test: "activate > does not call a key unknown when Polar no longer knows the pinned API version"
+
+    - id: I8.8
+      scenario: The key-alone validate answers 404 with a body that is not Polar's (a gateway page)
+      expect: "`unreachable`. Only a 404 whose body says `ResourceNotFound` is a verdict about the key; this one used to count as an unknown key and revoke Pro"
+      layer: unit
+      file: src/licence-client.test.ts
+      test: "validate > treats a 404 it cannot read as no answer"
+
 
 - feature: I18
   name: The licence check asks Polar for the API version it was built against

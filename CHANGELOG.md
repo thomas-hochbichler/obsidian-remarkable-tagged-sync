@@ -20,6 +20,10 @@ workflow publishes the section as the GitHub release body. See
 - **The Pro licence check keeps working when Polar changes its API.** Polar makes a new API
   version the default on January 11, 2027. Tagged Sync now asks for the version its licence check
   was built against (2026-10), so validating, activating and freeing a licence behave as before.
+- **A licence server answer that is not about your key no longer ends Pro.** Polar answers
+  "not found" both for a key it does not know and for an API version it has retired. Tagged Sync
+  now only treats the first as a verdict on your key. Anything else counts as no answer, which
+  keeps Pro working, as an outage does.
 
 ## [1.12.1] - 2026-11-17
 
