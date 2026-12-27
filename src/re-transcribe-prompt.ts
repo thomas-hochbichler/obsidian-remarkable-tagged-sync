@@ -126,6 +126,8 @@ export interface ReTranscribeNoteQuestion {
 	readonly metered: boolean;
 	/** The user has corrected this note inside the managed block; see `isBlockEdited`. */
 	readonly handEdited: boolean;
+	/** The run writes the note's Actions block as a sync does (Actions spec ticket 11), so an edit there goes too. */
+	readonly rewritesActions: boolean;
 }
 
 /**
@@ -147,6 +149,7 @@ export function reTranscribeNoteConfirmation(question: ReTranscribeNoteQuestion)
 	// what is lost, and that precision is the whole point of the command (spec §6.2).
 	if (question.handEdited) {
 		clauses.push(`You have corrected the transcript in "${question.noteName}" by hand. Re-transcribing replaces it, and those words cannot be brought back.`);
+		if (question.rewritesActions) clauses.push("It also rewrites the Actions list; ticked tasks stay ticked.");
 	}
 	if (question.metered) {
 		clauses.push(`This re-reads ${question.pageCount} page(s) of the notebook and sends them to the "${question.backendId}" backend, using your API quota.`);

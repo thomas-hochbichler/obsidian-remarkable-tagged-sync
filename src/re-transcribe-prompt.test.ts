@@ -132,7 +132,7 @@ describe("actionsReReadConfirmation", () => {
 // command assembles these and shows them.
 
 describe("reTranscribeNoteConfirmation", () => {
-	const clean = { noteName: "Meeting 12.3", pageCount: 47, backendId: "anthropic", metered: false, handEdited: false };
+	const clean = { noteName: "Meeting 12.3", pageCount: 47, backendId: "anthropic", metered: false, handEdited: false, rewritesActions: false };
 
 	it("asks nothing where there is nothing to ask", () => {
 		// The ordinary case, and the reason there is no standing confirmation: a free backend on a note
@@ -159,6 +159,15 @@ describe("reTranscribeNoteConfirmation", () => {
 		// A free backend spends nothing, and a cost warning here would teach the reader to skip the one
 		// that means it.
 		expect(said).not.toMatch(/quota|API/i);
+		expect(said).not.toContain("Actions");
+	});
+
+	// Actions spec ticket 11: the run writes the Actions block as a sync does, so a hand edit there goes too.
+	it("says the Actions list is rewritten too, with ticks kept, where the run rewrites it", () => {
+		expect(reTranscribeNoteConfirmation({ ...clean, handEdited: true, rewritesActions: true })).toBe(
+			'You have corrected the transcript in "Meeting 12.3" by hand. Re-transcribing replaces it, and those words cannot be brought back. ' +
+				"It also rewrites the Actions list; ticked tasks stay ticked.",
+		);
 	});
 
 	it("puts both facts in one dialog, the one that cannot be undone first", () => {

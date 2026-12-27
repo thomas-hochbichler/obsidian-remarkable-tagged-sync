@@ -5190,7 +5190,7 @@ describe("reTranscribeNote", () => {
 		const backend = perPageOcrBackend("never");
 		const { outcome } = await reTranscribeNote({ attachmentStore: fakeAttachmentStore(), now: () => NOW, api, noteStore, ocrBackend: backend, confirm }, first.index.rows[KEY], first.index);
 
-		expect(confirm).toHaveBeenCalledWith({ pageCount: 2, handEdited: false });
+		expect(confirm).toHaveBeenCalledWith({ pageCount: 2, handEdited: false, rewritesActions: false });
 		expect(outcome).toBe("cancelled");
 		expect(backend.recognize).not.toHaveBeenCalled();
 	});
@@ -8926,6 +8926,25 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 			expect(note).not.toContain("Ticking a task");
 			expect((deps.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls[0].slice(2)).toEqual(["page", { actions: false }]);
 			expect(index.rows[KEY].pagePrompts).toBeUndefined();
+		});
+
+		// The dialog in front of a hand-edited note says what the run rewrites: the Actions list too, where it
+		// writes one, and not where the note has no place for it.
+		it("tells the dialog whether the run rewrites the Actions list", async () => {
+			const placed = await syncedWith("root-retx-l", ["• Fundament ausmessen", "Nur Text"], FIRST, ON);
+			await placed.deps.noteStore.write(NOTE, (await placed.deps.noteStore.read(NOTE))!.replace("\n\n<!-- tagged-sync:actions -->", `\n\n${OWN}<!-- tagged-sync:actions -->`));
+			const nowhere = await syncedWith("root-retx-m", ["• Fundament ausmessen", "Nur Text"]);
+			await nowhere.deps.noteStore.write(NOTE, `${OWN}${(await nowhere.deps.noteStore.read(NOTE))!}`);
+			const asked: unknown[] = [];
+			const confirm = async (question: unknown) => asked.push(question) === 0;
+
+			await reTranscribeNote({ ...reTranscribing(placed.deps.noteStore, "root-retx-l", again), confirm }, placed.index.rows[KEY], placed.index);
+			await reTranscribeNote({ ...reTranscribing(nowhere.deps.noteStore, "root-retx-m", again), confirm }, nowhere.index.rows[KEY], nowhere.index);
+
+			expect(asked).toEqual([
+				{ pageCount: 2, handEdited: true, rewritesActions: true },
+				{ pageCount: 2, handEdited: true, rewritesActions: false },
+			]);
 		});
 	});
 

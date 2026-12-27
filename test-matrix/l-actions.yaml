@@ -813,3 +813,24 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > rewrites only the transcript, read as without Actions, when neither the markers nor the callout are found"
+
+    - id: L10.20
+      scenario: "Re-transcribe this note asks before it runs on two hand-edited notes with Actions on: one with its block below a line of the user's own, one with text above its callout"
+      expect: "The dialog is told the pages and the hand edit for both, and that the run rewrites the Actions list for the first and not for the second"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > tells the dialog whether the run rewrites the Actions list"
+
+    - id: L10.21
+      scenario: The one-note dialog is worded for a hand-edited note whose run rewrites the Actions list
+      expect: "After the sentence about the hand edit it says \"It also rewrites the Actions list; ticked tasks stay ticked.\"; without that run it says nothing about Actions"
+      layer: unit
+      file: src/re-transcribe-prompt.test.ts
+      test: "reTranscribeNoteConfirmation > says the Actions list is rewritten too, with ticks kept, where the run rewrites it"
+
+    - id: L10.22
+      scenario: Re-transcribe this note runs in the plugin on a hand-edited note whose run the engine says rewrites the Actions list
+      expect: "The one dialog says \"It also rewrites the Actions list; ticked tasks stay ticked.\""
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "what the one-note run asks before it starts > says the Actions list is rewritten too when the engine says the run rewrites it"

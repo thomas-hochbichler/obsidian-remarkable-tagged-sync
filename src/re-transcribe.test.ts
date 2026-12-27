@@ -44,7 +44,7 @@ const noteEngine = vi.hoisted(() => ({
 	/** What the engine was handed. */
 	deps: null as unknown,
 	/** What the engine hands `confirm`. The dialog `main.ts` assembles is made of exactly these two. */
-	question: { pageCount: 12, handEdited: false },
+	question: { pageCount: 12, handEdited: false } as { pageCount: number; handEdited: boolean; rewritesActions?: boolean },
 	outcome: "written",
 	/** The answer the dialog gave, or null where `main.ts` never opened one. */
 	answer: null as boolean | null,
@@ -688,6 +688,19 @@ describe("what the one-note run asks before it starts", () => {
 
 		expect(asked.body).toContain('corrected the transcript in "n0" by hand');
 		expect(asked.body).toContain("API quota");
+
+		asked.confirm.click();
+		await done;
+	});
+
+	it("says the Actions list is rewritten too when the engine says the run rewrites it", async () => {
+		noteEngine.question = { pageCount: 3, handEdited: true, rewritesActions: true };
+		const plugin = await pluginWith();
+		const done = reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
+		await settle();
+		const asked = dialog();
+
+		expect(asked.body).toContain("It also rewrites the Actions list; ticked tasks stay ticked.");
 
 		asked.confirm.click();
 		await done;

@@ -3819,7 +3819,7 @@ export interface ReTranscribeNoteDeps extends Omit<ReTranscribeDeps, "saveIndex"
 	 * The engine asks; the caller decides whether there is anything worth asking about and words it.
 	 * Left out, the run simply happens, which is what a free backend on an untouched note does.
 	 */
-	confirm?: (question: { pageCount: number; handEdited: boolean }) => Promise<boolean>;
+	confirm?: (question: { pageCount: number; handEdited: boolean; rewritesActions: boolean }) => Promise<boolean>;
 }
 
 /**
@@ -3867,7 +3867,9 @@ export async function reTranscribeNote(deps: ReTranscribeNoteDeps, row: SyncInde
 	if (pageCount === 0) return unchanged("not-on-device");
 	if (deps.confirm !== undefined) {
 		const handEdited = await isBlockEdited(noteStore, row);
-		if (!(await deps.confirm({ pageCount, handEdited }))) return unchanged("cancelled");
+		// Asked as the run will read the note: a block is written only where it is read for Actions.
+		const rewritesActions = reTranscribeReading(deps, pdfBacked, noteContent).settings !== null;
+		if (!(await deps.confirm({ pageCount, handEdited, rewritesActions }))) return unchanged("cancelled");
 	}
 	// The dialog may have sat open for a while, and stopping is still allowed while it did.
 	if (shouldStop()) return unchanged("stopped");

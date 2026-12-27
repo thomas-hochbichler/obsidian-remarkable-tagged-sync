@@ -1304,7 +1304,7 @@ export default class TaggedSyncPlugin extends Plugin {
 					now: () => this.nowIso(),
 					onProgress: (progress) => this.showProgress(progress),
 					shouldStop: () => this.stopRequested,
-					confirm: async ({ pageCount, handEdited }) => {
+					confirm: async ({ pageCount, handEdited, rewritesActions }) => {
 						const question = reTranscribeNoteConfirmation({
 							noteName: file.basename,
 							pageCount,
@@ -1313,6 +1313,7 @@ export default class TaggedSyncPlugin extends Plugin {
 							// a free one spends nothing.
 							metered: backend.metered,
 							handEdited,
+							rewritesActions,
 						});
 						// Nothing worth asking: a free backend on a note nobody has touched just runs.
 						return question === null || (await confirmDialog(this.app, "Re-transcribe this note", question, "Re-transcribe"));
