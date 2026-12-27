@@ -1106,6 +1106,27 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 		expect(plugin.data.actionsQuestionAsked).toBe(true);
 	});
 
+	// The licence is read again before the lock is taken; one that has just ended leaves no Actions to read
+	// for, so nothing runs, the lock stays free and the question stays open.
+	it("reads nothing and keeps the question open when the licence check before the run finds Pro ended", async () => {
+		const plugin = await actionsVault({ ocrBackend: "test-licenced" });
+		const vault = plugin as unknown as { entitlement(): unknown };
+		plugin.refreshLicence = async () => {
+			vault.entitlement = () => ({ tier: "free", reason: "trial-ended" });
+			return vault.entitlement();
+		};
+
+		const asking = askActionsReRead(plugin);
+		await settle();
+		dialog().confirm.click();
+		await asking;
+
+		expect(engine.calls).toBe(0);
+		expect(plugin.isSyncing()).toBe(false);
+		expect(plugin.data.actionsQuestionAsked).toBe(false);
+		expect(takeNotices()).toEqual(["You will be asked again the next time you turn on Actions."]);
+	});
+
 	// A yes the run refuses is not an answer: the notice says why, and the question comes again.
 	it("keeps the question open when a sync is running as it is answered yes", async () => {
 		const plugin = await actionsVault();

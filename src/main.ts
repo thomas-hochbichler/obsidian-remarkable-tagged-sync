@@ -1241,12 +1241,17 @@ export default class TaggedSyncPlugin extends Plugin {
 				await this.markActionsQuestionAsked();
 				return;
 			}
-			const claim = this.claimRun();
-			if (claim.start) {
-				if (claim.refreshLicence) await this.refreshLicence(false);
-				await this.runReTranscribeAll(this.resolveOcrBackend(), plan);
-			} else {
-				new Notice(claim.notice);
+			// The licence before the lock, as the command reads it: a check that fails cannot hold the lock.
+			const preflight = preflightRun(this.runConditions());
+			if (preflight.start && preflight.refreshLicence) await this.refreshLicence(false);
+			// A licence that has just ended leaves no Actions to read for; its own notice says so.
+			if (actionsOn(this.data.actions, this.entitlement())) {
+				const claim = this.claimRun();
+				if (claim.start) {
+					await this.runReTranscribeAll(this.resolveOcrBackend(), plan);
+				} else {
+					new Notice(claim.notice);
+				}
 			}
 			// Refused, or the tablet could not be reached: the notice before this one said why.
 			if (!this.data.actionsQuestionAsked) new Notice(ACTIONS_ASKED_AGAIN_NOTICE);

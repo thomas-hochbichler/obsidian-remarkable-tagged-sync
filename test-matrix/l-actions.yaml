@@ -883,3 +883,10 @@
       layer: vault
       file: src/settings-tab.test.ts
       test: "the question when Actions is switched on > tells the user and logs a question that fails instead of leaving the failure unhandled"
+
+    - id: L10.30
+      scenario: "A connected vault on a backend only a licence unlocks answers the switch-on question yes, and the licence check before the run finds Pro ended"
+      expect: "Nothing is read and the run lock stays free; the question is not saved as asked, and the notice says \"You will be asked again the next time you turn on Actions.\""
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "what both re-transcribe commands write the Actions block with > reads nothing and keeps the question open when the licence check before the run finds Pro ended"
