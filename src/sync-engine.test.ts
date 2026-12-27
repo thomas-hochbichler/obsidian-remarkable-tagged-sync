@@ -9115,6 +9115,51 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect(await read.deps.noteStore.read(NOTE)).toBe(edited);
 	});
 
+	// A note with no place for an Actions block would be read again for nothing: the block is never
+	// written there, and on a cloud reader each page costs the user money. Two such notes, neither edited by
+	// hand as far as its row can tell: one from before 1.1.0 without the callout, and one with text above
+	// its callout whose row predates block hashes.
+	it("neither counts nor reads again on switching on a note with no place for an Actions block", async () => {
+		const notebookEntry = (id: string, visibleName: string) => documentEntry({ id, hash: `hash-${id}`, visibleName, tags: [{ name: "sync", timestamp: 0 }] });
+		const api = () =>
+			fakeApi({
+				rootHash: "root-plan-g",
+				entries: [notebookEntry("doc-1", "Notebook"), notebookEntry("doc-2", "Diary"), notebookEntry("doc-3", "Journal")],
+				contentById: { "doc-1": documentContent({ cPages: cPages(["page-a", "page-b"]) }), "doc-2": documentContent({ cPages: cPages(["page-c"]) }), "doc-3": documentContent({ cPages: cPages(["page-d"]) }) },
+				pageHashesByDoc: { "doc-1": FIRST, "doc-2": { "page-c": "h-c" }, "doc-3": { "page-d": "h-d" } },
+			});
+		const answers = ["• Fundament ausmessen", "Nur Text"];
+		const off = { ...baseDeps(api(), { sync: "Target" }), ocrBackend: scriptedPageBackend(answers), actions: actionsWith(false) };
+		const first = await runSync(off, EMPTY_SYNC_INDEX);
+		const [diary, journal] = [notebookSyncKey("doc-2", "sync"), notebookSyncKey("doc-3", "sync")];
+		const rows = { ...first.index.rows };
+
+		const diaryPath = rows[diary].notePath;
+		const withoutCallout = (await off.noteStore.read(diaryPath))!.replace(/\n(?:>[^\n]*\n)+\n/, "\n");
+		await off.noteStore.write(diaryPath, withoutCallout);
+		rows[diary] = { ...rows[diary], blockHash: blockHashOf(extractManagedBlock(withoutCallout)!) };
+		const journalPath = rows[journal].notePath;
+		const textAbove = (await off.noteStore.read(journalPath))!.replace(/\n> /, "\nMy own line.\n\n> ");
+		await off.noteStore.write(journalPath, textAbove);
+		rows[journal] = { ...rows[journal], blockHash: undefined };
+		const index = { ...first.index, rows };
+
+		const plan = await planActionsReRead(index, off.noteStore, ON);
+		expect([[...plan.syncKeys], plan.pages]).toEqual([[KEY], 2]);
+
+		const reading = api();
+		const deps = { ...reTranscribing(off.noteStore, "root-plan-g", answers), api: reading, reRead: plan };
+		const result = await reTranscribeAll(deps, index);
+
+		expect(result.updated).toBe(1);
+		const fetched = reading.getContent.mock.calls.map(([ref]) => (ref as { id: string }).id);
+		expect(fetched).not.toContain("doc-2");
+		expect(fetched).not.toContain("doc-3");
+		expect(deps.ocrBackend.recognize).toHaveBeenCalledTimes(1);
+		expect(await off.noteStore.read(diaryPath)).toBe(withoutCallout);
+		expect(await off.noteStore.read(journalPath)).toBe(textAbove);
+	});
+
 	// A PDF's row written before 1.5.0 carries no source page count, so the vault alone cannot tell it from a
 	// one-page notebook's. The run asks the document itself, as the sync does, and reads no PDF again.
 	it("reads no PDF again on switching on, though its row carries no source page count", async () => {

@@ -897,3 +897,10 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > counts a row that names no page from its transcript's headings, and as one page without any"
+
+    - id: L10.40
+      scenario: "Actions is switched on in a vault with three synced notebooks: one as a sync writes it, one from before 1.1.0 without the callout, and one with text above its callout whose row has no block hash"
+      expect: "The plan names only the first, as 2 pages; the re-read fetches neither of the other two documents, sends one notebook to the reader, and leaves the other two notes byte for byte as they were"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > neither counts nor reads again on switching on a note with no place for an Actions block"
