@@ -36,8 +36,16 @@ export interface SystemDateOrder {
  * region ("de-AT"; probe of 2026-12-27): the first entry with a region wins, else the first entry.
  */
 export function systemDateOrder(languages: readonly string[]): SystemDateOrder {
-	const withRegion = languages.find((tag) => new Intl.Locale(tag).region !== undefined);
-	const parts = new Intl.DateTimeFormat(withRegion ?? languages[0], { day: "numeric", month: "numeric" }).formatToParts(calendarDay(2027, 0, 16));
+	// A tag `Intl` cannot read is passed over rather than thrown: this runs before every sync, Free too.
+	const tags = languages.flatMap((tag) => {
+		try {
+			return [new Intl.Locale(tag)];
+		} catch {
+			return [];
+		}
+	});
+	const withRegion = tags.find((tag) => tag.region !== undefined);
+	const parts = new Intl.DateTimeFormat(withRegion ?? tags[0], { day: "numeric", month: "numeric" }).formatToParts(calendarDay(2027, 0, 16));
 	const order = parts.findIndex((part) => part.type === "day") < parts.findIndex((part) => part.type === "month") ? "day-first" : "month-first";
 	return { order, region: withRegion !== undefined };
 }

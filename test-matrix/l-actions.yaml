@@ -365,8 +365,8 @@
       test: "the Tagged Sync Pro section > remembers the date order chosen"
 
     - id: L7.12
-      scenario: "A sync runs under Automatic with the system languages [de, de-AT] and [en-US], and with Day first set on an en-US system"
-      expect: "The engine is handed day-first, month-first and day-first: main.ts turns Automatic into the system's order once per run, and the engine never reads navigator"
+      scenario: "A sync runs under Automatic with the system languages [de, de-AT], [no tag!, de-AT] and [en-US], and with Day first set on an en-US system"
+      expect: "The engine is handed day-first, day-first (the unreadable tag passed over, the sync not stopped), month-first and day-first: main.ts turns Automatic into the system's order once per run, and the engine never reads navigator"
       layer: vault
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine the system's date order under Automatic, and the one the user set otherwise"

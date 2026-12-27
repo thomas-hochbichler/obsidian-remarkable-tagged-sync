@@ -332,6 +332,13 @@ describe("the Actions gate on the sync itself", () => {
 			await austria.syncNow();
 			expect(engine.deps?.dateOrder).toBe("day-first");
 
+			// A tag `Intl` cannot read is passed over, never thrown: it would stop every sync.
+			vi.stubGlobal("navigator", { languages: ["no tag!", "de-AT"] });
+			const unreadable = await pluginWith({ actions: true });
+			engine.release = () => {};
+			await unreadable.syncNow();
+			expect(engine.deps?.dateOrder).toBe("day-first");
+
 			vi.stubGlobal("navigator", { languages: ["en-US"] });
 			const us = await pluginWith({ actions: true });
 			engine.release = () => {};
