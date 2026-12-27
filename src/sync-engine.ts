@@ -3702,9 +3702,10 @@ function readPageIds(row: SyncIndexRow): string[] {
 /**
  * What the re-read on switching Actions on reads again: each active note still in the vault and not
  * edited by hand (the user's answer to ticket 11's question: such a note is skipped, and the question says
- * so) with a page not read with the current prompt (`SyncIndexRow.pagePrompts`). A row that carries a
- * source page count is a PDF's or an EPUB's and is left out here; the run asks the document itself about
- * the rest, as the sync does (`isPdfBacked`).
+ * so) and with a place for an Actions block (`hasActionsPlace`: a re-read of a note with none would write
+ * no block, and on a cloud reader cost money for nothing), with a page not read with the current prompt
+ * (`SyncIndexRow.pagePrompts`). A row that carries a source page count is a PDF's or an EPUB's and is
+ * left out here; the run asks the document itself about the rest, as the sync does (`isPdfBacked`).
  *
  * A row that names none of its read pages -- a one-page notebook, or a transcript in one piece -- cannot
  * say what was read, so it is read again; its pages are counted from its first-seen days, or where it was
@@ -3717,7 +3718,7 @@ export async function planActionsReRead(index: SyncIndex, noteStore: NoteStore, 
 	for (const row of Object.values(index.rows)) {
 		if (row.status !== "active" || row.sourcePageCount !== undefined) continue;
 		const content = await noteStore.read(row.notePath);
-		if (content === null || blockEditedIn(content, row)) continue;
+		if (content === null || blockEditedIn(content, row) || !hasActionsPlace(content)) continue;
 		const read = readPageIds(row);
 		if (read.length > 0 && read.every((id) => row.pagePrompts?.[id] === prompt)) continue;
 		syncKeys.add(row.syncKey);
