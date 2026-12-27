@@ -3707,8 +3707,8 @@ function readPageIds(row: SyncIndexRow): string[] {
  * the rest, as the sync does (`isPdfBacked`).
  *
  * A row that names none of its read pages -- a one-page notebook, or a transcript in one piece -- cannot
- * say what was read, so it is read again; its pages are counted from its first-seen days, and as one where
- * it was written before those existed.
+ * say what was read, so it is read again; its pages are counted from its first-seen days, or where it was
+ * written before those existed, from its transcript's page headings, and as one where it has none.
  */
 export async function planActionsReRead(index: SyncIndex, noteStore: NoteStore, actions: ActionsSettings): Promise<ActionsReRead> {
 	const prompt = hashString(transcriptionPrompt("page", actionsOptions(actions)));
@@ -3721,7 +3721,7 @@ export async function planActionsReRead(index: SyncIndex, noteStore: NoteStore, 
 		const read = readPageIds(row);
 		if (read.length > 0 && read.every((id) => row.pagePrompts?.[id] === prompt)) continue;
 		syncKeys.add(row.syncKey);
-		pages += read.length || Object.keys(row.firstSeen ?? {}).length || 1;
+		pages += read.length || Object.keys(row.firstSeen ?? {}).length || transcriptSections(readTranscript(content) ?? "").size || 1;
 	}
 	return { syncKeys, pages };
 }

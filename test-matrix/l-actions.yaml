@@ -890,3 +890,10 @@
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > reads nothing and keeps the question open when the licence check before the run finds Pro ended"
+
+    - id: L10.31
+      scenario: "Two rows from before first-seen days that name no page read: a three-page notebook whose note has a page heading per page, and a notebook whose transcript is in one piece"
+      expect: "The plan counts the first as 3 pages, from its transcript's page headings, and the second as 1"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > counts a row that names no page from its transcript's headings, and as one page without any"

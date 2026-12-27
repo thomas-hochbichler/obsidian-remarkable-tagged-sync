@@ -9079,6 +9079,18 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect((await planActionsReRead(index, deps.noteStore, ON)).pages).toBe(3);
 	});
 
+	// A row from before first-seen days that names no page read: its transcript's page headings are what is
+	// left to count. A transcript in one piece has none, and counts as one page.
+	it("counts a row that names no page from its transcript's headings, and as one page without any", async () => {
+		const legacy = (index: SyncIndex): SyncIndex => ({ ...index, rows: { [KEY]: { ...index.rows[KEY], firstSeen: undefined, transcribedPages: undefined } } });
+		const headed = await syncedWith("root-plan-d", ["• Fundament ausmessen", "• Schalung bestellen", "Nur Text"], THREE);
+		const flat = { ...baseDeps(notebook("root-plan-e", "hash-1", THREE), { sync: "Target" }), ocrBackend: fakeOcrBackend({ status: "ok", text: "• Fundament ausmessen", confidence: null }), actions: actionsWith(false) };
+		const { index: flatIndex } = await runSync(flat, EMPTY_SYNC_INDEX);
+
+		expect((await planActionsReRead(legacy(headed.index), headed.deps.noteStore, ON)).pages).toBe(3);
+		expect((await planActionsReRead(legacy(flatIndex), flat.noteStore, ON)).pages).toBe(1);
+	});
+
 	// The per-page prompt record says which pages need a re-read: a note whose pages were all read with the
 	// current prompt is neither counted nor read again; a new sign in the table changes the prompt. A note
 	// edited by hand while the question was open is skipped, as the question said.
