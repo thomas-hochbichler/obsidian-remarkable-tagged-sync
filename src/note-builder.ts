@@ -452,27 +452,47 @@ function buildManagedBlock(fields: NoteFields): string {
  * its hash covers it.
  */
 function calloutAndActions(lines: readonly string[], actions: string): string {
-	const callout = [...lines, ...(actions ? [`> ${ACTIONS_CALLOUT_LINE}`] : [])].join("\n");
-	return `${callout}\n\n${actions ? `${actions}\n\n` : ""}`;
+	return `${tickingCallout(lines, actions)}\n\n${actions ? `${actions}\n\n` : ""}`;
 }
 
-// The top of a managed block as `calloutAndActions` writes it: the callout's lines, the blank line, and the
-// Actions block with the blank line after it when there is one.
-const CALLOUT_AND_ACTIONS_RE = new RegExp(`^((?:>[^\\n]*\\n)*>[^\\n]*)\\n\\n(?:${ACTIONS_BEGIN}[\\s\\S]*?${ACTIONS_END}\\n\\n)?`);
+/** The callout from its `lines`, with the line about ticking when the note has an Actions block. */
+function tickingCallout(lines: readonly string[], actions: string): string {
+	return [...lines, ...(actions ? [`> ${ACTIONS_CALLOUT_LINE}`] : [])].join("\n");
+}
+
+// The callout at the top of a note's body, as `calloutAndActions` writes it: its lines, then the blank line.
+const TOP_CALLOUT_RE = /^(>[^\n]*(?:\n>[^\n]*)*)\n\n/;
+// The Actions block wherever it stands, found by its markers, with the blank lines after it.
+const ACTIONS_BLOCK_AT_RE = new RegExp(`${ACTIONS_BEGIN}[\\s\\S]*?${ACTIONS_END}(\\n*)`);
+
+/**
+ * Whether a note has a place for an Actions block: its block's markers, wherever they are, or the callout
+ * at the top of its body. A note with text above its callout and no block, or one from before 1.1.0
+ * without the callout, has none.
+ */
+export function hasActionsPlace(content: string): boolean {
+	const body = content.slice(content.match(FRONTMATTER_RE)?.[0].length ?? 0);
+	return ACTIONS_BLOCK_AT_RE.test(body) || TOP_CALLOUT_RE.test(body);
+}
 
 /**
  * The note with `actions` as its Actions block, written as a sync writes it: the block, or none for "",
- * and the callout's line about ticking with it. The callout's other lines stay as they are.
+ * and the callout's line about ticking with it. A block is replaced where its markers are, so a hand edit
+ * between the callout and the block keeps one block; a new one goes right under the callout. The
+ * callout's other lines stay as they are. A note without a place for one (`hasActionsPlace`) stays as it is.
  */
 function withActions(content: string, actions: string): string {
 	const frontmatter = content.match(FRONTMATTER_RE)?.[0] ?? "";
-	const body = content.slice(frontmatter.length).replace(CALLOUT_AND_ACTIONS_RE, (_top, callout: string) =>
-		calloutAndActions(
-			callout.split("\n").filter((line) => line !== `> ${ACTIONS_CALLOUT_LINE}`),
-			actions,
-		),
-	);
-	return `${frontmatter}${body}`;
+	const body = content.slice(frontmatter.length);
+	const top = TOP_CALLOUT_RE.exec(body);
+	const callout = top === null ? "" : `${tickingCallout(top[1].split("\n").filter((line) => line !== `> ${ACTIONS_CALLOUT_LINE}`), actions)}\n\n`;
+	const rest = top === null ? body : body.slice(top[0].length);
+	const placed = ACTIONS_BLOCK_AT_RE.test(rest)
+		? rest.replace(ACTIONS_BLOCK_AT_RE, (_block, gap: string) => (actions ? `${actions}${gap}` : ""))
+		: top !== null && actions
+			? `${actions}\n\n${rest}`
+			: rest;
+	return `${frontmatter}${callout}${placed}`;
 }
 
 /**

@@ -8881,6 +8881,54 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect(index.rows[KEY].blockHash).toBe(sync.index.rows[KEY].blockHash);
 	});
 
+	// Re-transcribe this note also runs on a note edited by hand, and finds the block by its markers wherever
+	// the edit left it. Three shapes: text between the callout and the block, text where no block is yet, and
+	// text above the callout, where neither markers nor callout can be found.
+	describe("on a note edited by hand", () => {
+		const OWN = "My own line.\n\n";
+		const again = ["• Fundament genau ausmessen", "Nur Text"];
+
+		it("rewrites the block in place when text sits between the callout and the block", async () => {
+			const first = await syncedWith("root-retx-i", ["• Fundament ausmessen", "Nur Text"], FIRST, ON);
+			await first.deps.noteStore.write(NOTE, (await first.deps.noteStore.read(NOTE))!.replace("\n\n<!-- tagged-sync:actions -->", `\n\n${OWN}<!-- tagged-sync:actions -->`));
+
+			await reTranscribeNote(reTranscribing(first.deps.noteStore, "root-retx-i", again), first.index.rows[KEY], first.index);
+
+			const note = (await first.deps.noteStore.read(NOTE))!;
+			expect(note.split("<!-- tagged-sync:actions -->")).toHaveLength(2);
+			expect(note).toContain(`${OWN}<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament genau ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->\n\n![[`);
+		});
+
+		it("puts a new block right under the callout when the note has none", async () => {
+			const first = await syncedWith("root-retx-j", ["• Fundament ausmessen", "Nur Text"]);
+			await first.deps.noteStore.write(NOTE, (await first.deps.noteStore.read(NOTE))!.replace("\n\n![[", `\n\n${OWN}![[`));
+
+			await reTranscribeNote(reTranscribing(first.deps.noteStore, "root-retx-j", again), first.index.rows[KEY], first.index);
+
+			expect(await first.deps.noteStore.read(NOTE)).toContain(
+				`> Ticking a task under Actions is safe. Any other edit stops updates.\n\n<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament genau ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->\n\n${OWN}![[`,
+			);
+		});
+
+		// Nowhere to put a block: the transcript is rewritten as before Actions, and the pages stay read while
+		// Actions was off, so a block written later still says to run Re-transcribe this note.
+		it("rewrites only the transcript, read as without Actions, when neither the markers nor the callout are found", async () => {
+			const first = await syncedWith("root-retx-k", ["• Fundament ausmessen", "Nur Text"]);
+			await first.deps.noteStore.write(NOTE, `${OWN}${(await first.deps.noteStore.read(NOTE))!}`);
+
+			const deps = reTranscribing(first.deps.noteStore, "root-retx-k", again);
+			const { outcome, index } = await reTranscribeNote(deps, first.index.rows[KEY], first.index);
+
+			expect(outcome).toBe("written");
+			const note = (await first.deps.noteStore.read(NOTE))!;
+			expect(note).toContain("• Fundament genau ausmessen");
+			expect(note).not.toContain("tagged-sync:actions");
+			expect(note).not.toContain("Ticking a task");
+			expect((deps.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls[0].slice(2)).toEqual(["page", { actions: false }]);
+			expect(index.rows[KEY].pagePrompts).toBeUndefined();
+		});
+	});
+
 	it("keeps a task ticked in Obsidian through Re-transcribe this note", async () => {
 		const page = "• Fundament ausmessen\n• Schalung bestellen";
 		const first = await syncedWith("root-retx-c", [page, "Nur Text"], FIRST, ON);

@@ -792,3 +792,24 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "reTranscribeAll > a note that carries a digest > records first-seen days for the pages a sync records them for, beside a digest"
+
+    - id: L10.17
+      scenario: "A note with an Actions block gets a line of the user's own between the callout and the block; Re-transcribe this note reads its pages again"
+      expect: "The note holds one block, not two: the block is rewritten in place under the user's line, with the new reading"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > rewrites the block in place when text sits between the callout and the block"
+
+    - id: L10.18
+      scenario: "A note synced with Actions off, so without a block, gets a line of the user's own between the callout and the embed; Re-transcribe this note reads it with Actions on"
+      expect: "The new block goes right under the callout, with the callout's line about ticking, and the user's line stays below it"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > puts a new block right under the callout when the note has none"
+
+    - id: L10.19
+      scenario: "A note synced with Actions off gets a line of the user's own above its callout, so it has neither block markers nor a callout at its top; Re-transcribe this note runs with Actions on"
+      expect: "The transcript is rewritten, read with { actions: false }; no block and no callout line about ticking are written, and the row records no prompt for the pages, so they stay read while Actions was off"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > rewrites only the transcript, read as without Actions, when neither the markers nor the callout are found"

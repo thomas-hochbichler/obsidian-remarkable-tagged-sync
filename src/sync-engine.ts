@@ -11,6 +11,7 @@ import type { RecordScope } from "./readwise-state";
 import {
 	blockHashOf,
 	extractManagedBlock,
+	hasActionsPlace,
 	hashString,
 	hasUnreadPage,
 	type HighlightGroup,
@@ -3511,8 +3512,7 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	// record. A note with no digest covers nothing, so all of its typed pages are named.
 	const covered = new Set(readDigestPages(noteContent));
 	const transcribePages = ocrPages.filter((page) => page.typed !== true || !covered.has(page.embedPage));
-	// Read as a sync reads the unit: with the Actions prompt for a notebook while Actions is on and the reader keeps the signs.
-	const reading = actionsReading(deps.actions, ocrBackend, pdfBacked);
+	const reading = reTranscribeReading(deps, pdfBacked, noteContent);
 	const ocr = await runOcr(ocrBackend, transcribePages, bar.page, undefined, reading.options);
 	// The command is asked to make a note better, and a page it could not read is no reason to make it
 	// worse: a cut-off answer replaced a page's good transcript with "Could not read this page", and no
@@ -3600,6 +3600,17 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	const block = extractManagedBlock((await noteStore.read(row.notePath)) ?? "");
 	// The pages read now record the prompt they were read with, so the block's next rewrite lists them.
 	return { kind: "written", empty: transcript === "", unreadPages, row: block === null ? null : { ...row, blockHash: blockHashOf(block), ...store, ...actionsRow } };
+}
+
+/**
+ * How a re-transcribe reads a row for Actions: as a sync reads the unit -- with the Actions prompt for a
+ * notebook while Actions is on and the reader keeps the signs -- unless the note has no place for a block
+ * (`hasActionsPlace`: text above its callout, or a note from before 1.1.0). Then it is read as without
+ * Actions: the transcript is written as before, and its pages stay read while Actions was off, so a block
+ * written later still says to read them again.
+ */
+function reTranscribeReading(deps: ReTranscribeDeps, pdfBacked: boolean, noteContent: string): ActionsReading {
+	return actionsReading(hasActionsPlace(noteContent) ? deps.actions : undefined, deps.ocrBackend, pdfBacked);
 }
 
 /** The pages this run sent and got nothing back for. Without per-page results, every page sent. */
