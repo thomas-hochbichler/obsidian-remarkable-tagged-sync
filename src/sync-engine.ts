@@ -31,6 +31,7 @@ import {
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
 import { actionItems, readActions, renderActions } from "./actions";
+import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
 import { readEpubBook, type EpubBook } from "./epub-text";
@@ -195,6 +196,15 @@ export interface SyncIndexRow {
 	/** `transcriptFingerprint` when `transcribedPages` was written; a mismatch discards all of them. */
 	transcribedWith?: string;
 	/**
+	 * The local day (`YYYY-MM-DD`) the plugin first saw each page of a handwritten note, by page id:
+	 * what the Actions block counts a page's relative date words from when no date stands at its top.
+	 * Kept across every rewrite, whatever is read again. Null for a page the row already held before
+	 * this field existed -- the day it was first seen is lost, and a guess would invent a deadline.
+	 *
+	 * Absent on rows written before it existed, and on PDF-backed notes, which get no Actions.
+	 */
+	firstSeen?: Record<string, string | null>;
+	/**
 	 * Set when this note's digest lost transcriptions -- margin notes, or pages added to a PDF -- so a
 	 * later sync reads the document again (`ocrRetryDue`). `with` is the `transcriptFingerprint` it
 	 * failed under -- "unavailable" too, so a PDF synced before the downloaded model was ready is read
@@ -349,6 +359,11 @@ export interface SyncDeps {
 	 * (`actionsOn`) -- the engine only hears the outcome, once per run, so the prompt and the block agree.
 	 */
 	actions?: boolean;
+	/**
+	 * How the Actions block reads a slash date whose two numbers could both be the month. Day first when
+	 * absent.
+	 */
+	dateOrder?: DateOrder;
 	/** Injectable clock -- returns the current time as an ISO string. */
 	now: () => string;
 	/**
@@ -779,9 +794,9 @@ export interface OcrPage {
 	 */
 	typed?: boolean;
 	/**
-	 * The page's own id on the device, for the per-page transcript store (issue #117). Set on the
-	 * notebook paths, which are the only ones the store covers; absent for a PDF-backed unit's
-	 * annotation pages.
+	 * The page's own id on the device, for the per-page transcript store (issue #117) and the day the
+	 * page was first seen (`SyncIndexRow.firstSeen`). Set on the notebook paths, a page-tag note's
+	 * included, which are the only ones either covers; absent for a PDF-backed unit's annotation pages.
 	 *
 	 * Carried rather than recovered from the array position afterwards. `annotationOcrPages` above
 	 * documents what positional page identity cost the last time it was relied on.
@@ -1299,6 +1314,29 @@ function storedPages(readPages: { id: string; label: number }[], hashOf: (pageId
 	return readPages.map((page) => ({ id: page.id, hash: hashOf(page.id), label: page.label, quotes: quotesByLabel.get(page.label) ?? 0 }));
 }
 
+/** One transcribed page of a handwritten unit, with the day the plugin first saw it (`SyncIndexRow.firstSeen`). */
+interface SeenPage {
+	id: string;
+	label: number;
+	day: string | null;
+}
+
+/**
+ * The day each transcribed page of a handwritten unit was first seen: the day its row recorded, today
+ * for a page this note never had. A row written before the field existed held its pages already, on a
+ * day nobody recorded, so every page of it gets null -- also a page added since, which nothing can tell
+ * from the old ones.
+ */
+function firstSeenDays(pages: OcrPage[], previous: SyncIndexRow | undefined, today: string): SeenPage[] {
+	return pages.map((page) => {
+		// Every page of a handwritten unit carries its id (`notebookOcrPages`, the page-tag path).
+		const id = page.id!;
+		const known = previous?.firstSeen;
+		const day = previous === undefined ? today : known === undefined ? null : id in known ? known[id] : today;
+		return { id, label: page.pageLabel, day };
+	});
+}
+
 /**
  * The render with the unit's text layer laid over it. A layer that cannot be made leaves the render as
  * it was: the page still looks right, and only the search inside it is missing (spec §2.7).
@@ -1389,7 +1427,7 @@ async function recordForReadwise(
 
 /** Reads the unit, then writes the attachment + note (via `write`) and builds the index row for one produced note (notebook- or page-granularity). Rendering is the caller's job -- see the fileType branch in `runSync`. */
 async function writeUnit(
-	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions"> & { attachmentsFolder: string; newNoteId: () => string },
+	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions" | "dateOrder"> & { attachmentsFolder: string; newNoteId: () => string },
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
@@ -1418,6 +1456,10 @@ async function writeUnit(
 	const embedPath = await writeAttachment(deps.attachmentStore, deps.attachmentsFolder, params.docId, params.pageId, pdfBytes);
 
 	const synced = deps.now();
+	// The local day, not the UTC one: half past midnight in Vienna is still yesterday in UTC.
+	const today = formatLocalDate(new Date(synced));
+	// Recorded whether or not Actions is on, so a page synced now keeps its day for when it is.
+	const seen = params.pdfBacked ? [] : firstSeenDays(params.ocrPages, params.previous, today);
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
 	const transcriptHighlights = params.transcriptHighlights;
@@ -1438,7 +1480,10 @@ async function writeUnit(
 		// From the pages as read this run or kept from the store, so an unchanged page gives the same
 		// block. A render-only rebuild (`keepTranscript`) has no per-page answer to read, and keeps the
 		// block the note already has.
-		actions: actions ? (params.keepActions ?? renderActions(embedPath, actionItems(ocr.pages))) : "",
+		actions: actions
+			? (params.keepActions ??
+				renderActions(embedPath, actionItems(ocr.pages, { today, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) })))
+			: "",
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
@@ -1547,6 +1592,7 @@ async function writeUnit(
 				highlightCount,
 				frontmatterTags,
 				...store,
+				firstSeen: params.pdfBacked ? undefined : Object.fromEntries(seen.map((page) => [page.id, page.day])),
 				noteId,
 				frontmatterVersion,
 			},
@@ -2277,7 +2323,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const { api, tagRouter, now, ocrBackend } = deps;
 	const attachmentsFolder = deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER;
 	const newNoteId = deps.newNoteId ?? (() => crypto.randomUUID());
-	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions };
+	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions, dateOrder: deps.dateOrder };
 	const report = deps.onProgress ?? (() => {});
 	const shouldStop = deps.shouldStop ?? (() => false);
 
@@ -2932,7 +2978,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					}));
 				} else {
 					const scenes = [await renderPage(api, entry.id, unit.pageId, pageHashes.get(unit.pageId))];
-					ocrPages = [{ scene: scenes[0], pageLabel: pageIndex, embedPage: 1 }];
+					ocrPages = [{ scene: scenes[0], pageLabel: pageIndex, embedPage: 1, id: unit.pageId }];
 					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles));
 					sawScreen(entry, scenes);
 					renderScenes = scenes;

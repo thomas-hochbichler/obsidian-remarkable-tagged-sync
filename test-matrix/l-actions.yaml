@@ -4,7 +4,7 @@
 # prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
-# (L4), and the switch with its gate (L5).
+# (L4), the switch with its gate (L5), and the due dates of the block's lines (L7).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -177,3 +177,71 @@
       layer: vault
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine Actions only while the switch is on and the licence allows it"
+
+- feature: L7
+  name: Due dates of the Actions block
+  code: src/due-dates.ts
+  tier: pro
+  scenarios:
+    - id: L7.1
+      scenario: "A Pro sync with Actions on reads a page dated \"Fr 8.1.2027\" at its top with \"bis 20.1.\", \"@Ben … bis Fr\" and an event \"Di 14:00\", and a second page with no date holding \"am 31.12.\", first seen on 27 December 2026"
+      expect: "The lines end in 📅 2027-01-20, 📅 2027-01-15 and #event 📅 2027-01-12, and the second page's in 📅 2026-12-31 -- the spec's four examples, the due date after the link and the tag"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > resolves the spec's examples against the date at the top of the page, else the day it was first seen"
+
+    - id: L7.2
+      scenario: "A one-page notebook with \"morgen\" and no date on top is synced on 27 December 2026, then changed and rewritten on 5 January 2027 with a page added"
+      expect: "The first page's \"morgen\" is 2026-12-28 both times: its first-seen day is kept in the index row across the rewrite, also for a notebook whose row stores no page transcripts; the added page counts from 5 January"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > counts a page's relative words from the day it was first seen, and keeps that day when the page is rewritten later"
+
+    - id: L7.3
+      scenario: An index row written before first-seen days existed, with no date on top, is rewritten with "bis Fr", "bis 16.1." and a page added since
+      expect: "\"bis Fr\" and the added page's \"morgen\" get no due date, \"16.1.\" gets 2027-01-16 with its year from the day of the sync, and the row records every page as seen on an unknown day (null)"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives relative words no due date on a page synced before first-seen days were recorded, and still resolves an absolute date"
+
+    - id: L7.4
+      scenario: "Pages dated \"Mo 28.12.\" and \"Fr 8.1.\" without a year, \"31.2.\", a date as the fourth line, and a date below a moved task (\">\"), each above \"bis Fr\", first seen on Sunday 27 December 2026"
+      expect: "The first two count from 2026-12-28 and 2027-01-08; the other three find no date at the top and count from the first-seen day"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > takes the date at the top of a page from its first three lines before any signed line, its year from the day the page was first seen"
+
+    - id: L7.5
+      scenario: "On a page dated 20.12.2026: \"bis 16.1.\", \"bis 31.2.\", \"bis 16.13.\", a line without date words, \"am 20.12.\" and \"am 19.12.\""
+      expect: "2027-01-16; none; none; none; 2026-12-20 (the page's own day counts); 2027-12-19 (the first such day on or after the page's date)"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives a date without a year the year nearest after the page's date, and none for an invalid date or no date words"
+
+    - id: L7.6
+      scenario: "\"Mo 9.30 Call\", \"Anruf bis 9.10 Uhr\" and \"Abholung bis 9.10\" on a page dated Friday 8 January 2027"
+      expect: "Monday 2027-01-11 with 9.30 kept in the text; no due date for the time before Uhr; 2027-10-09 for the dotted pair after \"bis\""
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > keeps a time in the text and never reads it as a date"
+
+    - id: L7.7
+      scenario: One line per kind of date word of the ported German and English tables (relative days, weekdays, weeks, months, "in N …", never-words, dotted, month-name and ISO dates)
+      expect: Each line gets the day counted by hand from Friday 8 January 2027, and the never-words get none
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads the German and English date words of its tables"
+
+    - id: L7.8
+      scenario: "\"Do the laundry\", \"So geht das\", \"Sat nav kaufen\", \"Version 1.2 testen\" and \"2.5 m Holz\""
+      expect: No line gets a due date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads no date into a short weekday that is a word of its own, nor into a number with a dot"
+
+    - id: L7.9
+      scenario: "\"5/1\", \"2/3/2027\", \"31/12\" and \"1/13\" under Day first and under Month first"
+      expect: "5/1 is 2027-01-05 or 2027-05-01 and 2/3/2027 is 2027-03-02 or 2027-02-03 by the order; 31/12 and 1/13 are 31 December and 13 January under both"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads a slash date by the date order when both numbers could be the month, and by the number above 12 otherwise"

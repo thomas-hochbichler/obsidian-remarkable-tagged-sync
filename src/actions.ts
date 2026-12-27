@@ -3,6 +3,7 @@
 // Spec: `docs/specs/actions-from-signs.md`. The extraction is code over the transcript, never a
 // second model call; what makes it possible is the sign-keeping prompt in `llm-transcript.ts`.
 
+import { type DateOrder, dayOf, dueDate, writtenDate } from "./due-dates";
 import type { Entitlement } from "./licence-state";
 import type { TranscriptPage } from "./note-builder";
 
@@ -60,6 +61,17 @@ export interface ActionItem {
 	readonly pageLabel: number;
 	/** The `#page=` anchor into the embed. */
 	readonly embedPage: number;
+	/** The day the line's date words name, as `YYYY-MM-DD`; absent when they name none. */
+	readonly due?: string;
+}
+
+/** What the due dates of a run's items count from. */
+export interface ItemDates {
+	/** The run's local day, `YYYY-MM-DD`: the year of an absolute date on a page with no anchor. */
+	readonly today: string;
+	readonly order: DateOrder;
+	/** The day the plugin first saw each page, by `pageLabel`; null for a page synced before it recorded one. */
+	readonly firstSeen: ReadonlyMap<number, string | null>;
 }
 
 // The first token of a line and the rest after one space. A sign counts only with a space after it,
@@ -68,6 +80,15 @@ const SIGNED_LINE = /^\s*(\S+) (.*)$/;
 // A struck-through task is one the writer gave up, whatever sign it starts with: its whole text one
 // struck span. "~~a~~ und ~~b~~" is two spans with plain text between them, a task still to do.
 const STRUCK = /^~~(?:(?!~~).)+~~$/;
+// The bullet-journal signs the prompt keeps that make no item. A line starting with one still ends
+// the top of the page, where its date may stand.
+const OTHER_SIGNS: readonly string[] = [">", "<", "—"];
+
+/** Whether a line starts with a sign: one of the table's, or another the writer marks lines with. */
+function signed(line: string): boolean {
+	const token = SIGNED_LINE.exec(line)?.[1];
+	return token !== undefined && (OTHER_SIGNS.includes(token) || DEFAULT_SIGN_TABLE.some((row) => readsAs(row, token)));
+}
 
 /**
  * The items of a unit's transcribed pages, in page order, by the default sign table.
@@ -76,18 +97,27 @@ const STRUCK = /^~~(?:(?!~~).)+~~$/;
  * becomes an item of that row's kind and tag; every other line gives none -- `>`, `<`, `—`, a struck
  * line, a line without a sign. Only pages read successfully say anything: a failed or blank page has
  * no text, and a unit with no per-page answer (`null`) has no page to link an item to.
+ *
+ * Each item's due date counts from the date written at the top of its page, else from the day the
+ * plugin first saw the page. A page with neither gets due dates from absolute dates alone.
  */
-export function actionItems(pages: readonly TranscriptPage[] | null): ActionItem[] {
+export function actionItems(pages: readonly TranscriptPage[] | null, dates: ItemDates): ActionItem[] {
 	const items: ActionItem[] = [];
+	const today = dayOf(dates.today);
 	for (const page of pages ?? []) {
 		if (page.status !== "ok") continue;
-		for (const line of page.text.split("\n")) {
+		const lines = page.text.split("\n");
+		const day = dates.firstSeen.get(page.pageLabel);
+		const seen = day ? dayOf(day) : null;
+		const anchor = writtenDate(lines, signed, seen ?? today, dates.order) ?? seen;
+		for (const line of lines) {
 			const match = SIGNED_LINE.exec(line);
 			if (match === null) continue;
 			const row = DEFAULT_SIGN_TABLE.find((candidate) => readsAs(candidate, match[1]));
 			const text = match[2].trim();
 			if (row === undefined || text === "" || STRUCK.test(text)) continue;
-			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage });
+			const due = dueDate(text, anchor, today, dates.order);
+			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
 		}
 	}
 	return items;
@@ -116,14 +146,15 @@ export function readActions(content: string): string {
  *
  * One line per item in page order, in the form the Tasks plugin reads: the checkbox, the text, the
  * link to the page in the form the digest uses, then the tag. The link comes before the tag because
- * Tasks reads its own fields only at the end of a line, and the due dates of ticket 07 go after it.
+ * Tasks reads its own fields only at the end of a line: the due date goes last, in its `📅` form.
  */
 export function renderActions(embedPath: string, items: readonly ActionItem[]): string {
 	if (items.length === 0) return "";
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
-		return `- ${box} ${item.text} [[${embedPath}#page=${item.embedPage}|Page ${item.pageLabel}]]${tag}`;
+		const due = item.due === undefined ? "" : ` 📅 ${item.due}`;
+		return `- ${box} ${item.text} [[${embedPath}#page=${item.embedPage}|Page ${item.pageLabel}]]${tag}${due}`;
 	});
 	return [ACTIONS_BEGIN, "## Actions", ...lines, ACTIONS_END].join("\n");
 }
