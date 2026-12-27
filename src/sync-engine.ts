@@ -11,6 +11,7 @@ import type { RecordScope } from "./readwise-state";
 import {
 	blockHashOf,
 	extractManagedBlock,
+	hasUnreadPage,
 	type HighlightGroup,
 	isEmptyManagedBlock,
 	managedBlockHash,
@@ -199,7 +200,9 @@ export interface SyncIndexRow {
 	 * The local day (`YYYY-MM-DD`) the plugin first saw each page of a handwritten note, by page id:
 	 * what the Actions block counts a page's relative date words from when no date stands at its top.
 	 * Kept across every rewrite, whatever is read again. Null for a page the row already held before
-	 * this field existed -- the day it was first seen is lost, and a guess would invent a deadline.
+	 * this field existed -- the day it was first seen is lost, and a guess would invent a deadline. A page
+	 * added since gets the day of that first write, where the old row's store tells it from the old ones
+	 * (`unrecordedDays`).
 	 *
 	 * Absent on rows written before it existed, and on PDF-backed notes, which get no Actions.
 	 */
@@ -1324,17 +1327,27 @@ interface SeenPage {
 /**
  * The day each transcribed page of a handwritten unit was first seen: the day its row recorded, today
  * for a page this note never had. A row written before the field existed held its pages already, on a
- * day nobody recorded, so every page of it gets null -- also a page added since, which nothing can tell
- * from the old ones.
+ * day nobody recorded, so those pages get null (`unrecordedDays`).
  */
-function firstSeenDays(pages: OcrPage[], previous: SyncIndexRow | undefined, today: string): SeenPage[] {
-	return pages.map((page) => {
-		// Every page of a handwritten unit carries its id (`notebookOcrPages`, the page-tag path).
-		const id = page.id!;
-		const known = previous?.firstSeen;
-		const day = previous === undefined ? today : known === undefined ? null : id in known ? known[id] : today;
-		return { id, label: page.pageLabel, day };
-	});
+function firstSeenDays(pages: OcrPage[], previous: SyncIndexRow | undefined, previousNote: string, today: string): SeenPage[] {
+	// Every page of a handwritten unit carries its id (`notebookOcrPages`, the page-tag path).
+	const ids = pages.map((page) => page.id!);
+	const known = previous === undefined ? {} : (previous.firstSeen ?? unrecordedDays(previous, previousNote, ids));
+	return pages.map((page, index) => ({ id: ids[index], label: page.pageLabel, day: ids[index] in known ? known[ids[index]] : today }));
+}
+
+/**
+ * What a row written before first-seen days existed says about them, as the record it would have held:
+ * every page it held, on a day nobody recorded. Its store of read pages names those pages, but only the
+ * ones read: a one-page notebook stores none, and a page that could not be read is missing from it, so a
+ * page added since looks the same as that one. Where the row cannot tell, every page of the unit counts
+ * as held -- a page added since gets no first-seen day rather than a wrong one, which would invent a
+ * deadline.
+ */
+function unrecordedDays(previous: SyncIndexRow, previousNote: string, ids: readonly string[]): Record<string, null> {
+	const stored = (previous.transcribedPages ?? []).map((page) => page.id);
+	const held = stored.length === 0 || hasUnreadPage(previousNote) ? ids : stored;
+	return Object.fromEntries(held.map((id) => [id, null]));
 }
 
 /**
@@ -1458,11 +1471,12 @@ async function writeUnit(
 	const synced = deps.now();
 	// The local day, not the UTC one: half past midnight in Vienna is still yesterday in UTC.
 	const today = formatLocalDate(new Date(synced));
-	// Recorded whether or not Actions is on, so a page synced now keeps its day for when it is.
-	const seen = params.pdfBacked ? [] : firstSeenDays(params.ocrPages, params.previous, today);
 	// The note this write replaces, as it stands now: the ticks made in Obsidian under its Actions block
 	// go into the new block, and a row whose note is gone tells write-back what the user deleted.
 	const previousNote = params.previous === undefined ? null : await deps.noteStore.read(params.previous.notePath);
+	const previousText = previousNote ?? "";
+	// Recorded whether or not Actions is on, so a page synced now keeps its day for when it is.
+	const seen = params.pdfBacked ? [] : firstSeenDays(params.ocrPages, params.previous, previousText, today);
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
 	const transcriptHighlights = params.transcriptHighlights;
@@ -1488,7 +1502,7 @@ async function writeUnit(
 				renderActions(
 					embedPath,
 					actionItems(ocr.pages, { today, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }),
-					readActions(previousNote ?? ""),
+					readActions(previousText),
 				))
 			: "",
 	};

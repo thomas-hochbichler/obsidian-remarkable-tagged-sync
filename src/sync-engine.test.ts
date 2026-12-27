@@ -7746,8 +7746,9 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 
 	// A row written before first-seen days were recorded held its pages on a day nobody knows. A guess
 	// would invent a deadline, so relative words get none; an absolute date needs no anchor, and takes
-	// its year from the day of the sync. A page added since cannot be told from the old ones.
-	it("gives relative words no due date on a page synced before first-seen days were recorded, and still resolves an absolute date", async () => {
+	// its year from the day of the sync. The row's store of read pages names the pages it held, so a
+	// page added since is first seen on the day of this sync.
+	it("gives relative words no due date on a page synced before first-seen days were recorded, still resolves an absolute date, and counts a page added since from the day of the sync", async () => {
 		const first = depsFor("root-seen-b", ["Notizen", "Nur Text"]);
 		const synced = await runSync(first, EMPTY_SYNC_INDEX);
 		const key = notebookSyncKey("doc-1", "sync");
@@ -7760,8 +7761,37 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		};
 		const result = await runSync(later, before);
 
-		expect(await taskLines(later)).toEqual([`- [ ] Angebot bis Fr ${link(1)}`, `- [ ] Bestellung bis 16.1. ${link(1)} 📅 2027-01-16`, `- [ ] morgen Gerüst stellen ${link(3)}`]);
-		expect(result.index.rows[key].firstSeen).toEqual({ "page-a": null, "page-b": null, "page-c": null });
+		expect(await taskLines(later)).toEqual([`- [ ] Angebot bis Fr ${link(1)}`, `- [ ] Bestellung bis 16.1. ${link(1)} 📅 2027-01-16`, `- [ ] morgen Gerüst stellen ${link(3)} 📅 2026-12-28`]);
+		expect(result.index.rows[key].firstSeen).toEqual({ "page-a": null, "page-b": null, "page-c": "2026-12-27" });
+	});
+
+	// The store names only the pages that were read. A one-page notebook stores none, and a page that could
+	// not be read is missing from it, so a page added since looks the same as that one. Where the old row
+	// cannot tell, every page stays without a first-seen day: a wrong one would invent a deadline.
+	it("keeps every page without a first-seen day when the old row cannot tell its pages from a page added since", async () => {
+		const key = notebookSyncKey("doc-1", "sync");
+		const old = (index: SyncIndex): SyncIndex => ({ ...index, rows: { [key]: { ...index.rows[key], firstSeen: undefined } } });
+
+		// A one-page notebook: its row stores no page transcripts at all.
+		const single = { ...depsFor("root-seen-c", ["Notizen"]), api: notebook("root-seen-c", "hash-1", { "page-a": "h-a" }) };
+		const singleSynced = await runSync(single, EMPTY_SYNC_INDEX);
+		const singleLater = { ...single, api: notebook("root-seen-c2", "hash-2", { "page-a": "h-a", "page-b": "h-b" }), ocrBackend: scriptedPageBackend(["Notizen", "• morgen Gerüst stellen"]) };
+		const singleResult = await runSync(singleLater, old(singleSynced.index));
+		expect(await taskLines(singleLater)).toEqual([`- [ ] morgen Gerüst stellen ${link(2)}`]);
+		expect(singleResult.index.rows[key].firstSeen).toEqual({ "page-a": null, "page-b": null });
+
+		// Page 2 could not be read: the store holds page 1 alone, and the note says page 2 was not read.
+		const failed = depsFor("root-seen-d", ["Notizen", null]);
+		const failedSynced = await runSync(failed, EMPTY_SYNC_INDEX);
+		expect(failedSynced.index.rows[key].transcribedPages?.map((page) => page.id)).toEqual(["page-a"]);
+		const failedLater = {
+			...failed,
+			api: notebook("root-seen-d2", "hash-2", { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c" }),
+			ocrBackend: scriptedPageBackend(["Nur Text", "• morgen Gerüst stellen"]),
+		};
+		const failedResult = await runSync(failedLater, old(failedSynced.index));
+		expect(await taskLines(failedLater)).toEqual([`- [ ] morgen Gerüst stellen ${link(3)}`]);
+		expect(failedResult.index.rows[key].firstSeen).toEqual({ "page-a": null, "page-b": null, "page-c": null });
 	});
 
 	// The top of a page is its first three lines before any signed line; a moved task (">") is signed

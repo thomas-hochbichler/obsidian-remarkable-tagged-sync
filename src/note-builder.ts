@@ -673,6 +673,11 @@ export async function moveNote(store: NoteStore, fromPath: string, toFolder: str
 	return writeNoteAt(store, toPath, fields);
 }
 
+/** Whether a note says one of its pages could not be read: that page's text is missing from it. */
+export function hasUnreadPage(content: string): boolean {
+	return content.includes(FAILED_PAGE_CALLOUT);
+}
+
 /**
  * The transcript a note already carries, or null when it has none (no section, or the note is gone).
  *

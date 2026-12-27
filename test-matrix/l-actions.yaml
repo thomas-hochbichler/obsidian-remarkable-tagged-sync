@@ -303,10 +303,17 @@
 
     - id: L7.3
       scenario: An index row written before first-seen days existed, with no date on top, is rewritten with "bis Fr", "bis 16.1." and a page added since
-      expect: "\"bis Fr\" and the added page's \"morgen\" get no due date, \"16.1.\" gets 2027-01-16 with its year from the day of the sync, and the row records every page as seen on an unknown day (null)"
+      expect: "\"bis Fr\" gets no due date, \"16.1.\" gets 2027-01-16 with its year from the day of the sync; the row's store names the two old pages, which the row records as seen on an unknown day (null), and the added page is first seen on the day of the sync, so its \"morgen\" is 2026-12-28"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives relative words no due date on a page synced before first-seen days were recorded, and still resolves an absolute date"
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives relative words no due date on a page synced before first-seen days were recorded, still resolves an absolute date, and counts a page added since from the day of the sync"
+
+    - id: L7.15
+      scenario: "An index row from before first-seen days, of a one-page notebook (no store of read pages) and of a notebook whose second page could not be read (the store holds the first alone), is rewritten with a page added holding \"morgen\""
+      expect: "The added page's \"morgen\" gets no due date and the row records every page as seen on an unknown day: the old row cannot tell the added page from one it held, and a wrong first-seen day would invent a deadline"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > keeps every page without a first-seen day when the old row cannot tell its pages from a page added since"
 
     - id: L7.4
       scenario: "Pages dated \"Mo 28.12.\" and \"Fr 8.1.\" without a year, \"31.2.\", a date as the fourth line, and a date below a moved task (\">\"), each above \"bis Fr\", first seen on Sunday 27 December 2026"
