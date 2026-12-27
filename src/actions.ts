@@ -65,8 +65,9 @@ export interface ActionItem {
 // The first token of a line and the rest after one space. A sign counts only with a space after it,
 // so "Xylophon kaufen" is no done task.
 const SIGNED_LINE = /^\s*(\S+) (.*)$/;
-// A struck-through task is one the writer gave up, whatever sign it starts with.
-const STRUCK = /^~~.*~~$/;
+// A struck-through task is one the writer gave up, whatever sign it starts with: its whole text one
+// struck span. "~~a~~ und ~~b~~" is two spans with plain text between them, a task still to do.
+const STRUCK = /^~~(?:(?!~~).)+~~$/;
 
 /**
  * The items of a unit's transcribed pages, in page order, by the default sign table.
