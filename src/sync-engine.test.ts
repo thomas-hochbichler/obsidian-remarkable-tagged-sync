@@ -7649,3 +7649,93 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(note).not.toContain("<!-- tagged-sync:actions -->");
 	});
 });
+
+describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
+	const NOTE = "Target/Notebook.md";
+	const KEY = notebookSyncKey("doc-1", "sync");
+	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+
+	/** A two-page notebook: a later sync changes the document and only the pages it names. */
+	function notebook(rootHash: string, hash: string, pages: Record<string, string>) {
+		return fakeApi({
+			rootHash,
+			entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
+			pageHashesByDoc: { "doc-1": pages },
+		});
+	}
+
+	// Every user's notes were written before this ticket. Had the edit check changed the hash of a note
+	// without an Actions block, the update would read each of them as edited by hand and never touch it
+	// again. The literal is the hash this build stored before the ticket, for the same note.
+	it("stores the same block hash as before for a note without an Actions block", async () => {
+		const deps = { ...baseDeps(notebook("root-tick-hash", "hash-1", { "page-a": "h-a", "page-b": "h-b" }), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "Nur Text"]), actions: actionsOn(false, PRO) };
+
+		const result = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await deps.noteStore.read(NOTE)).not.toContain("<!-- tagged-sync:actions -->");
+		expect(result.index.rows[KEY].blockHash).toBe("fc9fe47e");
+	});
+
+	const EMBED = "tagged-sync/attachments/doc-1.pdf";
+	const LINK = `[[${EMBED}#page=1|Page 1]]`;
+	const FIRST = { "page-a": "h-a", "page-b": "h-b" };
+	/** The tablet after a line was added on the first page: only that page is read again. */
+	const INKED = { "page-a": "h-a2", "page-b": "h-b" };
+
+	/** Syncs the notebook once, with Actions on for a Pro vault, and returns what the next sync needs. */
+	async function syncedOnce(rootHash: string, page1: string) {
+		const deps = { ...baseDeps(notebook(rootHash, "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend([page1, "Nur Text"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		return { deps, index: synced.index };
+	}
+
+	/** Edits the note the way Obsidian saves it: one exact piece of text swapped for another. */
+	async function edit(store: NoteStore, from: string, to: string): Promise<void> {
+		const note = (await store.read(NOTE))!;
+		expect(note).toContain(from);
+		await store.write(NOTE, note.replace(from, to));
+	}
+
+	/** Syncs again after ink was added on the first page, which the reader now returns as `page1`. */
+	function inkedAgain(first: Awaited<ReturnType<typeof syncedOnce>>, rootHash: string, page1: string, actions = actionsOn(true, PRO)) {
+		return runSync({ ...first.deps, api: notebook(rootHash, "hash-2", INKED), ocrBackend: scriptedPageBackend([page1]), actions }, first.index);
+	}
+
+	// The exact line the Tasks plugin leaves on ticking (Tasks 8.8.0, checked in ticket 05): `[ ]` turns
+	// into `[x]` and ` ✅ <today>` goes at the very end of the line.
+	it("does not count a tick with the Tasks done date as an edit of the note", async () => {
+		const first = await syncedOnce("root-tick-a", "• Fundament ausmessen");
+		await edit(first.deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, `- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n`);
+
+		const result = await inkedAgain(first, "root-tick-a2", "• Fundament ausmessen\n• Schalung bestellen");
+
+		expect(result.editedNotesSkipped).toBe(0);
+		expect(result.notesWritten).toBe(1);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`- [ ] Schalung bestellen ${LINK}\n`);
+	});
+
+	it("still freezes the note when a task's words or any text outside the block change", async () => {
+		const words = await syncedOnce("root-tick-b", "• Fundament ausmessen");
+		await edit(words.deps.noteStore, `- [ ] Fundament ausmessen ${LINK}`, `- [ ] Fundament genau ausmessen ${LINK}`);
+		const wordsEdited = (await words.deps.noteStore.read(NOTE))!;
+		expect((await inkedAgain(words, "root-tick-b2", "• Schalung bestellen")).editedNotesSkipped).toBe(1);
+		expect(await words.deps.noteStore.read(NOTE)).toBe(wordsEdited);
+
+		const outside = await syncedOnce("root-tick-c", "• Fundament ausmessen");
+		await edit(outside.deps.noteStore, "\n\nNur Text\n", "\n\nNur Text, von Hand\n");
+		expect((await inkedAgain(outside, "root-tick-c2", "• Schalung bestellen")).editedNotesSkipped).toBe(1);
+	});
+
+	// The rule follows the block's markers, not the switch or the licence: a block left in a note after Pro
+	// ended stays safe to tick (ticket 10 relies on this).
+	it("does not count a tick as an edit in a block left after Pro ended", async () => {
+		const first = await syncedOnce("root-tick-d", "• Fundament ausmessen");
+		await edit(first.deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, `- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n`);
+
+		const result = await inkedAgain(first, "root-tick-d2", "• Fundament ausmessen\n• Schalung bestellen", actionsOn(true, { tier: "free", reason: "trial-ended" }));
+
+		expect(result.editedNotesSkipped).toBe(0);
+		expect(result.notesWritten).toBe(1);
+	});
+});

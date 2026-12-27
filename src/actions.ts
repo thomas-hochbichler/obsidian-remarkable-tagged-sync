@@ -111,6 +111,28 @@ export function readActions(content: string): string {
 	return ACTIONS_BLOCK_RE.exec(content)?.[0] ?? "";
 }
 
+// A task line of the block, up to its text: the status character is the one thing between the brackets.
+const TASK_LINE = /^- \[.\] /u;
+// What the Tasks plugin appends at the very end of a line when it ticks it (` ✅ <today>`, Tasks 8.8.0,
+// checked in ticket 05), or when its status menu cancels it (` ❌ <today>`). Unticking takes it off again.
+const TICK_DATES = / [✅❌] \d{4}-\d{2}-\d{2}$/u;
+
+/**
+ * A managed block as the hand-edit check sees it: inside the Actions markers, each task line without its
+ * status character and without a done or cancelled date at its very end, so a tick in Obsidian is no
+ * edit. Nothing else is left out -- a changed word or a moved due date still is one. Found by the
+ * markers, not by the switch or the licence, so a block left in a note after Pro ended stays safe to
+ * tick; a block without markers comes back exactly as it was, and hashes as it always did.
+ */
+export function withoutTicks(block: string): string {
+	return block.replace(ACTIONS_BLOCK_RE, (actions) =>
+		actions
+			.split("\n")
+			.map((line) => (TASK_LINE.test(line) ? line.replace(TASK_LINE, "- [ ] ").replace(TICK_DATES, "") : line))
+			.join("\n"),
+	);
+}
+
 /**
  * The Actions block of a note, or "" when its pages hold no item: no empty heading ever ships.
  *

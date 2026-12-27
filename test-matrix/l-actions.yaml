@@ -4,7 +4,7 @@
 # prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
-# (L4), and the switch with its gate (L5).
+# (L4), the switch with its gate (L5), and ticking in Obsidian (L6).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -177,3 +177,36 @@
       layer: vault
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine Actions only while the switch is on and the licence allows it"
+
+- feature: L6
+  name: Ticking a task under Actions in Obsidian
+  code: src/actions.ts
+  tier: pro
+  scenarios:
+    - id: L6.1
+      scenario: A Pro vault with Actions off writes the note of a page holding a signed line, so the note has no Actions block
+      expect: Its stored block hash is the literal the build stored before ticket 05, so no existing note counts as edited once the edit check leaves out ticks inside a block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > stores the same block hash as before for a note without an Actions block"
+
+    - id: L6.2
+      scenario: "A task under Actions is ticked in the note as the Tasks plugin does it ([x] and a done date at the end of the line), then a line is added on the tablet"
+      expect: The next sync rewrites the note rather than leaving it as hand-edited, and the new line is in the block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a tick with the Tasks done date as an edit of the note"
+
+    - id: L6.3
+      scenario: "A task's words are changed in the block, or a word of the transcript outside it, then a line is added on the tablet"
+      expect: The note is frozen as today -- the next sync counts it as edited and leaves it byte for byte
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > still freezes the note when a task's words or any text outside the block change"
+
+    - id: L6.4
+      scenario: A task is ticked in a note whose block was written under Pro, and the next sync runs after the trial ended
+      expect: The tick is no edit there either, because the edit check follows the block's markers and not the switch or the licence; the note is rewritten
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a tick as an edit in a block left after Pro ended"

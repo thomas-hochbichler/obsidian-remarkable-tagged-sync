@@ -1,4 +1,4 @@
-import { ACTIONS_BEGIN } from "./actions";
+import { ACTIONS_BEGIN, withoutTicks } from "./actions";
 import type { OcrPageStatus } from "./ocr-backend";
 
 export type OcrStatus = "ok" | "failed" | "skipped" | "unavailable";
@@ -502,12 +502,16 @@ export function extractManagedBlock(content: string): string | null {
  * next sync can tell its own output from a block the user has edited by hand.
  */
 export function managedBlockHash(fields: NoteFields): string {
-	return hashString(withoutOriginLine(buildManagedBlock(fields)));
+	return blockHashOf(buildManagedBlock(fields));
 }
 
-/** Hash of a block read back off disk, for comparison against a row's stored {@link managedBlockHash}. */
+/**
+ * Hash of a block read back off disk, for comparison against a row's stored {@link managedBlockHash}.
+ * Leaves out what the hand-edit check must not see: a sent document's origin line, and the ticks inside
+ * an Actions block (`withoutTicks`).
+ */
 export function blockHashOf(block: string): string {
-	return hashString(withoutOriginLine(block));
+	return hashString(withoutTicks(withoutOriginLine(block)));
 }
 
 /**
