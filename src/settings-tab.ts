@@ -801,7 +801,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		};
 		const header: SettingDefinition = {
 			name: unlocked ? "Sign table" : "Sign table (Pro)",
-			desc: "Which sign at the start of a handwritten line makes a task, open or done, and the tag it gets. A line counts when a space follows its sign.",
+			desc: "Which sign at the start of a handwritten line makes a task, open or done, and the tag it gets. A line counts when a space follows its sign. A sign without letters or digits, such as @, also counts glued to the next word, and stays in the task.",
 			render: this.guarded("Sign table", (setting) => {
 				setting
 					.addButton((button) =>
