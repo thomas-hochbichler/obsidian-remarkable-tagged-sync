@@ -111,7 +111,9 @@ pages get the section, and the section names the pages that were read while Acti
 
 With a reader that cannot do Actions, when Pro ends, or when the user switches Actions off, the
 section stays as last written with a line saying since when it no longer updates, and ticking in
-it stays safe. One rule for all three. When Actions runs again, the line goes. Only pages read with
+it stays safe. One rule for all three. A reader that cannot run for a while (the downloaded model
+not ready yet, a server without an address) is no such reader: the section stays exactly as it is,
+without the line. When Actions runs again, the line goes. Only pages read with
 the current prompt are listed anew; every other page keeps its lines as last written, open ones
 too, until it is read for Actions again.
 
