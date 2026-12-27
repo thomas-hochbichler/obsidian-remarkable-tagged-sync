@@ -30,7 +30,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, renderActions } from "./actions";
+import { actionItems, readActions, renderActions } from "./actions";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
 import { readEpubBook, type EpubBook } from "./epub-text";
@@ -545,17 +545,22 @@ export function renderNotes(scenes: RmPage[], label: (pageIndex: number) => stri
  *
  * Fail-soft: an unreadable note, a missing section or a digest note falls through to running OCR.
  * Never write an empty transcript over a real one.
+ *
+ * The note's Actions block comes along with its transcript: no page is read, so there is no answer
+ * to list items from, and the block the note has is the one its pages gave.
  */
 async function reusableTranscript(
 	noteStore: NoteStore,
 	row: SyncIndexRow | undefined,
 	deviceUnchanged: boolean,
 	pages: OcrPage[],
-): Promise<string | undefined> {
-	if (!row || row.status !== "active" || !deviceUnchanged || !isStaleRender(row)) return undefined;
-	if (pages.some(({ scene }) => scene !== null && (scene.text || scene.layers.some((layer) => layer.placement === "applied")))) return undefined;
+): Promise<Pick<UnitParams, "keepTranscript" | "keepActions">> {
+	if (!row || row.status !== "active" || !deviceUnchanged || !isStaleRender(row)) return {};
+	if (pages.some(({ scene }) => scene !== null && (scene.text || scene.layers.some((layer) => layer.placement === "applied")))) return {};
 	const content = await noteStore.read(row.notePath);
-	return content === null ? undefined : (readTranscript(content) ?? undefined);
+	if (content === null) return {};
+	const transcript = readTranscript(content);
+	return transcript === null ? {} : { keepTranscript: transcript, keepActions: readActions(content) };
 }
 
 /**
@@ -1047,6 +1052,8 @@ interface UnitParams {
 	 * through as-is rather than laid out again. See `reusableTranscript` for when that is safe.
 	 */
 	keepTranscript?: string;
+	/** The note's Actions block (`readActions`), set with `keepTranscript` and kept as-is for the same reason; "" for a note without one. */
+	keepActions?: string;
 	/** Render-ready highlighted quotes, grouped by page (empty when the unit has no text highlights). */
 	highlights: HighlightGroup[];
 	/**
@@ -1421,8 +1428,9 @@ async function writeUnit(
 		zoteroLine: null,
 		...(params.sent === undefined ? {} : { sent: params.sent }),
 		// From the pages as read this run or kept from the store, so an unchanged page gives the same
-		// block. Not on a render-only rebuild (`keepTranscript`): it has no per-page answer to read.
-		actions: deps.actions === true ? renderActions(embedPath, actionItems(ocr.pages)) : "",
+		// block. A render-only rebuild (`keepTranscript`) has no per-page answer to read, and keeps the
+		// block the note already has.
+		actions: deps.actions === true ? (params.keepActions ?? renderActions(embedPath, actionItems(ocr.pages))) : "",
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
@@ -2809,7 +2817,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					reused: store.reused,
 					pageContentHash: store.hashOf,
 					transcriptFingerprint: store.key,
-					keepTranscript: await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.entryHash === entry.hash, ocrPages),
+					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.entryHash === entry.hash, ocrPages)),
 					pdfBytes,
 					renderScenes,
 					highlights,
@@ -2948,7 +2956,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					ocrPages: split.transcribe,
 					unitPages: ocrPages.length,
 					blank: isBlankUnit(ocrPages),
-					keepTranscript: await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.pageHash === pageHash, ocrPages),
+					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.pageHash === pageHash, ocrPages)),
 					pdfBytes,
 					renderScenes,
 					highlights,

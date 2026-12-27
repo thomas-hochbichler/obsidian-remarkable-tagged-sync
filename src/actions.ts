@@ -95,6 +95,16 @@ export function actionItems(pages: readonly TranscriptPage[] | null): ActionItem
 export const ACTIONS_BEGIN = "<!-- tagged-sync:actions -->";
 export const ACTIONS_END = "<!-- tagged-sync:actions-end -->";
 
+const ACTIONS_BLOCK_RE = new RegExp(`${ACTIONS_BEGIN}[\\s\\S]*?${ACTIONS_END}`);
+
+/**
+ * The Actions block a note holds, markers included and byte for byte, or "" when it has none. For a
+ * rebuild that keeps the note's transcript and reads no page, so it has nothing to list items from.
+ */
+export function readActions(content: string): string {
+	return ACTIONS_BLOCK_RE.exec(content)?.[0] ?? "";
+}
+
 /**
  * The Actions block of a note, or "" when its pages hold no item: no empty heading ever ships.
  *
