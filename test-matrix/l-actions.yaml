@@ -238,3 +238,10 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > ticks a task marked done on the tablet though the previous block had it open"
+
+    - id: L6.9
+      scenario: A Pro sync with Actions on writes a note whose page has a task, and one whose page has none
+      expect: "The first note's callout ends with the line \"Ticking a task under Actions is safe. Any other edit stops updates.\" right above the block; the second keeps today's callout byte for byte"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > says in the callout that ticking is safe, only in a note with an Actions block"
