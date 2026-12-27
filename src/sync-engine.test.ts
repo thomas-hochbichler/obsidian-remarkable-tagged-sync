@@ -7616,4 +7616,25 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(rebuild.ocrBackend.recognize).not.toHaveBeenCalled();
 		expect(await first.noteStore.read(NOTE)).toBe(before);
 	});
+
+	// A digest that throws sends a PDF's pages, the added ones too, through the transcript pass. They
+	// are still a PDF's: no sign may reach Zotero or Readwise from them, so the prompt and block stay off.
+	it("reads no page of a PDF for Actions and gives its note no block, even when its digest fails", async () => {
+		const api = fakeApi({
+			rootHash: "root-actions-h",
+			entries: [documentEntry({ fileType: "pdf", tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ fileType: "pdf", pageCount: 1, cPages: cPagesWith([{ id: "p0", redir: 0 }]) }) },
+			sourcePdfByDoc: { "doc-1": await makeSourcePdf([[100, 100]]) },
+			pageHashesByDoc: { "doc-1": { p0: "anno-hash" } },
+		});
+		vi.mocked(buildDigest).mockRejectedValueOnce(new Error("digest blew up"));
+		const deps = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen"]), actions: actionsOn(true, PRO) };
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect((deps.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls[0].slice(2)).toEqual(["page", { actions: false }]);
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain("• Fundament ausmessen");
+		expect(note).not.toContain("<!-- tagged-sync:actions -->");
+	});
 });

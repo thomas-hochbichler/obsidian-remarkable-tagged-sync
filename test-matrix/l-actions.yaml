@@ -119,6 +119,13 @@
       file: src/sync-engine.test.ts
       test: "Actions (Pro, Actions spec ticket 04) > keeps the note's Actions block when only the renderer changed"
 
+    - id: L3.9
+      scenario: "A Pro sync with Actions on writes a PDF whose digest build throws, so its pages (added ones too) go through the transcript pass"
+      expect: "The pages are read without the Actions option and the note gets no block, though its transcript holds a signed line -- no sign reaches Zotero or Readwise from a PDF"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > reads no page of a PDF for Actions and gives its note no block, even when its digest fails"
+
 - feature: L4
   name: Reading a transcript back stops at the Actions block
   code: src/note-builder.ts
