@@ -169,31 +169,45 @@ export function withoutTicks(block: string): string {
 }
 
 /**
+ * Where a page the previous block links to is now: the `#page=` number it has in this render, or null
+ * when it is gone. The same number back when nothing tells (`pageMoves` in the sync engine).
+ */
+export type PageMoves = (page: number) => number | null;
+
+/**
  * The Actions block of a note, or "" when its pages hold no item: no empty heading ever ships.
  *
  * One line per item in page order, in the form the Tasks plugin reads: the checkbox, the text, the
  * link to the page in the form the digest uses, then the tag. The link comes before the tag because
  * Tasks reads its own fields only at the end of a line: the due date goes last, in its `📅` form.
+ *
+ * The ticks of the `previous` block carry over to the same page, wherever `moves` says it is now.
  */
-export function renderActions(embedPath: string, items: readonly ActionItem[], previous = ""): string {
+export function renderActions(embedPath: string, items: readonly ActionItem[], previous: string, moves: PageMoves): string {
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
 		const due = item.due === undefined ? "" : ` 📅 ${item.due}`;
-		return `- ${box} ${item.text} [[${embedPath}#page=${item.embedPage}|Page ${item.pageLabel}]]${tag}${due}`;
+		return `- ${box} ${item.text} ${pageLink(embedPath, item.embedPage, item.pageLabel)}${tag}${due}`;
 	});
 	const block = withPreviousTicks(
 		items.map((item, index) => ({ page: item.embedPage, key: tickKey(item.embedPage, item.text), line: lines[index] })),
-		previousLines(previous),
+		previousLines(previous, moves),
 	);
 	if (block.length === 0) return "";
 	return [ACTIONS_BEGIN, "## Actions", ...block, ACTIONS_END].join("\n");
 }
 
-// A task line of a previous block, cut where a tick is read: its status character, its text, and the
-// page its link points into. The text runs to the last page link, so a link written in the text stays
-// text; what follows the link -- tag, Tasks fields, done date -- is the plugin's and Tasks' own.
-const PREVIOUS_LINE = /^- \[(.)\] (.*) \[\[[^\]\n]*#page=(\d+)\|Page \d+\]\]/u;
+/** The link of a task line to its page, in the form the digest uses. */
+function pageLink(embedPath: string, embedPage: number, pageLabel: number): string {
+	return `[[${embedPath}#page=${embedPage}|Page ${pageLabel}]]`;
+}
+
+// A task line of a previous block, cut where a tick is read: its status character, its text, the embed
+// and page its link points into, and what follows the link. The text runs to the last page link, so a
+// link written in the text stays text; what follows the link -- tag, Tasks fields, done date -- is the
+// plugin's and Tasks' own.
+const PREVIOUS_LINE = /^- \[(.)\] (.*) \[\[([^\]\n]*)#page=(\d+)\|Page \d+\]\](.*)$/u;
 // A tick is Tasks' done status, the one its toggle and a checkbox click set. Any other status character
 // means nothing here: the line takes what the tablet says.
 const TICKED = /^[xX]$/u;
@@ -216,20 +230,33 @@ interface BlockLine {
 	readonly line: string;
 }
 
-/** A task line of the previous block, with its tick: the done date it ends with ("" without one), or null when it is not ticked. */
-interface PreviousLine extends BlockLine {
+/**
+ * A task line of the previous block, with its tick: the done date it ends with ("" without one), or null
+ * when it is not ticked. Its page is where that page is now, and its line links there; a line of a page
+ * that is gone keeps its page and its line, and has no key: no new line takes its tick.
+ */
+interface PreviousLine extends Omit<BlockLine, "key"> {
+	readonly key: string | null;
 	readonly tick: string | null;
 }
 
-/** The task lines of the previous block, in block order. */
-function previousLines(previous: string): PreviousLine[] {
+/** The task lines of the previous block, in block order, each with the page it links into moved to where that page is now. */
+function previousLines(previous: string, moves: PageMoves): PreviousLine[] {
 	const lines: PreviousLine[] = [];
 	for (const line of previous.split("\n")) {
 		const match = PREVIOUS_LINE.exec(line);
 		if (match === null) continue;
-		const page = Number(match[3]);
-		const tick = TICKED.test(match[1]) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
-		lines.push({ page, key: tickKey(page, match[2]), line, tick });
+		const [, status, text, embedPath, written, rest] = match;
+		const was = Number(written);
+		const page = moves(was);
+		const tick = TICKED.test(status) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
+		if (page === null) {
+			lines.push({ page: was, key: null, line, tick });
+			continue;
+		}
+		// Moved pages are a notebook's, whose link names the page by its place: both numbers follow it.
+		const moved = page === was ? line : `- [${status}] ${text} ${pageLink(embedPath, page, page)}${rest}`;
+		lines.push({ page, key: tickKey(page, text), line: moved, tick });
 	}
 	return lines;
 }

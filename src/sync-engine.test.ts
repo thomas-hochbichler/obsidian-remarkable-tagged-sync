@@ -8116,6 +8116,67 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		);
 	});
 
+	// A tick belongs to its page, not to the page's place in the notebook: a page inserted before it on the
+	// tablet makes it page 3, and the tick goes along. The unchanged pages are not read again.
+	it("keeps a tick on its page when a page is inserted before it on the tablet", async () => {
+		const deps = { ...baseDeps(notebook("root-move-a", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Angebot einholen"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		const page = (n: number) => `[[${EMBED}#page=${n}|Page ${n}]]`;
+		await edit(deps.noteStore, `- [ ] Angebot einholen ${page(2)}\n`, `- [x] Angebot einholen ${page(2)} ✅ 2027-01-08\n`);
+
+		const inserted = { ...deps, api: notebook("root-move-a2", "hash-2", { "page-a": "h-a", "page-new": "h-new", "page-b": "h-b" }), ocrBackend: scriptedPageBackend(["• Holz bestellen"]) };
+		await runSync(inserted, synced.index);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Fundament ausmessen ${page(1)}\n- [ ] Holz bestellen ${page(2)}\n- [x] Angebot einholen ${page(3)} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// A ticked line that matches nothing in the new reading stays done; when its page moved, it moves too,
+	// and its link points at the page's new place.
+	it("moves a kept ticked line to where its page is now", async () => {
+		const deps = { ...baseDeps(notebook("root-move-d", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Angebot einholen"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		const page = (n: number) => `[[${EMBED}#page=${n}|Page ${n}]]`;
+		await edit(deps.noteStore, `- [ ] Angebot einholen ${page(2)}\n`, `- [x] Angebot einholen ${page(2)} ✅ 2027-01-08\n`);
+
+		const inserted = { ...deps, api: notebook("root-move-d2", "hash-2", { "page-a": "h-a", "page-new": "h-new", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["• Holz bestellen", "Angebot erledigt"]) };
+		await runSync(inserted, synced.index);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Fundament ausmessen ${page(1)}\n- [ ] Holz bestellen ${page(2)}\n- [x] Angebot einholen ${page(3)} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// A page deleted on the tablet takes its ticks with it from every match: the same words on the page now
+	// in its place are another task. The ticked line stays as it was, like any tick that matches nothing.
+	it("gives the tick of a page deleted on the tablet to no task of the page now in its place", async () => {
+		const deps = { ...baseDeps(notebook("root-move-b", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["Nur Text", "• Angebot einholen"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		const page2 = `[[${EMBED}#page=2|Page 2]]`;
+		await edit(deps.noteStore, `- [ ] Angebot einholen ${page2}\n`, `- [x] Angebot einholen ${page2} ✅ 2027-01-08\n`);
+
+		const replaced = { ...deps, api: notebook("root-move-b2", "hash-2", { "page-a": "h-a", "page-c": "h-c" }), ocrBackend: scriptedPageBackend(["• Angebot einholen"]) };
+		await runSync(replaced, synced.index);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Angebot einholen ${page2}\n- [x] Angebot einholen ${page2} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	// A one-page notebook stores no page transcripts, so nothing names the page behind a link: a tick goes
+	// by the page's place, which is all such a note has.
+	it("keeps a tick in a one-page notebook, whose row names no page", async () => {
+		const one = { "page-a": "h-a" };
+		const deps = { ...baseDeps(notebook("root-move-c", "hash-1", one), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(synced.index.rows[KEY].transcribedPages).toBeUndefined();
+		await edit(deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, `- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n`);
+
+		const inked = { ...deps, api: notebook("root-move-c2", "hash-2", { "page-a": "h-a2" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Schalung bestellen"]) };
+		await runSync(inked, synced.index);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n- [ ] Schalung bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
 	// A new reading may space the same words differently; runs of spaces count as one.
 	it("carries a tick to the same words read with other spacing", async () => {
 		const first = await syncedOnce("root-keep-i", "• Fundament  ausmessen");

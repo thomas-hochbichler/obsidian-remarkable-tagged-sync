@@ -31,7 +31,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, readActions, renderActions } from "./actions";
+import { actionItems, type PageMoves, readActions, renderActions } from "./actions";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -1360,6 +1360,23 @@ function unrecordedDays(previous: SyncIndexRow, previousNote: string, ids: reado
 }
 
 /**
+ * Where each page the note's previous Actions block links to is in this render, found by page id. The
+ * row's store of read pages names the page behind each `#page=` number of the last write -- in a
+ * notebook that number is the page's ordinal, the store's label -- and every line of the block came from
+ * a page read then. This run's pages say where that page is now; a page they do not hold is gone. A row
+ * with no store (a one-page notebook, a page-tag note) names no page, and the numbers stay as they are.
+ */
+function pageMoves(previous: SyncIndexRow | undefined, pages: readonly OcrPage[]): PageMoves {
+	const stored = previous?.transcribedPages ?? [];
+	if (stored.length === 0) {
+		return (page) => page;
+	}
+	const now = new Map(pages.map((page) => [page.id, page.embedPage]));
+	const moves = new Map(stored.map((page) => [page.label, now.get(page.id) ?? null]));
+	return (page) => moves.get(page) ?? null;
+}
+
+/**
  * The render with the unit's text layer laid over it. A layer that cannot be made leaves the render as
  * it was: the page still looks right, and only the search inside it is missing (spec §2.7).
  */
@@ -1513,6 +1530,7 @@ async function writeUnit(
 					embedPath,
 					actionItems(ocr.pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }),
 					readActions(previousText),
+					pageMoves(params.previous, params.ocrPages),
 				))
 			: "",
 	};

@@ -261,6 +261,34 @@
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick to the same words read with other spacing"
 
+    - id: L6.14
+      scenario: A task on page 2 is ticked in Obsidian, then a new page with a task is inserted before page 2 on the tablet
+      expect: "The tick stays on the same task, now linked to page 3, and no ticked line is left behind at page 2: ticks follow the page's id, which the row's store of read pages names behind each link"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a tick on its page when a page is inserted before it on the tablet"
+
+    - id: L6.15
+      scenario: A task on page 2 is ticked, then a page is inserted before it and page 2's new reading no longer has the line
+      expect: The ticked line stays done, after the new lines, and its link now points at page 3, where its page is
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > moves a kept ticked line to where its page is now"
+
+    - id: L6.16
+      scenario: A task on page 2 is ticked, then page 2 is deleted on the tablet and a new page with the same words takes its place
+      expect: "The new page's task stays open, and the ticked line stays as it was: the tick of a page that is gone goes to no task"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > gives the tick of a page deleted on the tablet to no task of the page now in its place"
+
+    - id: L6.17
+      scenario: A task in a one-page notebook, whose row stores no page transcripts, is ticked, then a line is added on the tablet
+      expect: The tick carries over by the page's place, the one thing such a row has to go by
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a tick in a one-page notebook, whose row names no page"
+
     - id: L6.8
       scenario: A task open in the previous block is marked done on the tablet (X)
       expect: The rewritten line is ticked -- done wins, from the tablet as from Obsidian
