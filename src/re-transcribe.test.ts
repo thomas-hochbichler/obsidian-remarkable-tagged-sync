@@ -41,6 +41,8 @@ vi.mock("./vision-ocr-runtime", async (importOriginal) => {
 const noteEngine = vi.hoisted(() => ({
 	calls: 0,
 	row: null as unknown,
+	/** What the engine was handed. */
+	deps: null as unknown,
 	/** What the engine hands `confirm`. The dialog `main.ts` assembles is made of exactly these two. */
 	question: { pageCount: 12, handEdited: false },
 	outcome: "written",
@@ -58,6 +60,8 @@ const engine = vi.hoisted(() => ({
 	unreadPages: 0,
 	stopped: false,
 	calls: 0,
+	/** What the engine was handed. */
+	deps: null as unknown,
 	/** Held open so a test can click the status bar while a run really is in flight. */
 	release: null as (() => void) | null,
 	digestRowKeys: [] as string[],
@@ -83,8 +87,9 @@ vi.mock("./sync-engine", async (importOriginal) => {
 				skipErrors: [],
 			};
 		},
-		reTranscribeAll: async (_deps: unknown, index: unknown) => {
+		reTranscribeAll: async (deps: unknown, index: unknown) => {
 			engine.calls++;
+			engine.deps = deps;
 			return { updated: engine.updated, unreadPages: engine.unreadPages, index, stopped: engine.stopped, digestRowKeys: engine.digestRowKeys };
 		},
 		reTranscribeNote: async (
@@ -98,6 +103,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 		) => {
 			noteEngine.calls++;
 			noteEngine.row = row;
+			noteEngine.deps = deps;
 			if (noteEngine.fails !== null) throw noteEngine.fails;
 			// The real engine polls the stop and reports progress; a stub that never did would leave
 			// both wirings unexercised, which is exactly where a status bar quietly stops updating.
@@ -251,11 +257,13 @@ beforeEach(() => {
 	engine.unreadPages = 0;
 	engine.stopped = false;
 	engine.calls = 0;
+	engine.deps = null;
 	engine.release = null;
 	engine.digestRowKeys = [];
 	engine.syncs = 0;
 	noteEngine.calls = 0;
 	noteEngine.row = null;
+	noteEngine.deps = null;
 	noteEngine.question = { pageCount: 12, handEdited: false };
 	noteEngine.outcome = "written";
 	noteEngine.answer = null;
@@ -1027,5 +1035,26 @@ describe("the one-note run's own refusals and failures", () => {
 		await settle();
 
 		expect(noteEngine.calls).toBe(1);
+	});
+});
+
+// Actions spec ticket 11: both commands write the Actions block as the sync does, so they get what it gets.
+describe("what both re-transcribe commands write the Actions block with", () => {
+	it("hands both commands the Actions settings and the clock a sync gets", async () => {
+		const table = [{ sign: "!", kind: "open", tag: "#wichtig" }];
+		const plugin = await pluginWith({ actions: true, signTable: table, actionsHeading: "Aufgaben", dateOrder: "month-first" });
+		const expected = { on: false, dateOrder: "month-first", signTable: table, heading: "Aufgaben" };
+
+		await reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
+		const done = (plugin as unknown as { reTranscribeAll(): Promise<void> }).reTranscribeAll();
+		await settle();
+		dialog().confirm.click();
+		await done;
+
+		for (const deps of [noteEngine.deps, engine.deps] as { actions: unknown; now: () => string }[]) {
+			// Off with the switch on: the gate decides, and this vault has no Pro.
+			expect(deps.actions).toEqual(expected);
+			expect(Number.isNaN(Date.parse(deps.now()))).toBe(false);
+		}
 	});
 });

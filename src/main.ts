@@ -48,7 +48,7 @@ import type { ErrorContext } from "./explain-error";
 import { failoverNotice, openTransportChain, type OpenedTransport, type TransportChain } from "./transport-chain";
 import { allowedTransports, SSH_TRANSPORT_LABEL, SshTransport } from "./ssh-transport";
 import { reachableHost } from "./ssh-pairing";
-import { actionsOn } from "./actions";
+import { actionsOn, type ActionsSettings } from "./actions";
 import { dateOrderFor } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import type { ZoteroClient } from "./zotero-client";
@@ -780,17 +780,7 @@ export default class TaggedSyncPlugin extends Plugin {
 					// The gate is re-asked per run, so a lapsed licence stops writing new keys without
 					// touching what is already in the vault -- a sync that keeps working, minus the Pro part.
 					frontmatter: frontmatterOn,
-					// Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and
-					// a lapsed licence reads pages with today's prompt and writes no new block: a note that has one
-					// keeps it as last written, with a line saying since when it no longer updates.
-					actions: {
-						on: actionsOn(this.data.actions, this.entitlement()),
-						// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
-						dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
-						// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
-						signTable: this.data.signTable,
-						heading: this.data.actionsHeading,
-					},
+					actions: this.actionsSettings(),
 					// Absent for a vault with no Zotero connection it may use, and that absence means the
 					// sync runs exactly as it did before this feature existed. Present for a free vault with
 					// a zotero.org key: it links and names the paper, and the pass itself skips the write
@@ -1062,6 +1052,23 @@ export default class TaggedSyncPlugin extends Plugin {
 		new Notice(notice, LONG_NOTICE_MS);
 	}
 
+	/**
+	 * The Actions settings of one run: the sync and both re-transcribe commands write the block the same
+	 * way. Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and a
+	 * lapsed licence reads pages with today's prompt and writes no new block: a note that has one keeps it
+	 * as last written, with a line saying since when it no longer updates.
+	 */
+	private actionsSettings(): ActionsSettings {
+		return {
+			on: actionsOn(this.data.actions, this.entitlement()),
+			// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
+			dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
+			// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
+			signTable: this.data.signTable,
+			heading: this.data.actionsHeading,
+		};
+	}
+
 	/** What writing a render takes: the sync and both re-transcribe commands write the same PDF (searchable-pdf spec §2.5). */
 	private async renderDeps(): Promise<Pick<SyncDeps, "attachmentStore" | "attachmentsFolder" | "layerReader">> {
 		return {
@@ -1135,6 +1142,8 @@ export default class TaggedSyncPlugin extends Plugin {
 					noteStore: createNoteStore(this.app),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
+					actions: this.actionsSettings(),
+					now: () => this.nowIso(),
 					onProgress: (progress) => this.showProgress(progress),
 					shouldStop: () => this.stopRequested,
 					// Checkpoint after each note, so an interrupted re-transcribe can't leave notes whose
@@ -1247,6 +1256,8 @@ export default class TaggedSyncPlugin extends Plugin {
 					noteStore: createNoteStore(this.app),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
+					actions: this.actionsSettings(),
+					now: () => this.nowIso(),
 					onProgress: (progress) => this.showProgress(progress),
 					shouldStop: () => this.stopRequested,
 					confirm: async ({ pageCount, handEdited }) => {

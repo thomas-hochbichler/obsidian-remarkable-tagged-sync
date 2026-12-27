@@ -1,4 +1,4 @@
-import { ACTIONS_BEGIN, withoutTicks } from "./actions";
+import { ACTIONS_BEGIN, ACTIONS_END, withoutTicks } from "./actions";
 import type { OcrPageStatus } from "./ocr-backend";
 
 export type OcrStatus = "ok" | "failed" | "skipped" | "unavailable";
@@ -432,16 +432,8 @@ function buildManagedBlock(fields: NoteFields): string {
 	// cannot collapse. It is part of the managed block and therefore part of its hash, so a document
 	// that gains its Zotero link -- or loses it -- registers as a change and is rewritten. The origin
 	// line of a sent document goes first, for the same reason, and is the one line the hash leaves out.
-	// A note with an Actions block says what may be done in it after all. Last, so the origin line stays
-	// right below the callout's own two, where the hand-edit check finds it.
-	const ticking = fields.actions ? ACTIONS_CALLOUT_LINE : null;
-	const lines = [fields.sent?.originLine ?? null, fields.zoteroLine, ticking].filter((line): line is string => line !== null);
-	const callout = [OWNERSHIP_CALLOUT, ...lines.map((line) => `> ${line}`)].join("\n");
-	// The Actions block goes first, right under the callout: what to do comes before the render, the
-	// digest and the transcript, so the reader does not scroll past a page of PDF to find it. Inside the
-	// managed block, so its hash covers it.
-	const actions = fields.actions ? `${fields.actions}\n\n` : "";
-	const embed = `${callout}\n\n${actions}![[${fields.embedPath}]]\n`;
+	const lines = [fields.sent?.originLine ?? null, fields.zoteroLine].filter((line): line is string => line !== null);
+	const embed = `${calloutAndActions([OWNERSHIP_CALLOUT, ...lines.map((line) => `> ${line}`)], fields.actions ?? "")}![[${fields.embedPath}]]\n`;
 	const sections = [
 		fields.digest === "" ? renderHighlights(fields.embedPath, fields.highlights) : `## Digest\n${fields.digest}`,
 		// No transcript (backend off/unavailable, or OCR found nothing) -> no empty heading in the note.
@@ -449,6 +441,38 @@ function buildManagedBlock(fields: NoteFields): string {
 	].filter((section) => section !== "");
 
 	return `${embed}${sections.map((section) => `\n${section}`).join("\n")}\n${FENCE_END}`;
+}
+
+/**
+ * The top of a managed block, down to the embed: the callout from its `lines`, and the Actions block
+ * under it. A note with an Actions block says in the callout what may be done in it after all, last, so
+ * the origin line stays right below the callout's own two, where the hand-edit check finds it. The block
+ * goes first, right under the callout: what to do comes before the render, the digest and the
+ * transcript, so the reader does not scroll past a page of PDF to find it. Inside the managed block, so
+ * its hash covers it.
+ */
+function calloutAndActions(lines: readonly string[], actions: string): string {
+	const callout = [...lines, ...(actions ? [`> ${ACTIONS_CALLOUT_LINE}`] : [])].join("\n");
+	return `${callout}\n\n${actions ? `${actions}\n\n` : ""}`;
+}
+
+// The top of a managed block as `calloutAndActions` writes it: the callout's lines, the blank line, and the
+// Actions block with the blank line after it when there is one.
+const CALLOUT_AND_ACTIONS_RE = new RegExp(`^((?:>[^\\n]*\\n)*>[^\\n]*)\\n\\n(?:${ACTIONS_BEGIN}[\\s\\S]*?${ACTIONS_END}\\n\\n)?`);
+
+/**
+ * The note with `actions` as its Actions block, written as a sync writes it: the block, or none for "",
+ * and the callout's line about ticking with it. The callout's other lines stay as they are.
+ */
+function withActions(content: string, actions: string): string {
+	const frontmatter = content.match(FRONTMATTER_RE)?.[0] ?? "";
+	const body = content.slice(frontmatter.length).replace(CALLOUT_AND_ACTIONS_RE, (_top, callout: string) =>
+		calloutAndActions(
+			callout.split("\n").filter((line) => line !== `> ${ACTIONS_CALLOUT_LINE}`),
+			actions,
+		),
+	);
+	return `${frontmatter}${body}`;
 }
 
 /**
@@ -727,8 +751,11 @@ export function readEmbedPath(content: string): string | null {
  * A notebook is the opposite case -- since #115 its note legitimately carries both sections, and
  * refusing there would leave "Re-transcribe all synced notes" unable to repair the very notes the bug
  * damaged. So the caller, which knows which of the two it holds, decides (ticket 06).
+ *
+ * `actions`, when given, becomes the note's Actions block in the same write, with the callout's line about
+ * ticking, exactly as the sync writes them (`calloutAndActions`); "" leaves the note without one.
  */
-export async function updateTranscript(store: NoteStore, path: string, transcript: string, options: { allowDigest?: boolean } = {}): Promise<boolean> {
+export async function updateTranscript(store: NoteStore, path: string, transcript: string, options: { allowDigest?: boolean; actions?: string } = {}): Promise<boolean> {
 	const content = await store.read(path);
 	if (content === null) return false;
 	if (!options.allowDigest && extractManagedBlock(content)?.includes("\n## Digest\n")) return false;
@@ -747,6 +774,6 @@ export async function updateTranscript(store: NoteStore, path: string, transcrip
 		return false;
 	}
 
-	await store.write(path, newContent);
+	await store.write(path, options.actions === undefined ? newContent : withActions(newContent, options.actions));
 	return true;
 }

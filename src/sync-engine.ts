@@ -1400,12 +1400,12 @@ interface PromptRecord {
  * being read (`kept`) keeps the record it had; a page read now gets `actionsPrompt`, which is none with
  * Actions off. A page that could not be read has none: it is read again next time.
  */
-function promptRecords(ocrPages: readonly OcrPage[], previous: SyncIndexRow | undefined, ocr: UnitOcr, kept: (pageId: string) => boolean, actionsPrompt: string | undefined): PromptRecord[] {
+function promptRecords(ocrPages: readonly OcrPage[], previous: SyncIndexRow | undefined, ocr: UnitOcr, kept: ActionsWriteInput["kept"], actionsPrompt: string | undefined): PromptRecord[] {
 	const stored = previous?.pagePrompts ?? {};
 	const readNow = new Set(ocr.readPages.map((page) => page.id));
 	return ocrPages.flatMap((page) => {
 		if (page.id === undefined) return [];
-		const record = kept(page.id) ? stored[page.id] : readNow.has(page.id) ? actionsPrompt : undefined;
+		const record = kept(page.id, page.pageLabel) ? stored[page.id] : readNow.has(page.id) ? actionsPrompt : undefined;
 		return [{ id: page.id, label: page.pageLabel, record }];
 	});
 }
@@ -1453,7 +1453,7 @@ interface ActionsWriteInput {
 	/** The pages as they go into the transcript: the reader's answer, a failed page's earlier text put back. */
 	readonly pages: TranscriptPage[] | null;
 	/** A page that kept its text instead of being read now, so it keeps its prompt record. */
-	readonly kept: (pageId: string) => boolean;
+	readonly kept: (pageId: string, pageLabel: number) => boolean;
 	readonly previous: SyncIndexRow | undefined;
 	/** The note this write replaces, "" for none. */
 	readonly previousText: string;
@@ -3309,6 +3309,10 @@ export interface ReTranscribeDeps {
 	ocrBackend: OcrBackend;
 	/** See `SyncDeps.layerReader`. */
 	layerReader?: LayerReader;
+	/** The Actions settings, as the sync gets them (`SyncDeps.actions`): the note's block is written as a sync writes it. */
+	actions?: ActionsSettings;
+	/** The clock, as the sync's (`SyncDeps.now`): the day a page is first seen and Actions stops. The system's when left out. */
+	now?: () => string;
 	onProgress?: (progress: SyncProgress) => void;
 	/** Polled at note boundaries; see `SyncDeps.shouldStop`. A note already being re-transcribed finishes. */
 	shouldStop?: () => boolean;
@@ -3352,7 +3356,8 @@ async function ocrPagesForRow(
 	const labels = { pageLabel: pageIndex + 1, embedPage: 1 };
 	if (pdfBacked) return { pages: [{ scene: (await annotatedPdfPages(api, docId, [docPages[pageIndex]], pageHashes))[0]?.annotations ?? null, ...labels }], scenes: null };
 	const scene = await renderPage(api, docId, row.pageId, pageHashes.get(row.pageId));
-	return { pages: [{ scene, ...labels, typed: isDocumentText(scene) }], scenes: [scene] };
+	// With its id, as the sync's page-tag branch: the page's first-seen day and prompt record go by it.
+	return { pages: [{ scene, ...labels, typed: isDocumentText(scene), id: row.pageId }], scenes: [scene] };
 }
 
 /**
@@ -3495,7 +3500,9 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	// record. A note with no digest covers nothing, so all of its typed pages are named.
 	const covered = new Set(readDigestPages(noteContent));
 	const transcribePages = ocrPages.filter((page) => page.typed !== true || !covered.has(page.embedPage));
-	const ocr = await runOcr(ocrBackend, transcribePages, bar.page);
+	// Read as a sync reads the unit: with the Actions prompt for a notebook while Actions is on and the reader keeps the signs.
+	const reading = actionsReading(deps.actions, ocrBackend, pdfBacked);
+	const ocr = await runOcr(ocrBackend, transcribePages, bar.page, undefined, reading.options);
 	// The command is asked to make a note better, and a page it could not read is no reason to make it
 	// worse: a cut-off answer replaced a page's good transcript with "Could not read this page", and no
 	// sync brings that back, because nothing on the device changed. So a run that read nothing at all
@@ -3518,13 +3525,26 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 		noteHasDigest && !pdfBacked
 			? collectHighlights(ocrPages.map((page) => ({ pageLabel: page.pageLabel, embedPage: page.embedPage, highlights: page.typed === true ? [] : (page.scene?.highlights ?? []) })))
 			: [];
-	const pages = ocr.pages === null ? null : keepEarlierText(ocr.pages, noteContent, folded);
+	const earlier = ocr.pages === null ? null : keepEarlierText(ocr.pages, noteContent, folded);
+	// The Actions block and its row fields, by the sync's own code (`actionsWrite`), so the note is what a
+	// sync of the same pages writes. A page that kept its earlier text keeps the prompt it was read with.
+	const { pages, actions, row: actionsRow } = actionsWrite(reading, {
+		ocrPages: transcribePages,
+		ocr,
+		pages: earlier?.pages ?? null,
+		kept: (_pageId, pageLabel) => earlier?.restored.has(pageLabel) === true,
+		previous: row,
+		previousText: noteContent,
+		embedPath: embedPath ?? attachmentPath(deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER, entry.id, row.pageId),
+		today: formatLocalDate(new Date(deps.now?.() ?? Date.now())),
+		pdfBacked,
+	});
 	const transcript = embedPath === null ? ocr.text : renderTranscript(embedPath, pages, ocr.text, { highlights: folded, unitPages: ocrPages.length });
 	// A notebook note may carry both sections since #115, and refusing it here would leave the
 	// command unable to repair the notes the bug damaged. A PDF keeps the refusal: growing a flat
 	// transcript into its digest note is the F20 leak (see `SyncDeps.marginNotes`). The one-note
 	// command never arrives here with that pair -- it bails before any page is rendered (§5.4).
-	if (!(await updateTranscript(noteStore, row.notePath, transcript, { allowDigest: !pdfBacked }))) {
+	if (!(await updateTranscript(noteStore, row.notePath, transcript, { allowDigest: !pdfBacked, actions }))) {
 		bar.finish();
 		return { kind: "not-written" };
 	}
@@ -3536,7 +3556,7 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	// rewritten, and losing its refreshed `blockHash` would make the next sync read it as a hand edit.
 	if (render !== null) {
 		try {
-			const layer = await unitLayer(deps.layerReader, ocrBackend, render.scenes, { ...ocr, pages }, undefined);
+			const layer = await unitLayer(deps.layerReader, ocrBackend, render.scenes, { ...ocr, pages: earlier?.pages ?? null }, undefined);
 			await writeAttachment(deps.attachmentStore, deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER, entry.id, row.pageId, await withTextLayer(render.pdf, render.scenes, layer));
 		} catch (error) {
 			console.warn(`Tagged Sync: could not write the render of "${entry.visibleName}" again, the old one stays`, error);
@@ -3565,9 +3585,8 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 			: {};
 
 	const block = extractManagedBlock((await noteStore.read(row.notePath)) ?? "");
-	// Read with today's prompt, and a page that could not be read keeps its earlier text: after this, no
-	// page of the note counts as read for Actions (`SyncIndexRow.pagePrompts`).
-	return { kind: "written", empty: transcript === "", unreadPages, row: block === null ? null : { ...row, blockHash: blockHashOf(block), ...store, pagePrompts: undefined } };
+	// The pages read now record the prompt they were read with, so the block's next rewrite lists them.
+	return { kind: "written", empty: transcript === "", unreadPages, row: block === null ? null : { ...row, blockHash: blockHashOf(block), ...store, ...actionsRow } };
 }
 
 /** The pages this run sent and got nothing back for. Without per-page results, every page sent. */
@@ -3587,18 +3606,23 @@ function readAnything(ocr: UnitOcr): boolean {
  *
  * Only a unit of two or more pages gets here: a one-page unit whose page failed read nothing, and
  * `reTranscribeRow` has already left it as it was. Quotes folded into a section are counted from this
- * run's scenes, which are the same pages the sync folded them from.
+ * run's scenes, which are the same pages the sync folded them from. `restored` names the pages, by
+ * label, that got their earlier text back.
  */
-function keepEarlierText(pages: TranscriptPage[], noteContent: string, folded: HighlightGroup[]): TranscriptPage[] {
-	if (!pages.some((page) => page.status === "failed")) return pages;
+function keepEarlierText(pages: TranscriptPage[], noteContent: string, folded: HighlightGroup[]): { pages: TranscriptPage[]; restored: ReadonlySet<number> } {
+	const restored = new Set<number>();
+	if (!pages.some((page) => page.status === "failed")) return { pages, restored };
 	const sections = transcriptSections(readTranscript(noteContent) ?? "");
 	const quotes = new Map(folded.map((group) => [group.pageLabel, group.quotes.length]));
-	return pages.map((page) => {
+	const kept = pages.map((page): TranscriptPage => {
 		if (page.status !== "failed") return page;
 		const section = sections.get(page.pageLabel);
 		const text = section === undefined ? null : pageText(section, quotes.get(page.pageLabel) ?? 0);
-		return text === null ? page : { ...page, status: "ok", text };
+		if (text === null) return page;
+		restored.add(page.pageLabel);
+		return { ...page, status: "ok", text };
 	});
+	return { pages: kept, restored };
 }
 
 /**

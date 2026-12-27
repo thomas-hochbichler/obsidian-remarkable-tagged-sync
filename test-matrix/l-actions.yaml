@@ -5,7 +5,8 @@
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
 # (L4), the switch with its gate (L5), ticking in Obsidian (L6), the due dates of the block's
-# lines (L7), and which readers can do Actions and what a note keeps when Actions stops (L8).
+# lines (L7), which readers can do Actions and what a note keeps when Actions stops (L8), the user's
+# own sign table (L9), and re-transcribing with the block and the switch-on question (L10).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -674,3 +675,50 @@
       layer: vault
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > says next to the heading field why a heading is not taken, and what the section is headed instead"
+
+- feature: L10
+  name: Re-transcribing writes the Actions block as the sync does, and the question when Actions is switched on
+  code: src/sync-engine.ts
+  tier: pro
+  scenarios:
+    - id: L10.1
+      scenario: "A three-page notebook was read while Actions was off; Actions is switched on and page 3 changes, so the block says \"Pages 1–2 were read while Actions was off. Run Re-transcribe this note.\" Re-transcribe this note then reads the three pages again"
+      expect: "The reader is asked with { actions: true }; the block lists the three pages' tasks as read again, page 1's changed wording included, and the line about pages read while Actions was off is gone; the row records the prompt for all three pages"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > lists the new reading and drops the line about pages read while Actions was off, after Re-transcribe this note"
+
+    - id: L10.2
+      scenario: "A notebook synced with Actions off is re-transcribed with Actions on; a fresh sync of the same pages with Actions on runs in another vault; a page then changes and the notebook syncs; then a re-transcribe reads the pages without any sign"
+      expect: "The re-transcribed note is byte for byte the fresh sync's, block and callout line included, and its row has the same block hash, prompt records, first-seen days and year anchor; the next sync skips no note as edited and lists the new task; the re-transcribe without signs drops the block and the callout line, again byte for byte the fresh sync's note"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > writes the note a fresh sync of the same pages writes, and the next sync does not count it as edited"
+
+    - id: L10.3
+      scenario: "A task of a note with an Actions block is ticked in Obsidian (\"- [x] … ✅ 2027-01-08\"), then Re-transcribe this note reads the same pages"
+      expect: The ticked line with its done date stays in the block, before the open task
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > keeps a task ticked in Obsidian through Re-transcribe this note"
+
+    - id: L10.4
+      scenario: A three-page notebook read while Actions was off is re-transcribed with Actions on, and the reader fails on page 2
+      expect: "Page 2 keeps its earlier text and no prompt record, so the block lists page 1's task and says \"Page 2 was read while Actions was off.\"; pages 1 and 3 record the prompt"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > keeps naming a page as read while Actions was off when it could not be read again"
+
+    - id: L10.5
+      scenario: "Re-transcribe all synced notes runs with Actions on over a notebook note and a tagged page's note, both synced with Actions off; then over a PDF with a digest, and a PDF synced with margin notes off"
+      expect: "Both handwritten notes get the block, the page note's task linked to its one-page render as Page 2; the PDF with a digest is not read and its note stays byte for byte; the other PDF is read with { actions: false } and gets no block"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > writes the block in every handwritten note of Re-transcribe all synced notes, and leaves PDFs as today"
+
+    - id: L10.6
+      scenario: A vault with Actions on, its own sign table, the heading "Aufgaben" and month-first dates runs Re-transcribe this note and Re-transcribe all synced notes
+      expect: Both engines get the sync's Actions settings (off here, as the vault has no Pro) and a clock that gives a date
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "what both re-transcribe commands write the Actions block with > hands both commands the Actions settings and the clock a sync gets"
