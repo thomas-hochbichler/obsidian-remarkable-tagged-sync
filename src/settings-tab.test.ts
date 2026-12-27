@@ -3081,5 +3081,11 @@ describe("the sign table and the Actions heading", () => {
 		expect([said(), plugin.data.actionsHeading]).toEqual(["A blank heading is the default, Actions.", "Actions"]);
 		heading.setting.texts[0].type("Aufgaben");
 		expect([said(), plugin.data.actionsHeading]).toEqual([usual, "Aufgaben"]);
+
+		// A press that draws the page again reuses the row (Obsidian 1.15): still one field, holding the heading.
+		await buttons(draw(tab), "Sign table")[0].click();
+		await settle();
+		const redrawn = row(onScreen(tab), "Actions heading").setting.texts;
+		expect(redrawn.map((text) => text.value)).toEqual(["Aufgaben"]);
 	});
 });

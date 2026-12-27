@@ -670,7 +670,7 @@
 
     - id: L9.17
       scenario: "In a trial vault the heading field gets \"Transcript\", a heading over two lines, a blank one, then \"Aufgaben\""
-      expect: "Each refused heading stores Actions and the row says why and that the section is headed Actions (a section of the note has that heading already; a heading has one line; a blank heading is the default); \"Aufgaben\" is stored and the row's usual sentence comes back"
+      expect: "Each refused heading stores Actions and the row says why and that the section is headed Actions (a section of the note has that heading already; a heading has one line; a blank heading is the default); \"Aufgaben\" is stored and the row's usual sentence comes back; after a press that draws the page again, the reused row holds one field, showing Aufgaben"
       layer: vault
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > says next to the heading field why a heading is not taken, and what the section is headed instead"
