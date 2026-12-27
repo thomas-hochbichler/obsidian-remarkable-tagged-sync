@@ -724,22 +724,22 @@
       test: "what both re-transcribe commands write the Actions block with > hands both commands the Actions settings and the clock a sync gets"
 
     - id: L10.7
-      scenario: "A vault holds a two-page notebook and a page tagged \"todo\" in it, both synced with Actions off, and a PDF synced with margin notes off; the page's note is edited by hand. The pages the switch-on re-read would read are counted, then Re-transcribe all synced notes runs as that re-read"
-      expect: "Two pages are counted (the notebook's; not the edited page note, not the PDF). The run rewrites the notebook note alone, with its block; the edited note and the PDF's note stay byte for byte, their index rows stay as they were, and the PDF is never fetched; the progress bar's total is 2"
+      scenario: "A vault holds a two-page notebook and a page tagged \"todo\" in it, both synced with Actions off, and a PDF synced with margin notes off; the page's note is edited by hand. The switch-on re-read is planned, then Re-transcribe all synced notes runs as that re-read"
+      expect: "The plan names the notebook's row alone and counts its two pages (not the edited page note, not the PDF, whose row carries its source page count). The run rewrites the notebook note alone, with its block; the edited note and the PDF's note stay byte for byte, their index rows stay as they were, and the PDF is never fetched; the progress bar's total is 2"
       layer: engine
       file: src/sync-engine.test.ts
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > reads again only the handwritten notes not edited by hand when asked on switching on, and counts their pages"
 
     - id: L10.8
-      scenario: The re-read switching Actions on starts runs through the command's entry point, and the engine rewrites two notes
-      expect: "No dialog opens (the command's own question is skipped), the engine is told it is that re-read, and the notice says \"Re-transcribed 2 note(s).\""
+      scenario: "A connected Pro vault with Actions on and one notebook note synced before it was asks the switch-on question; it is answered yes and the engine rewrites one note"
+      expect: "One dialog, \"Read synced pages for Actions\", and no second one (the command's own question is skipped); the engine gets the plan naming that note's row, and the notice says \"Re-transcribed 1 note(s).\""
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > runs the re-read switching Actions on starts without the command's dialog, over the notes that question counted"
 
     - id: L10.9
-      scenario: "A trial vault reading with a backend that keeps signs (not measured) has a notebook note showing text on three pages, a tagged page's note, a PDF's note, a note edited by hand, and a notebook note synced with no transcript; Actions is switched on, the question answered yes, then the switch is turned off and on again"
-      expect: "One dialog, \"Read synced pages for Actions\", says it reads the 5 handwritten pages again (three, one, and one for the note with no transcript) with the backend, that notes edited by hand are skipped, that pages added to PDFs and margin notes are not read, what a no means, and that \"Re-transcribe all synced notes\" starts it later and also rewrites hand-edited notes; the buttons are Skip and Read again. Yes starts the command's entry point as the switch-on re-read and saves that the question was asked; off and on again asks nothing"
+      scenario: "A connected trial vault reading with a backend that keeps signs (not measured) has a notebook note whose transcript is in one piece and whose row names three pages read, a tagged page's note, a PDF's note, a note edited by hand, and a notebook note synced with no transcript; Actions is switched on, the question answered yes, then the switch is turned off and on again"
+      expect: "One dialog, \"Read synced pages for Actions\", says it reads about 5 handwritten pages again (three from the row, one, and one for the note whose row names none) with the backend, that notes edited by hand are skipped, that pages added to PDFs and margin notes are not read, what a no means, and that \"Re-transcribe all synced notes\" starts it later and also rewrites hand-edited notes; the buttons are Skip and Read again. Yes starts the command's run with the plan of those three notes and saves that the question was asked; off and on again asks nothing"
       layer: vault
       file: src/settings-tab.test.ts
       test: "the question when Actions is switched on > asks once with the handwritten pages it would read; yes starts the re-read, and switching off and on asks nothing"
@@ -767,7 +767,7 @@
 
     - id: L10.12
       scenario: The question is worded for one handwritten page on a metered backend that has a time of its own
-      expect: "\"Read the handwritten page already in your vault again, so its tasks …\", \"reads it and takes about 15 seconds on this machine\", and \"This uses your API quota.\""
+      expect: "\"Read about 1 handwritten page already in your vault again, so its tasks …\", \"reads it and takes about 15 seconds on this machine\", and \"This uses your API quota.\""
       layer: unit
       file: src/re-transcribe-prompt.test.ts
       test: "actionsReReadConfirmation > names one page as one, the API quota on a metered backend, and the backend's own time"
@@ -834,3 +834,24 @@
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what the one-note run asks before it starts > says the Actions list is rewritten too when the engine says the run rewrites it"
+
+    - id: L10.23
+      scenario: "A three-page notebook is synced with Actions off by a reader that returns the whole notebook as one piece, so the transcript has no page headings; the switch-on re-read is planned"
+      expect: "Three pages are counted, from the row's first-seen days, not one"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > counts a notebook's pages from its row, not from the headings of its transcript"
+
+    - id: L10.24
+      scenario: "A notebook synced with Actions on is planned for the switch-on re-read with the same sign table, then with a sign \"!\" added; the note is then edited by hand and the second plan runs"
+      expect: "The first plan names no note and no page; the second names the notebook and two pages, as the prompt changed. The run reads nothing and leaves the edited note byte for byte"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > counts and reads again only the notes with a page not read with the current prompt"
+
+    - id: L10.25
+      scenario: "A notebook and a PDF are synced with Actions off; the PDF's row loses its source page count, as a row written before 1.5.0; the switch-on re-read is planned and run"
+      expect: "The plan names both rows and about 3 pages (the PDF as one); the run reads the notebook alone: one reader call, the PDF's source is never fetched, and its row stays as it was"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > reads no PDF again on switching on, though its row carries no source page count"

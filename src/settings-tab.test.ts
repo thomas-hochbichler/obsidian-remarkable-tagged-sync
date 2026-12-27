@@ -3105,31 +3105,35 @@ describe("the sign table and the Actions heading", () => {
 describe("the question when Actions is switched on", () => {
 	const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
 	const fence = "<!-- tagged-sync:end -->";
-	const heading = (page: number) => `### [[a/doc-1.pdf#page=${page}|Page ${page}]]`;
-	/** A notebook note showing text on three pages, a tagged page's note, a PDF's note, a note edited by hand, and a notebook note with no transcript. */
+	/**
+	 * A notebook note whose three pages came back as one piece, a tagged page's note, a PDF's note, a note
+	 * edited by hand, and a notebook note with no transcript.
+	 */
 	const NOTES: Record<string, string> = {
-		"Target/Notebook.md": `> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\n${heading(1)}\n\neins\n\n${heading(2)}\n\nzwei\n\n${heading(3)}\n\ndrei\n${fence}\n`,
+		"Target/Notebook.md": `> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\neins zwei drei\n${fence}\n`,
 		"Todo/Page.md": `> [!info]- Generated\n\n![[a/doc-1-p.pdf]]\n\n## Transcript\nvier\n${fence}\n`,
 		"Target/Book.md": `> [!info]- Generated\n\n![[a/doc-2.pdf]]\n\n## Transcript\nam Rand\n${fence}\n`,
 		"Target/Edited.md": `> [!info]- Generated\n\n![[a/doc-3.pdf]]\n\n## Transcript\ncorrected by hand\n${fence}\n`,
-		// Synced while transcription was off: no transcript to count pages in, so it counts as one.
+		// Synced while transcription was off: its row names no page read, so it counts as one.
 		"Target/Unread.md": `> [!info]- Generated\n\n![[a/doc-4.pdf]]\n${fence}\n`,
 	};
+	const read = (id: string, label: number) => ({ id, hash: `h-${id}`, label, quotes: 0 });
 	const ROWS = {
-		nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "Target/Notebook.md", status: "active" },
+		// The pages are counted from what the row stores, not from the transcript's headings.
+		nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "Target/Notebook.md", status: "active", transcribedPages: [read("a", 1), read("b", 2), read("c", 3)] },
 		page: { syncKey: "page", docId: "doc-1", pageId: "p", tag: "todo", notePath: "Todo/Page.md", status: "active" },
 		pdf: { syncKey: "pdf", docId: "doc-2", pageId: null, tag: "sync", notePath: "Target/Book.md", status: "active", sourcePageCount: 2 },
 		edited: { syncKey: "edited", docId: "doc-3", pageId: null, tag: "sync", notePath: "Target/Edited.md", status: "active", blockHash: "written-before-the-edit" },
 		unread: { syncKey: "unread", docId: "doc-4", pageId: null, tag: "sync", notePath: "Target/Unread.md", status: "active" },
 	};
 
-	/** A trial vault reading with `backend`, its synced notes in the vault, and the command's entry point watched. */
+	/** A connected trial vault reading with `backend`, its synced notes in the vault, and the command's run watched. */
 	async function vault(saved: Record<string, unknown> = {}, backend = "test-reads") {
 		const app = new FakeApp();
 		for (const [path, content] of Object.entries(NOTES)) await app.vault.create(path, content);
-		const { plugin, tab } = await tabWith({ ...trial, ocrBackend: backend, syncIndex: { rootHash: null, rows: ROWS }, ...saved }, app);
+		const { plugin, tab } = await tabWith({ ...trial, deviceToken: "device-token", ocrBackend: backend, syncIndex: { rootHash: null, rows: ROWS }, ...saved }, app);
 		takeModals();
-		const reRead = vi.spyOn(plugin as unknown as { reTranscribeAll(options?: unknown): Promise<void> }, "reTranscribeAll").mockResolvedValue();
+		const reRead = vi.spyOn(plugin as unknown as { runReTranscribeAll(backend: unknown, reRead?: unknown): Promise<void> }, "runReTranscribeAll").mockResolvedValue();
 		return { plugin, tab, reRead };
 	}
 
@@ -3149,14 +3153,14 @@ describe("the question when Actions is switched on", () => {
 
 		expect(question.title).toBe("Read synced pages for Actions");
 		expect(question.body).toBe(
-			"Read the 5 handwritten pages already in your vault again, so their tasks are listed under Actions? " +
+			"Read about 5 handwritten pages already in your vault again, so their tasks are listed under Actions? " +
 				'The "test-reads" backend reads them. Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. ' +
 				"Without it, only new and changed pages get tasks. " +
 				'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.',
 		);
 		expect([question.no.text, question.yes.text]).toEqual(["Skip", "Read again"]);
 		question.yes.click();
-		await vi.waitFor(() => expect(reRead).toHaveBeenCalledWith({ actionsReRead: true }));
+		await vi.waitFor(() => expect(reRead).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ syncKeys: new Set(["nb", "page", "unread"]), pages: 5 })));
 		expect((plugin.saves.at(-1) as { actionsQuestionAsked: boolean }).actionsQuestionAsked).toBe(true);
 
 		toggle(draw(tab), "Actions").toggle(false);

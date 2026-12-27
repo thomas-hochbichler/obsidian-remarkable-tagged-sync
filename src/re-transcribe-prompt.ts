@@ -81,7 +81,7 @@ export function reTranscribeConfirmation(cost: ReTranscribeCost): string {
 export const ACTIONS_RE_READ_TITLE = "Read synced pages for Actions";
 
 export interface ActionsReReadQuestion {
-	/** The handwritten pages the re-read would read, counted from the vault (`actionsReReadPages`). */
+	/** About how many handwritten pages the re-read would read, counted offline (`ActionsReRead.pages`). */
 	readonly pageCount: number;
 	readonly backendId: string;
 	/** True only of a backend that spends money per page. Read off the resolved adapter, not the id. */
@@ -98,9 +98,10 @@ export interface ActionsReReadQuestion {
  */
 export function actionsReReadConfirmation(question: ActionsReReadQuestion): string {
 	const one = question.pageCount === 1;
-	const pages = one ? "handwritten page" : `${question.pageCount} handwritten pages`;
+	// "About": pages added on the tablet since the last sync cannot be counted before the tablet is asked.
+	const pages = `about ${question.pageCount} handwritten ${one ? "page" : "pages"}`;
 	return (
-		`Read the ${pages} already in your vault again, so ${one ? "its" : "their"} tasks are listed under Actions? ` +
+		`Read ${pages} already in your vault again, so ${one ? "its" : "their"} tasks are listed under Actions? ` +
 		`The "${question.backendId}" backend reads ${one ? "it" : "them"}${question.timeCaveat}. ` +
 		(question.metered ? "This uses your API quota. " : "") +
 		"Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. " +

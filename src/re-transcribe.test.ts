@@ -1051,6 +1051,17 @@ describe("the one-note run's own refusals and failures", () => {
 	});
 });
 
+/** A Pro vault with Actions on and one notebook note synced before it was: what the switch-on question counts. */
+async function actionsVault(): Promise<Plugin> {
+	const plugin = await pluginWith({ actions: true, syncIndex: { rows: { nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "n.md", status: "active" } } } });
+	(plugin as unknown as { entitlement(): unknown }).entitlement = () => ({ tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false });
+	await plugin.app.vault.create("n.md", "> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\neins\n<!-- tagged-sync:end -->\n");
+	return plugin;
+}
+
+/** The question switching Actions on asks, as the settings tab starts it. */
+const askActionsReRead = (plugin: Plugin): Promise<void> => (plugin as unknown as { askActionsReRead(): Promise<void> }).askActionsReRead();
+
 // Actions spec ticket 11: both commands write the Actions block as the sync does, so they get what it gets.
 describe("what both re-transcribe commands write the Actions block with", () => {
 	it("hands both commands the Actions settings and the clock a sync gets", async () => {
@@ -1069,20 +1080,25 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 			expect(deps.actions).toEqual(expected);
 			expect(Number.isNaN(Date.parse(deps.now()))).toBe(false);
 		}
-		expect((engine.deps as { actionsReRead: boolean }).actionsReRead).toBe(false);
+		expect((engine.deps as { reRead?: unknown }).reRead).toBeUndefined();
 	});
 
 	// The question switching Actions on asks is the run's only one: a second dialog would ask it again, about
 	// every note instead of the handwritten ones it reads.
 	it("runs the re-read switching Actions on starts without the command's dialog, over the notes that question counted", async () => {
-		engine.updated = 2;
-		const plugin = await pluginWith();
+		engine.updated = 1;
+		const plugin = await actionsVault();
 
-		await (plugin as unknown as { reTranscribeAll(options: unknown): Promise<void> }).reTranscribeAll({ actionsReRead: true });
+		const asking = askActionsReRead(plugin);
+		await settle();
+		const asked = dialog();
+		expect(asked.title).toBe("Read synced pages for Actions");
+		asked.confirm.click();
+		await asking;
 
 		expect(takeModals()).toEqual([]);
 		expect(engine.calls).toBe(1);
-		expect((engine.deps as { actionsReRead: boolean }).actionsReRead).toBe(true);
-		expect(takeNotices()).toEqual(["Re-transcribed 2 note(s)."]);
+		expect([...(engine.deps as { reRead: { syncKeys: Set<string> } }).reRead.syncKeys]).toEqual(["nb"]);
+		expect(takeNotices()).toEqual(["Re-transcribed 1 note(s)."]);
 	});
 });

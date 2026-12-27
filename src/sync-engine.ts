@@ -1444,11 +1444,16 @@ function actionsReading(actions: ActionsSettings | undefined, backend: OcrBacken
 	// A reader that cannot run here, or not yet, declares none as it reads no page; but that is an outage,
 	// not a reader the user chose, so Actions has not stopped for the note (`stoppedActions`).
 	const readerDown = wanted !== null && backend instanceof UnavailableOcrBackend;
-	// The table's own signs go into the prompt after the measured ones; the default table adds none.
-	const signs = settings === null ? [] : addedSigns(settings.signTable);
-	const options: RecognizeOptions = signs.length === 0 ? { actions: on } : { actions: on, signs };
+	const options = actionsOptions(settings);
 	// The Actions prompt's text, hashed; none for today's.
 	return { settings, readerDown, options, prompt: on ? hashString(transcriptionPrompt("page", options)) : undefined };
+}
+
+/** What the reader is asked with: the table's own signs go into the prompt after the measured ones; the default table adds none. */
+function actionsOptions(settings: ActionsSettings | null): RecognizeOptions {
+	const on = settings !== null;
+	const signs = settings === null ? [] : addedSigns(settings.signTable);
+	return signs.length === 0 ? { actions: on } : { actions: on, signs };
 }
 
 /** What {@link actionsWrite} builds the note's Actions part from: a unit just read, and the note it replaces. */
@@ -3319,11 +3324,11 @@ export interface ReTranscribeDeps {
 	/** The clock, as the sync's (`SyncDeps.now`): the day a page is first seen and Actions stops. */
 	now: () => string;
 	/**
-	 * The re-read the question on switching Actions on starts: only the notes {@link readAgainForActions}
-	 * takes -- handwritten, and not edited by hand. Left out, every note, as "Re-transcribe all synced
-	 * notes" always has.
+	 * The re-read the question on switching Actions on starts ({@link planActionsReRead}): only the rows it
+	 * names, and of those only a notebook's or a tagged page's note not edited by hand since. Left out,
+	 * every active row, as "Re-transcribe all synced notes" always has.
 	 */
-	actionsReRead?: boolean;
+	reRead?: ActionsReRead;
 	onProgress?: (progress: SyncProgress) => void;
 	/** Polled at note boundaries; see `SyncDeps.shouldStop`. A note already being re-transcribed finishes. */
 	shouldStop?: () => boolean;
@@ -3416,13 +3421,15 @@ async function scanReTranscribe(
 				unreadable.set(docId, "");
 				return 0;
 			}
-			const { pages: pageHashes } = await getDocumentFiles(deps.api, entry.id, entry.hash);
 			const pdfBacked = isPdfBacked(content);
+			// The run skips these, so the bar must not count them.
+			if (deps.reRead !== undefined && pdfBacked) return 0;
+			const { pages: pageHashes } = await getDocumentFiles(deps.api, entry.id, entry.hash);
 			const docPages = orderedPages(content, new Set(pageHashes.keys()), pdfBacked);
 			let steps = 0;
 			for (const row of rowsByDoc.get(docId)!) {
-				// The run skips these, so the bar must not count them.
-				if (!keepsDigest(pdfBacked, (await deps.noteStore.read(row.notePath)) ?? "")) steps += reTranscribeSteps(row, docPages);
+				const note = (await deps.noteStore.read(row.notePath)) ?? "";
+				if (!keepsDigest(pdfBacked, note) && !editedSincePlan(deps, note, row)) steps += reTranscribeSteps(row, docPages);
 			}
 			return steps;
 		} catch (error) {
@@ -3668,29 +3675,60 @@ function keepsDigest(pdfBacked: boolean, noteContent: string): boolean {
 }
 
 /**
- * Whether the re-read on switching Actions on reads a row's note again: a handwritten note still in the
- * vault -- the rows of a PDF or an EPUB carry the source's page count -- not edited by hand (the user's answer to
- * ticket 11's question: such a note is skipped, and the question says so). Asked of the vault alone, so
- * the question can count before anything is fetched, and the run skips what it counted out.
+ * The re-read switching Actions on offers (Actions spec ticket 11): the notes it reads again, and about
+ * how many pages that is. Worked out from the vault and the index alone, before anything is fetched, so
+ * the question can name the count.
  */
-function readAgainForActions(row: SyncIndexRow, noteContent: string | null): noteContent is string {
-	return noteContent !== null && row.status === "active" && row.sourcePageCount === undefined && !blockEditedIn(noteContent, row);
+export interface ActionsReRead {
+	/** The rows read again, by sync key. Of those, the run reads only a notebook's and a tagged page's notes. */
+	readonly syncKeys: ReadonlySet<string>;
+	/**
+	 * About how many pages the run reads: every read page of each note, as its row names them. Not exact:
+	 * pages added on the tablet since the last sync are unknown here, and so is a page the last write could
+	 * not read.
+	 */
+	readonly pages: number;
 }
 
 /**
- * The handwritten pages the re-read on switching Actions on would read again: one for a tagged page's
- * note, and for a notebook's every page its transcript shows text for, at least one. Read off the vault,
- * before anything is fetched, so blank pages and pages added on the tablet since the last sync are not
- * counted.
+ * The pages of a handwritten row that were read: its tagged page, or a notebook's pages its store or its
+ * prompt record names. Only a read page can carry a prompt record, so a blank or typed page is left out.
  */
-export async function actionsReReadPages(index: SyncIndex, noteStore: NoteStore): Promise<number> {
+function readPageIds(row: SyncIndexRow): string[] {
+	if (row.pageId !== null) return [row.pageId];
+	return [...new Set([...(row.transcribedPages ?? []).map((page) => page.id), ...Object.keys(row.pagePrompts ?? {})])];
+}
+
+/**
+ * What the re-read on switching Actions on reads again: each active note still in the vault and not
+ * edited by hand (the user's answer to ticket 11's question: such a note is skipped, and the question says
+ * so) with a page not read with the current prompt (`SyncIndexRow.pagePrompts`). A row that carries a
+ * source page count is a PDF's or an EPUB's and is left out here; the run asks the document itself about
+ * the rest, as the sync does (`isPdfBacked`).
+ *
+ * A row that names none of its read pages -- a one-page notebook, or a transcript in one piece -- cannot
+ * say what was read, so it is read again; its pages are counted from its first-seen days, and as one where
+ * it was written before those existed.
+ */
+export async function planActionsReRead(index: SyncIndex, noteStore: NoteStore, actions: ActionsSettings): Promise<ActionsReRead> {
+	const prompt = hashString(transcriptionPrompt("page", actionsOptions(actions)));
+	const syncKeys = new Set<string>();
 	let pages = 0;
 	for (const row of Object.values(index.rows)) {
+		if (row.status !== "active" || row.sourcePageCount !== undefined) continue;
 		const content = await noteStore.read(row.notePath);
-		if (!readAgainForActions(row, content)) continue;
-		pages += row.pageId === null ? Math.max(1, transcriptSections(readTranscript(content) ?? "").size) : 1;
+		if (content === null || blockEditedIn(content, row)) continue;
+		const read = readPageIds(row);
+		if (read.length > 0 && read.every((id) => row.pagePrompts?.[id] === prompt)) continue;
+		syncKeys.add(row.syncKey);
+		pages += read.length || Object.keys(row.firstSeen ?? {}).length || 1;
 	}
-	return pages;
+	return { syncKeys, pages };
+}
+
+/** A note the re-read on switching Actions on counted, edited by hand since: it is skipped, as the question said. */
+function editedSincePlan(deps: ReTranscribeDeps, noteContent: string, row: SyncIndexRow): boolean {
+	return deps.reRead !== undefined && blockEditedIn(noteContent, row);
 }
 
 /**
@@ -3710,9 +3748,9 @@ export async function reTranscribeAll(deps: ReTranscribeDeps, index: SyncIndex):
 	const rowsByDoc = new Map<string, SyncIndexRow[]>();
 	for (const row of Object.values(index.rows)) {
 		if (row.status !== "active") continue;
-		// Counted out by the question on switching Actions on (`readAgainForActions`), before anything is
-		// fetched: a document none of whose notes is read again costs no download. Its rows stay as they are.
-		if (deps.actionsReRead === true && !readAgainForActions(row, await noteStore.read(row.notePath))) continue;
+		// Counted out by the question on switching Actions on, before anything is fetched: a document none of
+		// whose notes is read again costs no download. Its rows stay as they are.
+		if (deps.reRead !== undefined && !deps.reRead.syncKeys.has(row.syncKey)) continue;
 		rowsByDoc.set(row.docId, [...(rowsByDoc.get(row.docId) ?? []), row]);
 	}
 
@@ -3747,6 +3785,9 @@ export async function reTranscribeAll(deps: ReTranscribeDeps, index: SyncIndex):
 		}
 
 		const pdfBacked = isPdfBacked(content);
+		// The re-read on switching Actions on reads handwritten pages alone, and a PDF's row written before
+		// 1.5.0 is known as one only here.
+		if (deps.reRead !== undefined && pdfBacked) continue;
 		const { pages: pageHashes, images } = await getDocumentFiles(api, entry.id, entry.hash);
 		const docPages = orderedPages(content, new Set(pageHashes.keys()), pdfBacked);
 
@@ -3756,6 +3797,7 @@ export async function reTranscribeAll(deps: ReTranscribeDeps, index: SyncIndex):
 			// whether a transcript may grow beside a digest, and which quotes have to be written back
 			// with it -- both needed before the transcript is built, not after (ticket 06).
 			const noteContent = (await noteStore.read(row.notePath)) ?? "";
+			if (editedSincePlan(deps, noteContent, row)) continue;
 			// Before any page is sent: `updateTranscript` refuses this pair, so sending them paid for a no.
 			if (keepsDigest(pdfBacked, noteContent)) {
 				if (!blockEditedIn(noteContent, row)) digestRowKeys.push(row.syncKey);

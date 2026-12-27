@@ -20,7 +20,6 @@ import { readEpubBook } from "./epub-text";
 import type { BookSources } from "./readwise-book";
 import type { ReadwiseRecorder, ReadwiseUnit } from "./readwise-push";
 import {
-	actionsReReadPages,
 	collectHighlights,
 	EMPTY_SYNC_INDEX,
 	invalidateRenders,
@@ -30,6 +29,7 @@ import {
 	pendingOcrRetries,
 	notebookSyncKey,
 	pageSyncKey,
+	planActionsReRead,
 	RENDER_VERSION,
 	renderNotes,
 	reTranscribeAll,
@@ -9048,11 +9048,13 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		const pdfNote = first.index.rows[notebookSyncKey("doc-2", "sync")].notePath;
 		const pdfBefore = await off.noteStore.read(pdfNote);
 
-		expect(await actionsReReadPages(first.index, off.noteStore)).toBe(2);
+		const plan = await planActionsReRead(first.index, off.noteStore, ON);
+		expect([...plan.syncKeys]).toEqual([KEY]);
+		expect(plan.pages).toBe(2);
 
 		const totals: number[] = [];
 		const reading = await api();
-		const deps = { ...reTranscribing(off.noteStore, "root-retx-f", answers), api: reading, actionsReRead: true, onProgress: (progress: SyncProgress) => progress.phase === "working" && totals.push(progress.total) };
+		const deps = { ...reTranscribing(off.noteStore, "root-retx-f", answers), api: reading, reRead: plan, onProgress: (progress: SyncProgress) => progress.phase === "working" && totals.push(progress.total) };
 		const result = await reTranscribeAll(deps, first.index);
 
 		expect(result.updated).toBe(1);
@@ -9065,5 +9067,74 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect(await off.noteStore.read(pageNote)).toBe(edited);
 		expect(await off.noteStore.read(pdfNote)).toBe(pdfBefore);
 		expect(new Set(totals)).toEqual(new Set([2]));
+	});
+
+	// The count is what the re-read reads: a notebook's pages, as its row records them, however the reader
+	// wrote its transcript. One that returned the whole notebook as one piece wrote no page headings.
+	it("counts a notebook's pages from its row, not from the headings of its transcript", async () => {
+		const deps = { ...baseDeps(notebook("root-plan-a", "hash-1", THREE), { sync: "Target" }), ocrBackend: fakeOcrBackend({ status: "ok", text: "• Fundament ausmessen", confidence: null }), actions: actionsWith(false) };
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).not.toContain("|Page 2]]");
+
+		expect((await planActionsReRead(index, deps.noteStore, ON)).pages).toBe(3);
+	});
+
+	// The per-page prompt record says which pages need a re-read: a note whose pages were all read with the
+	// current prompt is neither counted nor read again; a new sign in the table changes the prompt. A note
+	// edited by hand while the question was open is skipped, as the question said.
+	it("counts and reads again only the notes with a page not read with the current prompt", async () => {
+		const answers = ["• Fundament ausmessen", "Nur Text"];
+		const read = await syncedWith("root-plan-b", answers, FIRST, ON);
+		const signed = actionsWith(actionsOn(true, PRO), { signTable: [...DEFAULT_SIGN_TABLE, { sign: "!", kind: "open", tag: "#wichtig" }] });
+
+		const current = await planActionsReRead(read.index, read.deps.noteStore, ON);
+		expect([current.syncKeys.size, current.pages]).toEqual([0, 0]);
+		const plan = await planActionsReRead(read.index, read.deps.noteStore, signed);
+		expect([[...plan.syncKeys], plan.pages]).toEqual([[KEY], 2]);
+
+		const edited = (await read.deps.noteStore.read(NOTE))!.replace("## Transcript\n", "## Transcript\ncorrected by hand\n");
+		await read.deps.noteStore.write(NOTE, edited);
+		const deps = { ...reTranscribing(read.deps.noteStore, "root-plan-b", answers), actions: signed, reRead: plan };
+		const result = await reTranscribeAll(deps, read.index);
+		expect(result.updated).toBe(0);
+		expect(deps.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await read.deps.noteStore.read(NOTE)).toBe(edited);
+	});
+
+	// A PDF's row written before 1.5.0 carries no source page count, so the vault alone cannot tell it from a
+	// one-page notebook's. The run asks the document itself, as the sync does, and reads no PDF again.
+	it("reads no PDF again on switching on, though its row carries no source page count", async () => {
+		const api = async () =>
+			fakeApi({
+				rootHash: "root-plan-c",
+				entries: [
+					documentEntry({ hash: "hash-1", visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] }),
+					documentEntry({ id: "doc-2", hash: "hash-2", fileType: "pdf", visibleName: "Book", tags: [{ name: "sync", timestamp: 0 }] }),
+				],
+				contentById: {
+					"doc-1": documentContent({ cPages: cPages(["page-a", "page-b"]) }),
+					"doc-2": documentContent({ fileType: "pdf", pageCount: 1, cPages: cPagesWith([{ id: "p0", redir: 0 }]) }),
+				},
+				sourcePdfByDoc: { "doc-2": await makeSourcePdf([[100, 100]]) },
+				pageHashesByDoc: { "doc-1": FIRST, "doc-2": { p0: "anno-hash" } },
+			});
+		const answers = ["• Fundament ausmessen", "Nur Text"];
+		const off = { ...baseDeps(await api(), { sync: "Target" }), ocrBackend: scriptedPageBackend(answers), marginNotes: false, actions: actionsWith(false) };
+		const first = await runSync(off, EMPTY_SYNC_INDEX);
+		const pdfKey = notebookSyncKey("doc-2", "sync");
+		const legacy = { ...first.index, rows: { ...first.index.rows, [pdfKey]: { ...first.index.rows[pdfKey], sourcePageCount: undefined } } };
+
+		// The vault alone counts it, as one page.
+		const plan = await planActionsReRead(legacy, off.noteStore, ON);
+		expect([[...plan.syncKeys], plan.pages]).toEqual([[KEY, pdfKey], 3]);
+
+		const reading = await api();
+		const deps = { ...reTranscribing(off.noteStore, "root-plan-c", answers), api: reading, reRead: plan };
+		const result = await reTranscribeAll(deps, legacy);
+
+		expect(result.updated).toBe(1);
+		expect(deps.ocrBackend.recognize).toHaveBeenCalledTimes(1);
+		expect(reading.getPdf).not.toHaveBeenCalled();
+		expect(result.index.rows[pdfKey]).toEqual(legacy.rows[pdfKey]);
 	});
 });

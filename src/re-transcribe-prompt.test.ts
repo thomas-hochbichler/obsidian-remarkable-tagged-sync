@@ -119,7 +119,7 @@ describe("reTranscribeConfirmation", () => {
 describe("actionsReReadConfirmation", () => {
 	it("names one page as one, the API quota on a metered backend, and the backend's own time", () => {
 		expect(actionsReReadConfirmation({ pageCount: 1, backendId: "anthropic", metered: true, timeCaveat: " and takes about 15 seconds on this machine" })).toBe(
-			"Read the handwritten page already in your vault again, so its tasks are listed under Actions? " +
+			"Read about 1 handwritten page already in your vault again, so its tasks are listed under Actions? " +
 				'The "anthropic" backend reads it and takes about 15 seconds on this machine. This uses your API quota. ' +
 				"Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. " +
 				"Without it, only new and changed pages get tasks. " +
