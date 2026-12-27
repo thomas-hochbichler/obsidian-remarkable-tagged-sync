@@ -352,12 +352,12 @@ function throwingOcrBackend(): OcrBackend {
 
 /**
  * A backend that answers the pages it is handed in order: a string is that page read, `null` a page
- * that failed -- the shape a cut-off or refused answer leaves behind. It keeps the signs a model reader
- * keeps (measured, the managed 8B's value) unless the test declares another value.
+ * that failed -- the shape a cut-off or refused answer leaves behind. It stands for the downloaded model
+ * and keeps the signs it keeps (measured, the managed 8B's value) unless the test declares another value.
  */
 function scriptedPageBackend(answers: (string | null)[], keepsSigns: SignKeeping = "measured"): OcrBackend {
 	return {
-		id: "vision",
+		id: "local",
 		metered: false,
 		keepsSigns,
 		fingerprint: "test-backend",
@@ -8277,25 +8277,30 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 	});
 });
 
-describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
-	const NOTE = "Target/Notebook.md";
-	const EMBED = "tagged-sync/attachments/doc-1.pdf";
-	const LINK = `[[${EMBED}#page=1|Page 1]]`;
-	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
-	const FIRST = { "page-a": "h-a", "page-b": "h-b" };
-	/** The tablet after a line was added on the first page: only that page is read again. */
-	const INKED = { "page-a": "h-a2", "page-b": "h-b" };
-	const BANG: SignRow = { sign: "!", kind: "open", tag: "#wichtig" };
+// Shared by the two describe blocks below (Actions spec tickets 08 and 10): one notebook routed to
+// "Target", a Pro vault, and the page hashes a later sync changes.
+const NOTE = "Target/Notebook.md";
+const EMBED = "tagged-sync/attachments/doc-1.pdf";
+/** A task line's link to page `page` of the notebook. */
+const pageLink = (page: number) => `[[${EMBED}#page=${page}|Page ${page}]]`;
+const LINK = pageLink(1);
+const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+const FIRST = { "page-a": "h-a", "page-b": "h-b" };
+/** The tablet after a line was added on the first page: only that page is read again. */
+const INKED = { "page-a": "h-a2", "page-b": "h-b" };
 
-	/** A two-page notebook: a later sync changes the document and only the pages it names. */
-	function notebook(rootHash: string, hash: string, pages: Record<string, string> = FIRST) {
-		return fakeApi({
-			rootHash,
-			entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
-			contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
-			pageHashesByDoc: { "doc-1": pages },
-		});
-	}
+/** A two-page notebook (or `pages`): a later sync changes the document and only the pages it names. */
+function notebook(rootHash: string, hash: string, pages: Record<string, string> = FIRST) {
+	return fakeApi({
+		rootHash,
+		entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
+		contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
+		pageHashesByDoc: { "doc-1": pages },
+	});
+}
+
+describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
+	const BANG: SignRow = { sign: "!", kind: "open", tag: "#wichtig" };
 
 	/** One sync of the notebook as first seen, Actions on for a Pro vault, with `table` as the sign table. */
 	async function syncedOnce(rootHash: string, answers: (string | null)[], table: readonly SignRow[] = DEFAULT_SIGN_TABLE) {
@@ -8382,7 +8387,6 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		expect(note).toContain(`## Actions\n- [x] Bericht ${LINK}\n- [x] Rechnung ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
 
-	const link = (page: number) => `[[${EMBED}#page=${page}|Page ${page}]]`;
 	const KEY = notebookSyncKey("doc-1", "sync");
 
 	// Each stored page remembers the prompt it was read with. A page read with today's prompt may hold a
@@ -8396,7 +8400,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		await runSync(on, first.index);
 
 		expect(await off.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+			`## Actions\n- [ ] Holz bestellen ${pageLink(3)}\n\nPages 1–2 were read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 
@@ -8412,14 +8416,14 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		expect(result.index.rows[KEY].transcribedWith).toBe(first.index.rows[KEY].transcribedWith);
 		expect(result.reusedPageTranscriptions).toBe(1);
 		expect(await first.deps.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Fundament ausmessen ${link(1)}\n- [ ] Steuer machen ${link(1)} #wichtig\n- [ ] Lieferung Holz ${link(2)} #event\n\nPage 2 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+			`## Actions\n- [ ] Fundament ausmessen ${pageLink(1)}\n- [ ] Steuer machen ${pageLink(1)} #wichtig\n- [ ] Lieferung Holz ${pageLink(2)} #event\n\nPage 2 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 
 		const retagged = await syncedOnce("root-record-c", ["• Fundament ausmessen", "○ Lieferung Holz"]);
 		const termin = DEFAULT_SIGN_TABLE.map((row) => (row.sign === "○" ? { ...row, tag: "#termin" } : row));
 		await runSync({ ...retagged.deps, api: notebook("root-record-c2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament genau ausmessen"]), signTable: termin }, retagged.index);
 		expect(await retagged.deps.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Fundament genau ausmessen ${link(1)}\n- [ ] Lieferung Holz ${link(2)} #termin\n<!-- tagged-sync:actions-end -->`,
+			`## Actions\n- [ ] Fundament genau ausmessen ${pageLink(1)}\n- [ ] Lieferung Holz ${pageLink(2)} #termin\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 
@@ -8435,7 +8439,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		await runSync(bang, second.index);
 
 		expect(await off.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Drei ${link(3)}\n- [ ] Vier ${link(4)}\n- [ ] Fünf ${link(4)} #wichtig\n\n` +
+			`## Actions\n- [ ] Drei ${pageLink(3)}\n- [ ] Vier ${pageLink(4)}\n- [ ] Fünf ${pageLink(4)} #wichtig\n\n` +
 				"Pages 1–2 were read while Actions was off. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->",
 		);
 	});
@@ -8475,7 +8479,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		);
 
 		expect(await off.noteStore.read(NOTE)).toContain(
-			`<!-- tagged-sync:actions -->\n## Aufgaben\nActions stopped updating on 2027-01-08.\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+			`<!-- tagged-sync:actions -->\n## Aufgaben\nActions stopped updating on 2027-01-08.\n- [ ] Holz bestellen ${pageLink(3)}\n\nPages 1–2 were read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 
@@ -8518,23 +8522,8 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 });
 
 describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
-	const NOTE = "Target/Notebook.md";
-	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
-	const EMBED = "tagged-sync/attachments/doc-1.pdf";
-	const LINK = `[[${EMBED}#page=1|Page 1]]`;
-	const FIRST = { "page-a": "h-a", "page-b": "h-b" };
 	// Midday, so the local day is the same in every time zone a test machine runs in.
 	const DEC_27 = "2026-12-27T12:00:00.000Z";
-
-	/** A two-page notebook: a later sync changes the document and only the pages it names. */
-	function notebook(rootHash: string, hash: string, pages: Record<string, string>) {
-		return fakeApi({
-			rootHash,
-			entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
-			contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
-			pageHashesByDoc: { "doc-1": pages },
-		});
-	}
 
 	const recognized = (backend: OcrBackend) => (backend.recognize as ReturnType<typeof vi.fn>).mock.calls.map((call) => call.slice(2));
 
@@ -8554,8 +8543,6 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 		expect(await unmeasured.noteStore.read(NOTE)).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
 
-	/** The tablet after a line was added on the first page: only that page is read again. */
-	const INKED = { "page-a": "h-a2", "page-b": "h-b" };
 	const JAN_08 = "2027-01-08T12:00:00.000Z";
 	const BLOCK = `<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n- [ ] Holz bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`;
 	/** The same block once Actions stopped for the note on 8 January: as last written, with the line under its heading. */
@@ -8678,7 +8665,7 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 		);
 	});
 
-	const PAGE_2 = `[[${EMBED}#page=2|Page 2]]`;
+	const PAGE_2 = pageLink(2);
 
 	/** Syncs the notebook on 27 December with Actions on, then on 8 January with it off after the second page changed: a pause. */
 	async function pausedOnPage2(rootHash: string, page1: string) {
