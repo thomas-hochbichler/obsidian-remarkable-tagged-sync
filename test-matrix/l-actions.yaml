@@ -114,9 +114,10 @@
 
     - id: L3.7
       scenario: A render-only rebuild (RENDER_VERSION bump, tablet unchanged) of a note that has an Actions block
-      expect: The block should be kept; today it is dropped until a page of the notebook changes, because the rebuild keeps the old transcript text and has no per-page answer to read items from
+      expect: No page is read; the note keeps its Actions block byte for byte, found by its markers, and is otherwise the note it was
       layer: engine
-      gap: actions-render-rebuild
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > keeps the note's Actions block when only the renderer changed"
 
 - feature: L4
   name: Reading a transcript back stops at the Actions block

@@ -7596,4 +7596,24 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(on.ocrBackend.recognize).not.toHaveBeenCalled();
 		expect(result.reusedPageTranscriptions).toBe(2);
 	});
+
+	// A rebuild for the renderer alone reads nothing and keeps the note's transcript as it stands
+	// (`keepTranscript`), so it has no page answer to make a block from: it keeps the block the note has.
+	it("keeps the note's Actions block when only the renderer changed", async () => {
+		const api = notebook("root-actions-g", "hash-1");
+		api.raw.getHash = vi.fn(async () => UNANCHORED_PAGE_BYTES);
+		const first = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend([SIGNED_PAGE, "Nur Text auf Seite zwei"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(first, EMPTY_SYNC_INDEX);
+		const before = (await first.noteStore.read(NOTE))!;
+		expect(before).toContain("<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen");
+		const key = notebookSyncKey("doc-1", "sync");
+		const stale: SyncIndex = { ...synced.index, rows: { [key]: { ...synced.index.rows[key], renderVersion: RENDER_VERSION - 1 } } };
+
+		const rebuild = { ...first, ocrBackend: scriptedPageBackend(["read again"]) };
+		const result = await runSync(rebuild, stale);
+
+		expect(result.notesWritten).toBe(1);
+		expect(rebuild.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await first.noteStore.read(NOTE)).toBe(before);
+	});
 });
