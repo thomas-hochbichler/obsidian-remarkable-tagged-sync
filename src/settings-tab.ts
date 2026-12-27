@@ -761,7 +761,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	 */
 	private signTableItems(unlocked: boolean): SettingDefinition[] {
 		const table = this.plugin.data.signTable;
-		const unused = SIGN_PALETTE_ORDER.find((sign) => !table.some((row) => row.sign === sign));
+		// Asked again on a press: typing changes the table without drawing it again.
+		const unusedIn = (rows: readonly SignRow[]) => SIGN_PALETTE_ORDER.find((sign) => !rows.some((row) => row.sign === sign));
 		const replace = async (next: readonly SignRow[]): Promise<void> => {
 			this.plugin.data.signTable = next;
 			await this.plugin.saveData(this.plugin.data);
@@ -776,8 +777,14 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						button
 							.setButtonText("Add a sign")
 							// Every sign of the palette already in the table: a new one is typed into a row.
-							.setDisabled(!unlocked || unused === undefined)
-							.onClick(() => replace([...table, { sign: unused as string, kind: "open", tag: null }])),
+							.setDisabled(!unlocked || unusedIn(table) === undefined)
+							.onClick(async () => {
+								const current = this.plugin.data.signTable;
+								const unused = unusedIn(current);
+								if (unused !== undefined) {
+									await replace([...current, { sign: unused, kind: "open", tag: null }]);
+								}
+							}),
 					)
 					.addButton((button) => button.setButtonText("Restore default").setDisabled(!unlocked).onClick(() => replace(DEFAULT_SIGN_TABLE)));
 			}),

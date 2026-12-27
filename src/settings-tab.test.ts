@@ -2921,6 +2921,34 @@ describe("the sign table and the Actions heading", () => {
 		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual(DEFAULT_TABLE);
 	});
 
+	// Typing draws nothing again, so the add button must read the table as it stands when pressed: an edit
+	// just typed is kept, and a sign just typed is not added a second time.
+	it("adds a sign to the table as typed since the last draw, never a sign it already has", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const drawn = draw(tab);
+		signRow(drawn, 1).tag.type("heute");
+		signRow(drawn, 2).sign.type("*");
+		await buttons(drawn, "Sign table")[0].click();
+		await settle();
+
+		expect(plugin.data.signTable).toEqual([
+			{ sign: "•", kind: "open", tag: "#heute" },
+			{ sign: "*", kind: "done", tag: null },
+			DEFAULT_TABLE[2],
+			{ sign: "X", kind: "open", tag: null },
+		]);
+
+		// Every palette sign taken by a row typed since the last draw: the press adds nothing.
+		const full = await tabWith({ ...TRIAL, signTable: ["•", "X", "○", "*", "!", "?", "@", "☐", "-"].map((sign) => ({ sign, kind: "open", tag: null })) });
+		const before = draw(full.tab);
+		expect(buttons(before, "Sign table")[0].disabled).toBe(false);
+		signRow(before, 9).sign.type("☑");
+		await buttons(before, "Sign table")[0].click();
+		await settle();
+		expect((full.plugin.data.signTable as unknown[]).length).toBe(9);
+		expect(buttons(draw(full.tab), "Sign table")[0].disabled).toBe(true);
+	});
+
 	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {
 		const { plugin, tab } = await tabWith(TRIAL);
 		const first = signRow(draw(tab), 1);

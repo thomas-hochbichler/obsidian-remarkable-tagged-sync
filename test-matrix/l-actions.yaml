@@ -619,6 +619,13 @@
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > shows the default table, and saves a sign added, moved and removed until Restore default brings it back"
 
+    - id: L9.16
+      scenario: In a trial vault a tag is typed into the first row and "*" into the second, and Add a sign is pressed without the page drawn again; then a table holding every palette sign but ☑ gets ☑ typed into a row before Add a sign is pressed
+      expect: "The typed tag and sign are kept and the new row takes X, the first palette sign the table no longer has; with every palette sign taken the press adds nothing, and the button is disabled once drawn again"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the sign table and the Actions heading > adds a sign to the table as typed since the last draw, never a sign it already has"
+
     - id: L9.13
       scenario: In a trial vault's table a sign already in another row is typed and picked, an empty and a four-character sign are typed, the tags "my tag" and "2027" are typed; then "*" and "->" are typed into a new row beside "•", "Other" is picked, and the tags "#termin" and a blank one are typed
       expect: "Each refused value is not saved and its row says why (one sign in two rows, empty, three characters at most, a tag of one word and not only digits); • and * both as an open task without a tag are taken, and * shows \"Not measured\"; the palette follows a typed sign (Other for one outside it), picking Other changes nothing; #termin is stored as typed and a blank tag as none"

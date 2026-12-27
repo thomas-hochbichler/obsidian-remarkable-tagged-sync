@@ -56,7 +56,7 @@ export interface DiagnosticsInput {
 	readwise: string;
 	/**
 	 * Actions (Actions spec ticket 10): the switch, whether the gate lets it through, the rows of the sign
-	 * table the sync reads (`signTable`), and what the selected backend says about keeping signs.
+	 * table the sync reads (the stored `signTable`, ticket 08), and what the selected backend says about keeping signs.
 	 */
 	actions: { switchOn: boolean; allowed: boolean; signRows: number; keepsSigns: SignKeeping };
 	lastSyncAt: string | null;
