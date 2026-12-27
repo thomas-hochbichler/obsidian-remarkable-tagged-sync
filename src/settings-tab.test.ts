@@ -118,6 +118,7 @@ function testBackend(id: string, extra: Partial<OcrBackendEntry> = {}): OcrBacke
 		metered: false,
 		requiresLicence: false,
 		needsBackgroundConsent: false,
+		keepsSigns: () => "none",
 		create: () => null,
 		...extra,
 	} as OcrBackendEntry;

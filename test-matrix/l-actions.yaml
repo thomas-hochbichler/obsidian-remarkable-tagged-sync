@@ -4,8 +4,8 @@
 # prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
-# (L4), the switch with its gate (L5), ticking in Obsidian (L6), and the due dates of the block's
-# lines (L7).
+# (L4), the switch with its gate (L5), ticking in Obsidian (L6), the due dates of the block's
+# lines (L7), and which readers can do Actions and what a note keeps when Actions stops (L8).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -426,3 +426,22 @@
       layer: vault
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine the system's date order under Automatic, and the one the user set otherwise"
+
+- feature: L8
+  name: Which readers can do Actions, and when Actions stops for a note
+  code: src/actions.ts
+  tier: pro
+  scenarios:
+    - id: L8.1
+      scenario: Every registered backend entry and every adapter is asked whether it keeps signs; the managed entry is asked with the 7B and the 2B picked, and with only the 7B on disk
+      expect: "Apple Vision, Off and an unavailable reader none; the managed model measured with Qwen3-VL-8B and none with Qwen2.5-VL-7B or Qwen3-VL-2B; Ollama, LM Studio, custom and each cloud provider not measured"
+      layer: unit
+      file: src/local-register.test.ts
+      test: "which readers keep the signs Actions reads > declares measured for the managed Qwen3-VL-8B alone, not measured for own servers and cloud providers, and none for the rest"
+
+    - id: L8.2
+      scenario: The free build's own Ollama, LM Studio and custom entries, which Pro's replace under the same ids, are asked whether they keep signs
+      expect: Each says not measured, the same answer Pro's entries give
+      layer: unit
+      file: src/localhost-register.test.ts
+      test: "the localhost backends' registration > offers Actions on every server, marked not measured"

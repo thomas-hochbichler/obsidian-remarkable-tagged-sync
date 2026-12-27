@@ -11,6 +11,7 @@
 // keeps the model it has until the user takes the offer (`chooseGeneration`).
 
 import { MMPROJ_FILE, MODEL_FILE, type LocalModelPlatform } from "./local-model-store";
+import type { SignKeeping } from "./ocr-backend";
 
 /** One pinned file: where it comes from, what it is called here, and what it must weigh and hash. */
 export interface PinnedArtefact {
@@ -106,6 +107,11 @@ export interface ModelGeneration {
 	 * CPU reads it correctly. The Qwen3-VL encoders read correctly on the GPU and stay there.
 	 */
 	encoderOnCpu: boolean;
+	/**
+	 * Whether this model keeps the signs Actions reads. Only a model measured on the Actions test pages is
+	 * `measured`; the Actions spec offers the smaller ones nothing it has not measured, so they are `none`.
+	 */
+	keepsSigns: SignKeeping;
 }
 
 /**
@@ -149,6 +155,8 @@ const QWEN3_VL_8B: ModelGeneration = {
 	// 0.33 pp for the behaviour of a page nobody has written yet is the wrong way round.
 	splitsTallPages: true,
 	encoderOnCpu: false,
+	// 61 of 61 lines read as the right kind on the invented test pages (Actions spec ticket 01).
+	keepsSigns: "measured",
 };
 
 /**
@@ -192,6 +200,7 @@ const QWEN25_VL_7B: ModelGeneration = {
 	// encoder's fault cannot be detected from the outside except by its output, and the CPU path
 	// reads correctly everywhere.
 	encoderOnCpu: true,
+	keepsSigns: "none",
 };
 
 /**
@@ -238,6 +247,7 @@ const QWEN3_VL_2B: ModelGeneration = {
 	// Vision by enough to be worth a download.
 	splitsTallPages: false,
 	encoderOnCpu: false,
+	keepsSigns: "none",
 };
 
 /**

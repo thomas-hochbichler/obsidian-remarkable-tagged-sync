@@ -8,7 +8,7 @@ import { buildDigest } from "./digest-pipeline";
 import { blockHashOf, extractManagedBlock, type NoteStore, type OcrStatus } from "./note-builder";
 import { formatLocalMinute } from "./frontmatter";
 import { remapRows } from "./note-rename";
-import type { OcrBackend, OcrPageResult, OcrResult } from "./ocr-backend";
+import type { OcrBackend, OcrPageResult, OcrResult, SignKeeping } from "./ocr-backend";
 import { encodeGrayscalePng } from "./png-encoder";
 import { parseRmV6, type RmLayer, type RmPage } from "./rm-parser";
 import { isDocumentText } from "./scene-text";
@@ -294,6 +294,7 @@ function fakeOcrBackend(result: Omit<OcrResult, "pages"> & { pages?: OcrPageResu
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		// Honours the same empty-list contract every real backend has (`vision-ocr-backend.ts:90`):
 		// nothing in, `skipped` out, no work done. The sync engine leans on it to keep a PDF unit from
@@ -308,6 +309,7 @@ function perPageOcrBackend(text = "handwriting"): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(
 			async (pages: RmPage[]): Promise<OcrResult> => ({
@@ -325,6 +327,7 @@ function emptyPerPageOcrBackend(): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(
 			async (pages: RmPage[]): Promise<OcrResult> => ({
@@ -339,22 +342,24 @@ function emptyPerPageOcrBackend(): OcrBackend {
 
 /** Apple Vision on Windows: the backend never looked at a page, so it has nothing per page to say. */
 function unavailableOcrBackend(): OcrBackend {
-	return { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null })) };
+	return { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null })) };
 }
 
 /** A backend that is available and still produces nothing -- the case that used to vanish into console.warn. */
 function throwingOcrBackend(): OcrBackend {
-	return { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("vision blew up")) };
+	return { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("vision blew up")) };
 }
 
 /**
  * A backend that answers the pages it is handed in order: a string is that page read, `null` a page
- * that failed -- the shape a cut-off or refused answer leaves behind.
+ * that failed -- the shape a cut-off or refused answer leaves behind. It keeps the signs a model reader
+ * keeps (measured, the managed 8B's value) unless the test declares another value.
  */
-function scriptedPageBackend(answers: (string | null)[]): OcrBackend {
+function scriptedPageBackend(answers: (string | null)[], keepsSigns: SignKeeping = "measured"): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns,
 		fingerprint: "test-backend",
 		recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => {
 			const results = pages.map((_, index) => {
@@ -408,6 +413,7 @@ function overTickingOcrBackend(ticksPerPage: number): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(async (pages: RmPage[], onPage?: () => void): Promise<OcrResult> => {
 			for (const _page of pages) for (let i = 0; i < ticksPerPage; i++) onPage?.();
@@ -421,6 +427,7 @@ function tickingOcrBackend(): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(async (pages: RmPage[], onPage?: () => void): Promise<OcrResult> => {
 			for (const _page of pages) onPage?.();
@@ -1533,7 +1540,7 @@ describe("runSync", () => {
 			contentById: { "doc-1": content },
 			pageHashesByDoc: { "doc-1": { "page-a": "hash-a" } },
 		});
-		const throwingBackend: OcrBackend = { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("boom")) };
+		const throwingBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("boom")) };
 		const deps = { ...baseDeps(api, { sync: "Target" }), ocrBackend: throwingBackend };
 
 		const result = await runSync(deps, EMPTY_SYNC_INDEX);
@@ -4806,7 +4813,7 @@ describe("reTranscribeAll", () => {
 		const noteStore = fakeNoteStore();
 		const first = await runSync({ ...baseDeps(api, { sync: "Target" }), noteStore }, EMPTY_SYNC_INDEX);
 
-		const newBackend: OcrBackend = { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh", confidence: null }) };
+		const newBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh", confidence: null }) };
 		const stopped = await reTranscribeAll({ attachmentStore: fakeAttachmentStore(), api, noteStore, ocrBackend: newBackend, shouldStop: () => true }, first.index);
 
 		expect(stopped.stopped).toBe(true);
@@ -4825,7 +4832,7 @@ describe("reTranscribeAll", () => {
 		const notePath = "Target/Notebook.md";
 		expect((await noteStore.read(notePath))!).toContain("old garbage");
 
-		const newBackend: OcrBackend = { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh vision text", confidence: null }) };
+		const newBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh vision text", confidence: null }) };
 		const { updated } = await reTranscribeAll({ attachmentStore: fakeAttachmentStore(), api, noteStore, ocrBackend: newBackend }, first.index);
 
 		expect(updated).toBe(1);
@@ -5944,6 +5951,7 @@ describe("failed transcription", () => {
 		const warning: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => ({
 				status: "ok",
@@ -5977,6 +5985,7 @@ describe("failed transcription", () => {
 		const repeating: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => ({
 				status: "ok",
@@ -6110,6 +6119,7 @@ describe("page-anchored transcripts", () => {
 		return {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (input: RmPage[]): Promise<OcrResult> => {
 				const given = pages.slice(0, input.length);
@@ -6174,6 +6184,7 @@ describe("page-anchored transcripts", () => {
 		const backend: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "ok", pages: [{ status: "ok", text: "only one" }], text: "only one", confidence: null })),
 		};
@@ -6570,6 +6581,7 @@ describe("transcribing only the pages that changed (issue #117)", () => {
 		const backend = {
 			id: "vision" as const,
 			metered: false,
+			keepsSigns: "none" as const,
 			fingerprint,
 			reads: 0,
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => {
@@ -6674,6 +6686,7 @@ describe("transcribing only the pages that changed (issue #117)", () => {
 		const warning: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => ({
 				status: "ok",

@@ -1,5 +1,5 @@
 import type { OcrBackend as OcrBackendId } from "./note-builder";
-import type { OcrBackend as OcrBackendAdapter } from "./ocr-backend";
+import type { OcrBackend as OcrBackendAdapter, SignKeeping } from "./ocr-backend";
 
 /**
  * One backend's own persisted settings, stored in `data.json` under the backend's id. Deliberately
@@ -80,6 +80,13 @@ export interface OcrBackendEntry {
 	 * field is for.
 	 */
 	readonly needsBackgroundConsent: boolean;
+	/**
+	 * Whether the adapter this entry builds keeps the signs Actions reads, for the settings notice and
+	 * "Copy diagnostics", which must not build an adapter to ask it. A function of the backend's blob
+	 * because the managed model's answer is the model it runs, which the user picks. The adapter declares
+	 * the same value about itself; the sync asks the adapter, which may be a fallback.
+	 */
+	keepsSigns(settings: BackendSettings): SignKeeping;
 	/**
 	 * Replacement dropdown text when this backend cannot run on this machine, or null when it can.
 	 * A backend that can never be unavailable omits this.
