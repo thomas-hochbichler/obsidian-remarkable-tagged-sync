@@ -59,3 +59,13 @@ the person using it lives in [README.md](README.md).
 - **Searchable PDF** — a render that carries a text layer: searching it finds the handwritten word.
   *Searchable PDF* names the result, *text layer* the feature; *searchable text* still means the
   transcript under the note.
+- **Sign table** — the user's notation, row by row: a sign drawn at the start of a handwritten line,
+  the kind of item it makes (an open task or a done one) and an optional tag. The default is the
+  bullet-journal one: • open, X done, ○ open with `#event`. A line counts only when it starts with
+  a sign of the table followed by a space; every other line gives no item. Not *legend* or
+  *notation settings*.
+- **Actions** — the Pro block at the top of a handwritten page's note that lists what the sign table
+  found on its pages: one task line per item, open or done, each linked to its page, in the format
+  the Tasks plugin reads. The plugin makes it from the transcript, without a second model call, and
+  it does not replace the transcript: the signed lines stay there as written. Not *tasks section*
+  or *to-dos*.
