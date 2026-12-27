@@ -23,6 +23,8 @@ import type { OcrBackend as OcrBackendAdapter } from "./ocr-backend";
 import { isRegisteredOcrBackend, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
 import { type OcrTally, tallyOcr } from "./ocr-tally";
 import {
+	ACTIONS_RE_READ_TITLE,
+	actionsReReadConfirmation,
 	NOTE_NOT_SYNCED_NOTICE,
 	NOTEBOOK_GONE_NOTICE,
 	MARGIN_NOTES_OFF_NOTICE,
@@ -73,7 +75,7 @@ import {
 	tokenFingerprint,
 } from "./readwise-push";
 import { linkedDocumentIds } from "./zotero-links";
-import { invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleZoteroSwitches, type SyncDeps, type SyncProgress } from "./sync-engine";
+import { actionsReReadPages, invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleZoteroSwitches, type SyncDeps, type SyncProgress } from "./sync-engine";
 import type { TextLayerTally } from "./text-layer";
 import { type Scheduler, windowScheduler } from "./scheduler";
 import { TaggedSyncSettingTab } from "./settings-tab";
@@ -152,6 +154,8 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * the next one before it has done anything.
 	 */
 	private stopRequested = false;
+	/** True while `askActionsReRead` counts the pages its question would name. */
+	private countingForActionsQuestion = false;
 	/**
 	 * Raw text of the last failure, for "Copy diagnostics". Held in memory rather than persisted: it
 	 * is wanted right after something went wrong, and a reverse-engineered API's raw error is often
@@ -1086,7 +1090,7 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * and confirmed first, because for LLM-vision it re-fetches every `.rm` and spends money -- a
 	 * destructive-by-cost operation must never be automatic.
 	 */
-	async reTranscribeAll(): Promise<void> {
+	async reTranscribeAll(options: { actionsReRead?: boolean } = {}): Promise<void> {
 		// Not a claim: this only spares the user a dialog they would be refused after. The lock is
 		// taken below, once they have actually said yes.
 		const preflight = preflightRun(this.runConditions());
@@ -1097,27 +1101,30 @@ export default class TaggedSyncPlugin extends Plugin {
 
 		if (preflight.refreshLicence) await this.refreshLicence(false);
 		const backend = this.resolveOcrBackend();
-		const unitCount = reTranscribableUnits(this.data.syncIndex.rows);
-		if (unitCount === 0) {
-			new Notice(NOTHING_SYNCED_NOTICE);
-			return;
+		// The re-read switching Actions on offers has had its own question (`askActionsReRead`).
+		const actionsReRead = options.actionsReRead === true;
+		if (!actionsReRead) {
+			const unitCount = reTranscribableUnits(this.data.syncIndex.rows);
+			if (unitCount === 0) {
+				new Notice(NOTHING_SYNCED_NOTICE);
+				return;
+			}
+			const confirmed = await confirmDialog(
+				this.app,
+				"Re-transcribe synced notes",
+				reTranscribeConfirmation({
+					unitCount,
+					backendId: backend.id,
+					// Off the resolved adapter, not the chosen id: a paid backend that fell back to a free
+					// one spends nothing, and would otherwise be warned about anyway.
+					metered: backend.metered,
+					timeCaveat: this.reTranscribeTime(unitCount),
+					marginNotes: this.data.marginNotes,
+				}),
+				"Re-transcribe",
+			);
+			if (!confirmed) return;
 		}
-		const entry = ocrBackendEntry(this.data.ocrBackend);
-		const confirmed = await confirmDialog(
-			this.app,
-			"Re-transcribe synced notes",
-			reTranscribeConfirmation({
-				unitCount,
-				backendId: backend.id,
-				// Off the resolved adapter, not the chosen id: a paid backend that fell back to a free
-				// one spends nothing, and would otherwise be warned about anyway.
-				metered: backend.metered,
-				timeCaveat: entry?.reTranscribeCaveat?.(this.data.llmProviders[entry.id] ?? {}, unitCount) ?? "",
-				marginNotes: this.data.marginNotes,
-			}),
-			"Re-transcribe",
-		);
-		if (!confirmed) return;
 
 		// The dialog may have sat open for minutes, so nothing the pre-flight established is still
 		// known -- the connection can have gone too. Said out loud rather than returning quietly: the
@@ -1144,6 +1151,7 @@ export default class TaggedSyncPlugin extends Plugin {
 					ocrBackend: this.countedOcr(backend),
 					actions: this.actionsSettings(),
 					now: () => this.nowIso(),
+					actionsReRead,
 					onProgress: (progress) => this.showProgress(progress),
 					shouldStop: () => this.stopRequested,
 					// Checkpoint after each note, so an interrupted re-transcribe can't leave notes whose
@@ -1189,6 +1197,42 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.stopRequested = false;
 		}
 		if (readDigests) await this.syncNow();
+	}
+
+	/** The selected backend's own sentence on how long reading `units` takes, or "" where it has none (`OcrBackendEntry.reTranscribeCaveat`). */
+	private reTranscribeTime(units: number): string {
+		const entry = ocrBackendEntry(this.data.ocrBackend);
+		return entry?.reTranscribeCaveat?.(this.data.llmProviders[entry.id] ?? {}, units) ?? "";
+	}
+
+	/**
+	 * The question switching Actions on asks (Actions spec ticket 11): read the handwritten pages already
+	 * synced again, so their tasks are listed? Yes starts that re-read through the command's own entry
+	 * point, without the command's question; no keeps only the switch.
+	 *
+	 * Asked once, and remembered in `data.json`, so turning the switch off and on, or a restart, asks
+	 * nothing. Not asked -- and so still to come at a later switch-on -- where a yes could list no task:
+	 * Actions not allowed, a reader that keeps no signs (the notice under the switch says why), or no
+	 * handwritten page to read.
+	 */
+	async askActionsReRead(): Promise<void> {
+		// A switch turned off and on while the pages are still being counted must not ask twice.
+		if (this.countingForActionsQuestion || this.data.actionsQuestionAsked || !actionsOn(this.data.actions, this.entitlement())) return;
+		// The adapter the re-read would run, as the sync asks it: one that fell back to Apple Vision keeps none.
+		const backend = this.resolveOcrBackend(true);
+		if (backend.keepsSigns === "none") return;
+		this.countingForActionsQuestion = true;
+		let pageCount: number;
+		try {
+			pageCount = await actionsReReadPages(this.data.syncIndex, createNoteStore(this.app));
+		} finally {
+			this.countingForActionsQuestion = false;
+		}
+		if (pageCount === 0) return;
+		this.data.actionsQuestionAsked = true;
+		await this.saveData(this.data);
+		const question = actionsReReadConfirmation({ pageCount, backendId: backend.id, metered: backend.metered, timeCaveat: this.reTranscribeTime(pageCount) });
+		if (await confirmDialog(this.app, ACTIONS_RE_READ_TITLE, question, "Read again", { cancelText: "Skip" })) await this.reTranscribeAll({ actionsReRead: true });
 	}
 
 	/**

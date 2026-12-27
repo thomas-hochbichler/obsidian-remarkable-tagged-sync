@@ -135,6 +135,7 @@ describe("migrateSettings", () => {
 				{ sign: "☑", kind: "done", tag: null },
 			],
 			actionsHeading: "Aufgaben",
+			actionsQuestionAsked: true,
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
 			readwise: { push: true, tokenSecret: "readwise-token" },
 			readwiseBooks: { "576dc0a6-323b-468e-bd69-a2ae6c25dbb9": { title: "Cape Marrow", bookId: 64836623, highlights: { "p:1a2b": { pushed: { text: "A.", location: 1 }, id: 901 } } } },
@@ -206,6 +207,13 @@ describe("migrateSettings", () => {
 			expect(migrateSettings({ actionsHeading }, ENV).actionsHeading, JSON.stringify(actionsHeading)).toBe("Actions");
 		}
 		expect(migrateSettings({ actionsHeading: "Aufgaben" }, ENV).actionsHeading).toBe("Aufgaben");
+	});
+
+	// Ticket 11: the question switching Actions on asks is asked once. A data.json without the record,
+	// as every earlier release wrote, has not been asked; one that says so stays asked across restarts.
+	it("reads no record of the Actions question as not asked, and keeps one that it was", () => {
+		expect(migrateSettings({}, ENV).actionsQuestionAsked).toBe(false);
+		expect(migrateSettings({ actionsQuestionAsked: true }, ENV).actionsQuestionAsked).toBe(true);
 	});
 
 	it("honours a marginNotes: true written by a 1.1.0 beta", () => {

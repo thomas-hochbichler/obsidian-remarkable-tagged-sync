@@ -1056,5 +1056,20 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 			expect(deps.actions).toEqual(expected);
 			expect(Number.isNaN(Date.parse(deps.now()))).toBe(false);
 		}
+		expect((engine.deps as { actionsReRead: boolean }).actionsReRead).toBe(false);
+	});
+
+	// The question switching Actions on asks is the run's only one: a second dialog would ask it again, about
+	// every note instead of the handwritten ones it reads.
+	it("runs the re-read switching Actions on starts without the command's dialog, over the notes that question counted", async () => {
+		engine.updated = 2;
+		const plugin = await pluginWith();
+
+		await (plugin as unknown as { reTranscribeAll(options: unknown): Promise<void> }).reTranscribeAll({ actionsReRead: true });
+
+		expect(takeModals()).toEqual([]);
+		expect(engine.calls).toBe(1);
+		expect((engine.deps as { actionsReRead: boolean }).actionsReRead).toBe(true);
+		expect(takeNotices()).toEqual(["Re-transcribed 2 note(s)."]);
 	});
 });

@@ -361,7 +361,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	 * timer, so it takes effect now rather than at the next launch; a Zotero connection switch draws the
 	 * page again, which is now about a different set of connections. The Readwise switch asks the line
 	 * again; another Readwise token forgets what readwise.io said about the old one and draws the page
-	 * again.
+	 * again. Actions switched on asks, once, whether to read the pages already synced again.
 	 */
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		if (key === "autoSync.interval") return this.setControlValue("autoSync.intervalHours", value === "launch" ? null : Number(String(value).slice(1)));
@@ -384,6 +384,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		if (TYPED_KEYS.has(key)) this.persistTyped();
 		else await this.plugin.saveData(this.plugin.data);
 		if (head === "autoSync") this.plugin.rearmAutoSyncInterval();
+		if (key === "actions" && stored === true) void this.plugin.askActionsReRead();
 		if (key === "zotero.useWeb" || key === "zotero.useLocal") this.update();
 		if (key === "readwise.push") this.refreshReadwiseLine?.();
 		if (key === "readwise.tokenSecret") {

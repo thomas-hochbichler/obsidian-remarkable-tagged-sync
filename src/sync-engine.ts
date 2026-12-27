@@ -3313,6 +3313,12 @@ export interface ReTranscribeDeps {
 	actions?: ActionsSettings;
 	/** The clock, as the sync's (`SyncDeps.now`): the day a page is first seen and Actions stops. The system's when left out. */
 	now?: () => string;
+	/**
+	 * The re-read the question on switching Actions on starts: only the notes {@link readAgainForActions}
+	 * takes -- handwritten, and not edited by hand. Left out, every note, as "Re-transcribe all synced
+	 * notes" always has.
+	 */
+	actionsReRead?: boolean;
 	onProgress?: (progress: SyncProgress) => void;
 	/** Polled at note boundaries; see `SyncDeps.shouldStop`. A note already being re-transcribed finishes. */
 	shouldStop?: () => boolean;
@@ -3644,6 +3650,32 @@ function keepsDigest(pdfBacked: boolean, noteContent: string): boolean {
 }
 
 /**
+ * Whether the re-read on switching Actions on reads a row's note again: a handwritten note still in the
+ * vault -- the rows of a PDF or an EPUB carry the source's page count -- not edited by hand (the user's answer to
+ * ticket 11's question: such a note is skipped, and the question says so). Asked of the vault alone, so
+ * the question can count before anything is fetched, and the run skips what it counted out.
+ */
+function readAgainForActions(row: SyncIndexRow, noteContent: string | null): noteContent is string {
+	return noteContent !== null && row.status === "active" && row.sourcePageCount === undefined && !blockEditedIn(noteContent, row);
+}
+
+/**
+ * The handwritten pages the re-read on switching Actions on would read again: one for a tagged page's
+ * note, and for a notebook's every page its transcript shows text for, at least one. Read off the vault,
+ * before anything is fetched, so blank pages and pages added on the tablet since the last sync are not
+ * counted.
+ */
+export async function actionsReReadPages(index: SyncIndex, noteStore: NoteStore): Promise<number> {
+	let pages = 0;
+	for (const row of Object.values(index.rows)) {
+		const content = await noteStore.read(row.notePath);
+		if (!readAgainForActions(row, content)) continue;
+		pages += row.pageId === null ? Math.max(1, transcriptSections(readTranscript(content) ?? "").size) : 1;
+	}
+	return pages;
+}
+
+/**
  * Re-runs OCR over every active note and rewrites just its transcript and render (spec §8.4). Re-fetches each
  * doc's current content once and re-derives the same OCR input the sync would produce, so a note's
  * transcript is refreshed to match the backend now selected -- typically to replace a garbage
@@ -3659,7 +3691,11 @@ export async function reTranscribeAll(deps: ReTranscribeDeps, index: SyncIndex):
 
 	const rowsByDoc = new Map<string, SyncIndexRow[]>();
 	for (const row of Object.values(index.rows)) {
-		if (row.status === "active") rowsByDoc.set(row.docId, [...(rowsByDoc.get(row.docId) ?? []), row]);
+		if (row.status !== "active") continue;
+		// Counted out by the question on switching Actions on (`readAgainForActions`), before anything is
+		// fetched: a document none of whose notes is read again costs no download. Its rows stay as they are.
+		if (deps.actionsReRead === true && !readAgainForActions(row, await noteStore.read(row.notePath))) continue;
+		rowsByDoc.set(row.docId, [...(rowsByDoc.get(row.docId) ?? []), row]);
 	}
 
 	const entries = await api.listItems();

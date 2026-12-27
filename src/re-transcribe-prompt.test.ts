@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OcrBackend } from "./ocr-backend";
 import type { OcrBackendEntry } from "./ocr-registry";
-import { reTranscribeConfirmation, reTranscribeIsUseful, reTranscribeNoteConfirmation, reTranscribeNoteNotice, unreadPagesSentence } from "./re-transcribe-prompt";
+import { actionsReReadConfirmation, reTranscribeConfirmation, reTranscribeIsUseful, reTranscribeNoteConfirmation, reTranscribeNoteNotice, unreadPagesSentence } from "./re-transcribe-prompt";
 import type { ReTranscribeNoteOutcome } from "./sync-engine";
 import { UnavailableOcrBackend } from "./vision-ocr-backend";
 
@@ -112,6 +112,19 @@ describe("reTranscribeConfirmation", () => {
 		expect(said).toContain("split by page");
 		expect(said).toContain("read more accurately");
 		expect(said).toContain("typed text is transcribed too");
+	});
+});
+
+// Actions spec ticket 11. `settings-tab.test.ts` is the other half: that switching Actions on asks it.
+describe("actionsReReadConfirmation", () => {
+	it("names one page as one, the API quota on a metered backend, and the backend's own time", () => {
+		expect(actionsReReadConfirmation({ pageCount: 1, backendId: "anthropic", metered: true, timeCaveat: " and takes about 15 seconds on this machine" })).toBe(
+			"Read the handwritten page already in your vault again, so its tasks are listed under Actions? " +
+				'The "anthropic" backend reads it and takes about 15 seconds on this machine. This uses your API quota. ' +
+				"Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. " +
+				"Without it, only new and changed pages get tasks. " +
+				'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.',
+		);
 	});
 });
 

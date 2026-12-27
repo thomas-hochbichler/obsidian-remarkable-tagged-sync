@@ -6,11 +6,13 @@ import {
 	type DropdownComponent,
 	FakeApp,
 	type FakeEl,
+	modalLog,
 	Platform,
 	type PluginSettingTab,
 	renderSettingTab,
 	type SecretComponent,
 	Setting,
+	takeModals,
 	takeNotices,
 	takeSettings,
 	type TextComponent,
@@ -32,6 +34,7 @@ import { DeviceUnreachableError } from "./ssh-connection";
 import { NOT_CONNECTED_NOTICE } from "./sync-guards";
 import { PairingRefusedError } from "./ssh-pairing";
 import { BACKGROUND_CONSENT_NAME, type OcrBackendEntry, ocrBackendEntries, registerOcrBackend } from "./ocr-registry";
+import type { SignKeeping } from "./ocr-backend";
 import { tokenFingerprint } from "./readwise-push";
 
 // Gap G28 -- the settings tab. `main.ts` and `local-register.ts` are the only files that construct a
@@ -156,6 +159,13 @@ registerOcrBackend(
 );
 /** Keeps the signs Actions reads with one model of its blob and not with another, as the managed model does. */
 registerOcrBackend(testBackend("test-signs", { keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none") }));
+/** Runs here and reads pages, keeping the signs or not, as the adapter a run would get. */
+function readingBackend(id: string, keepsSigns: SignKeeping): OcrBackendEntry {
+	const adapter = { id, metered: false, keepsSigns, fingerprint: id, recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) };
+	return testBackend(id, { keepsSigns: () => keepsSigns, create: () => adapter as never });
+}
+registerOcrBackend(readingBackend("test-reads", "unmeasured"));
+registerOcrBackend(readingBackend("test-reads-none", "none"));
 /** Declares the need and forgets the accessors -- the half-declared pair, from the tab's side. */
 registerOcrBackend(testBackend("test-half-consent", { needsBackgroundConsent: true }));
 /** Its rows cannot be drawn. */
@@ -3087,5 +3097,123 @@ describe("the sign table and the Actions heading", () => {
 		await settle();
 		const redrawn = row(onScreen(tab), "Actions heading").setting.texts;
 		expect(redrawn.map((text) => text.value)).toEqual(["Aufgaben"]);
+	});
+});
+
+// Actions spec, ticket 11: switching Actions on asks once whether to read the handwritten pages already
+// synced again, and yes starts that re-read through the command's own entry point.
+describe("the question when Actions is switched on", () => {
+	const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
+	const fence = "<!-- tagged-sync:end -->";
+	const heading = (page: number) => `### [[a/doc-1.pdf#page=${page}|Page ${page}]]`;
+	/** A notebook note showing text on three pages, a tagged page's note, a PDF's note, a note edited by hand, and a notebook note with no transcript. */
+	const NOTES: Record<string, string> = {
+		"Target/Notebook.md": `> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\n${heading(1)}\n\neins\n\n${heading(2)}\n\nzwei\n\n${heading(3)}\n\ndrei\n${fence}\n`,
+		"Todo/Page.md": `> [!info]- Generated\n\n![[a/doc-1-p.pdf]]\n\n## Transcript\nvier\n${fence}\n`,
+		"Target/Book.md": `> [!info]- Generated\n\n![[a/doc-2.pdf]]\n\n## Transcript\nam Rand\n${fence}\n`,
+		"Target/Edited.md": `> [!info]- Generated\n\n![[a/doc-3.pdf]]\n\n## Transcript\ncorrected by hand\n${fence}\n`,
+		// Synced while transcription was off: no transcript to count pages in, so it counts as one.
+		"Target/Unread.md": `> [!info]- Generated\n\n![[a/doc-4.pdf]]\n${fence}\n`,
+	};
+	const ROWS = {
+		nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "Target/Notebook.md", status: "active" },
+		page: { syncKey: "page", docId: "doc-1", pageId: "p", tag: "todo", notePath: "Todo/Page.md", status: "active" },
+		pdf: { syncKey: "pdf", docId: "doc-2", pageId: null, tag: "sync", notePath: "Target/Book.md", status: "active", sourcePageCount: 2 },
+		edited: { syncKey: "edited", docId: "doc-3", pageId: null, tag: "sync", notePath: "Target/Edited.md", status: "active", blockHash: "written-before-the-edit" },
+		unread: { syncKey: "unread", docId: "doc-4", pageId: null, tag: "sync", notePath: "Target/Unread.md", status: "active" },
+	};
+
+	/** A trial vault reading with `backend`, its synced notes in the vault, and the command's entry point watched. */
+	async function vault(saved: Record<string, unknown> = {}, backend = "test-reads") {
+		const app = new FakeApp();
+		for (const [path, content] of Object.entries(NOTES)) await app.vault.create(path, content);
+		const { plugin, tab } = await tabWith({ ...trial, ocrBackend: backend, syncIndex: { rootHash: null, rows: ROWS }, ...saved }, app);
+		takeModals();
+		const reRead = vi.spyOn(plugin as unknown as { reTranscribeAll(options?: unknown): Promise<void> }, "reTranscribeAll").mockResolvedValue();
+		return { plugin, tab, reRead };
+	}
+
+	/** The dialog switching Actions on opened: its title, its paragraph, and its two buttons. */
+	async function asked(): Promise<{ title: string; body: string; no: ButtonComponent; yes: ButtonComponent }> {
+		await vi.waitFor(() => expect(modalLog).toHaveLength(1));
+		const [modal] = takeModals();
+		const buttons = (takeSettings().at(-1) as Setting).buttons;
+		return { title: modal.titleEl.text, body: modal.contentEl.allText().join(" "), no: buttons[0], yes: buttons[1] };
+	}
+
+	it("asks once with the handwritten pages it would read; yes starts the re-read, and switching off and on asks nothing", async () => {
+		const { plugin, tab, reRead } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		const question = await asked();
+
+		expect(question.title).toBe("Read synced pages for Actions");
+		expect(question.body).toBe(
+			"Read the 5 handwritten pages already in your vault again, so their tasks are listed under Actions? " +
+				'The "test-reads" backend reads them. Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. ' +
+				"Without it, only new and changed pages get tasks. " +
+				'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.',
+		);
+		expect([question.no.text, question.yes.text]).toEqual(["Skip", "Read again"]);
+		question.yes.click();
+		await vi.waitFor(() => expect(reRead).toHaveBeenCalledWith({ actionsReRead: true }));
+		expect((plugin.saves.at(-1) as { actionsQuestionAsked: boolean }).actionsQuestionAsked).toBe(true);
+
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await settle();
+		expect(takeModals()).toEqual([]);
+		expect(reRead).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps only the switch on a no, and asks nothing after a restart once it has asked", async () => {
+		const { plugin, tab, reRead } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		(await asked()).no.click();
+		await settle();
+
+		expect(reRead).not.toHaveBeenCalled();
+		expect(plugin.saves.at(-1)).toMatchObject({ actions: true, actionsQuestionAsked: true });
+
+		const restarted = await vault({ actionsQuestionAsked: true });
+		toggle(draw(restarted.tab), "Actions").toggle(true);
+		await settle();
+		expect(takeModals()).toEqual([]);
+		expect(restarted.plugin.data.actions).toBe(true);
+	});
+
+	it("asks once when the switch is turned off and on again while it is still counting", async () => {
+		const { tab } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+
+		await asked();
+		await settle();
+		await settle();
+		expect(takeModals()).toEqual([]);
+	});
+
+	// No question where a yes could not list a task, and none about nothing. Asking nothing is not asking:
+	// the question waits for a switch-on it can be asked at.
+	it("asks nothing with a backend that keeps no signs, without Pro, or with no handwritten page synced", async () => {
+		const none = await vault({}, "test-reads-none");
+		toggle(draw(none.tab), "Actions").toggle(true);
+
+		const free = await vault({ licence: { ...NO_LICENCE } });
+		await free.tab.setControlValue("actions", true);
+
+		const empty = await vault({ syncIndex: { rootHash: null, rows: { pdf: ROWS.pdf, edited: ROWS.edited } } });
+		toggle(draw(empty.tab), "Actions").toggle(true);
+
+		await settle();
+		await settle();
+		expect(takeModals()).toEqual([]);
+		for (const { plugin, reRead } of [none, free, empty]) {
+			expect(reRead).not.toHaveBeenCalled();
+			expect(plugin.data.actionsQuestionAsked).toBe(false);
+		}
 	});
 });

@@ -239,6 +239,13 @@
       file: src/settings-store.test.ts
       test: "migrateSettings > reads a sign table or an Actions heading the settings would refuse, or none, as the default"
 
+    - id: A8.50
+      scenario: data.json holds no record of the question switching Actions on asks, as every earlier release wrote, or one saying it was asked
+      expect: No record reads as not asked; a saved true stays true, so a restart does not ask again
+      layer: unit
+      file: src/settings-store.test.ts
+      test: "migrateSettings > reads no record of the Actions question as not asked, and keeps one that it was"
+
 - feature: E12
   name: Unknown or retired backend id migrates
   code: src/settings-store.ts

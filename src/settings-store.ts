@@ -134,6 +134,11 @@ export interface TaggedSyncData {
 	/** The heading of the Actions block. The block is found by its markers, so a new heading keeps the ticks. */
 	actionsHeading: string;
 	/**
+	 * Whether switching Actions on has asked to read the handwritten pages already synced again. Asked
+	 * once, so a switch turned off and on again, or a restart, asks nothing.
+	 */
+	actionsQuestionAsked: boolean;
+	/**
 	 * The Pro licence, beside `deviceToken` because that is where this vault's other credential
 	 * already lives. In a synced vault these fields travel to the other machine, which is correct:
 	 * one vault is one activation, wherever it is opened.
@@ -187,6 +192,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	dateOrder: "automatic",
 	signTable: DEFAULT_SIGN_TABLE,
 	actionsHeading: DEFAULT_ACTIONS_HEADING,
+	actionsQuestionAsked: false,
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
 	readwiseBooks: {},
@@ -313,6 +319,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		// settings replace the table on every edit and never change it in place, so the default is shared.
 		signTable: isSignTable(stored?.signTable) ? stored.signTable : DEFAULT_DATA.signTable,
 		actionsHeading: actionsHeading(stored?.actionsHeading),
+		actionsQuestionAsked: stored?.actionsQuestionAsked ?? DEFAULT_DATA.actionsQuestionAsked,
 		// Spread over the default so a `data.json` written by an older version, or one a user has
 		// edited by hand, is missing fields rather than being rejected.
 		licence: { ...NO_LICENCE, ...stored?.licence },

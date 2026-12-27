@@ -20,6 +20,7 @@ import { readEpubBook } from "./epub-text";
 import type { BookSources } from "./readwise-book";
 import type { ReadwiseRecorder, ReadwiseUnit } from "./readwise-push";
 import {
+	actionsReReadPages,
 	collectHighlights,
 	EMPTY_SYNC_INDEX,
 	invalidateRenders,
@@ -8901,5 +8902,50 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect(flat.updated).toBe(1);
 		expect(flat.calls.map((call) => call.slice(2))).toEqual([["page", { actions: false }]]);
 		expect(flat.after).not.toContain("tagged-sync:actions");
+	});
+
+	// The re-read the switch-on question offers (the user's option A): handwritten notes only, and none
+	// edited by hand. The question quotes the pages it would read, counted from the vault alone.
+	it("reads again only the handwritten notes not edited by hand when asked on switching on, and counts their pages", async () => {
+		const api = async () =>
+			fakeApi({
+				rootHash: "root-retx-f",
+				entries: [
+					documentEntry({ hash: "hash-1", visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] }),
+					documentEntry({ id: "doc-2", hash: "hash-2", fileType: "pdf", visibleName: "Book", tags: [{ name: "sync", timestamp: 0 }] }),
+				],
+				contentById: {
+					"doc-1": documentContent({ cPages: cPages(["page-a", "page-b"]), pageTags: [{ name: "todo", timestamp: 0, pageId: "page-b" }] }),
+					"doc-2": documentContent({ fileType: "pdf", pageCount: 1, cPages: cPagesWith([{ id: "p0", redir: 0 }]) }),
+				},
+				sourcePdfByDoc: { "doc-2": await makeSourcePdf([[100, 100]]) },
+				pageHashesByDoc: { "doc-1": FIRST, "doc-2": { p0: "anno-hash" } },
+			});
+		const answers = ["• Fundament ausmessen", "• Schalung bestellen"];
+		const off = { ...baseDeps(await api(), { sync: "Target", todo: "Todo" }), ocrBackend: scriptedPageBackend(answers), marginNotes: false, actions: actionsWith(false) };
+		const first = await runSync(off, EMPTY_SYNC_INDEX);
+		const pageNote = first.index.rows[pageSyncKey("doc-1", "page-b", "todo")].notePath;
+		const edited = (await off.noteStore.read(pageNote))!.replace("## Transcript\n", "## Transcript\ncorrected by hand\n");
+		await off.noteStore.write(pageNote, edited);
+		const pdfNote = first.index.rows[notebookSyncKey("doc-2", "sync")].notePath;
+		const pdfBefore = await off.noteStore.read(pdfNote);
+
+		expect(await actionsReReadPages(first.index, off.noteStore)).toBe(2);
+
+		const totals: number[] = [];
+		const reading = await api();
+		const deps = { ...reTranscribing(off.noteStore, "root-retx-f", answers), api: reading, actionsReRead: true, onProgress: (progress: SyncProgress) => progress.phase === "working" && totals.push(progress.total) };
+		const result = await reTranscribeAll(deps, first.index);
+
+		expect(result.updated).toBe(1);
+		// Counted out before anything is fetched: a library of PDFs costs no download.
+		expect(reading.getContent.mock.calls.map(([ref]) => (ref as { id: string }).id)).not.toContain("doc-2");
+		// Left out, not forgotten: the next sync still knows both notes.
+		expect(result.index.rows[pageSyncKey("doc-1", "page-b", "todo")]).toEqual(first.index.rows[pageSyncKey("doc-1", "page-b", "todo")]);
+		expect(result.index.rows[notebookSyncKey("doc-2", "sync")]).toEqual(first.index.rows[notebookSyncKey("doc-2", "sync")]);
+		expect(await off.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Fundament ausmessen ${pageLink(1)}\n- [ ] Schalung bestellen ${pageLink(2)}\n`);
+		expect(await off.noteStore.read(pageNote)).toBe(edited);
+		expect(await off.noteStore.read(pdfNote)).toBe(pdfBefore);
+		expect(new Set(totals)).toEqual(new Set([2]));
 	});
 });
