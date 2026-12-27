@@ -649,7 +649,7 @@
 
     - id: L9.13
       scenario: In a trial vault's table a sign already in another row is typed and picked, an empty and a four-character sign are typed, the tags "my tag" and "2027" are typed; then "*" and "->" are typed into a new row beside "•", "Other" is picked, and the tags "#termin" and a blank one are typed
-      expect: "Each refused value is not saved and its row says why (one sign in two rows, empty, three characters at most, a tag of one word and not only digits); • and * both as an open task without a tag are taken, and * shows \"Not measured\"; the palette follows a typed sign (Other for one outside it), picking Other changes nothing; #termin is stored as typed and a blank tag as none"
+      expect: "Each refused value is not saved and its row says why (one sign in two rows, empty, three characters at most, a tag of one word and not only digits), and after a refused pick the palette shows the row's stored sign again; • and * both as an open task without a tag are taken, and * shows \"Not measured\"; the palette follows a typed sign (Other for one outside it), picking Other changes nothing; #termin is stored as typed and a blank tag as none"
       layer: vault
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag"

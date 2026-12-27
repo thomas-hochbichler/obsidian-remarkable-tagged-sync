@@ -2976,6 +2976,8 @@ describe("the sign table and the Actions heading", () => {
 		await settle();
 		expect(second.setting.desc).toBe("! is already the sign of another row.");
 		expect((plugin.data.signTable as unknown[])[0]).toEqual(DEFAULT_TABLE[0]);
+		// The palette shows the sign the row still has, not the one refused.
+		expect(second.palette.value).toBe("•");
 
 		// • and * both as an open task without a tag: two signs may mean the same. The palette follows the
 		// typed sign, and "Other" picked changes nothing.

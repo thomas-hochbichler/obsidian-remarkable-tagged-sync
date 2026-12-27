@@ -807,6 +807,10 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		const row = table[index];
 		// Set by the first control below, which is drawn before anything can change.
 		let palette!: DropdownComponent;
+		/** The palette showing `sign`, or Other for a sign outside it. */
+		const showInPalette = (sign: string): void => {
+			palette.setValue(sign in SIGN_PALETTE ? sign : "");
+		};
 		/** Saves `next` in place of this row when the table takes it, else says why on the row; true when saved. */
 		const offer = (next: SignRow): boolean => {
 			const current = this.plugin.data.signTable;
@@ -817,7 +821,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			}
 			this.plugin.data.signTable = current.map((other, at) => (at === index ? next : other));
 			setting.setDesc(signRowNote(next.sign));
-			palette.setValue(next.sign in SIGN_PALETTE ? next.sign : "");
+			showInPalette(next.sign);
 			return true;
 		};
 		// The row's own state first: Obsidian keeps a row across a redraw, and its disabled look with it. Each
@@ -830,8 +834,14 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 					.setValue(row.sign in SIGN_PALETTE ? row.sign : "")
 					.setDisabled(!unlocked)
 					.onChange(async (sign) => {
-						if (sign !== "" && offer({ ...this.plugin.data.signTable[index], sign })) {
+						if (sign === "") {
+							return;
+						}
+						if (offer({ ...this.plugin.data.signTable[index], sign })) {
 							await replace(this.plugin.data.signTable);
+						} else {
+							// Refused: the row keeps its sign, so the palette shows it again; the reason stays.
+							showInPalette(this.plugin.data.signTable[index].sign);
 						}
 					});
 			})
