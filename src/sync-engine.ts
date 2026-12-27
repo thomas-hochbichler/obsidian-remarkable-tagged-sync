@@ -369,6 +369,8 @@ export interface SyncDeps {
 	 * Actions (Pro), default **off**: a handwritten page is read with the sign-keeping prompt, and its
 	 * note gets an Actions block listing the page's tasks. The caller has already asked the licence gate
 	 * (`actionsOn`) -- the engine only hears the outcome, once per run, so the prompt and the block agree.
+	 * The engine adds the one leg only it can see: a reader whose `keepsSigns` is none reads with today's
+	 * prompt and writes no new block, with the switch left on.
 	 */
 	actions?: boolean;
 	/**
@@ -1473,8 +1475,9 @@ async function writeUnit(
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
-	// Actions are a notebook's alone (`pdfBacked`).
-	const actions = deps.actions === true && !params.pdfBacked;
+	// Actions are a notebook's alone (`pdfBacked`), and need a reader that keeps the signs: asked of the
+	// adapter that runs, so a cloud provider that fell back to Apple Vision gets none.
+	const actions = deps.actions === true && !params.pdfBacked && deps.ocrBackend.keepsSigns !== "none";
 	const ocr: UnitOcr =
 		params.keepTranscript !== undefined
 			? // No OCR ran, so there is no fingerprint to stamp and nothing to store. A render-bump-only

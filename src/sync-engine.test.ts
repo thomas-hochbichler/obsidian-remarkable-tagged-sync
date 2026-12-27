@@ -7570,8 +7570,16 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		await runSync(unsigned, EMPTY_SYNC_INDEX);
 		expect(await unsigned.noteStore.read(NOTE)).not.toContain("Actions");
 
-		// A reader that cannot run here answers for no page at all: the note ships with its render alone.
-		const unavailable = { ...depsFor("root-actions-c2", [], actionsOn(true, PRO)), ocrBackend: new UnavailableOcrBackend("vision") };
+		// A reader that keeps the signs but cannot run answers for no page at all -- the managed model whose
+		// engine stopped (`LocalOcrBackend`): the note ships with its render alone.
+		const stopped: OcrBackend = {
+			id: "local",
+			metered: false,
+			keepsSigns: "measured",
+			fingerprint: "test-backend",
+			recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null, retryable: true })),
+		};
+		const unavailable = { ...depsFor("root-actions-c2", [], actionsOn(true, PRO)), ocrBackend: stopped };
 		await runSync(unavailable, EMPTY_SYNC_INDEX);
 		const note = (await unavailable.noteStore.read(NOTE))!;
 		expect(note).toContain(`![[${EMBED}]]`);
@@ -8266,5 +8274,43 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 
 		expect(result.editedNotesSkipped).toBe(0);
 		expect(result.notesWritten).toBe(1);
+	});
+});
+
+describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
+	const NOTE = "Target/Notebook.md";
+	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+	const EMBED = "tagged-sync/attachments/doc-1.pdf";
+	const LINK = `[[${EMBED}#page=1|Page 1]]`;
+	const FIRST = { "page-a": "h-a", "page-b": "h-b" };
+	// Midday, so the local day is the same in every time zone a test machine runs in.
+	const DEC_27 = "2026-12-27T12:00:00.000Z";
+
+	/** A two-page notebook: a later sync changes the document and only the pages it names. */
+	function notebook(rootHash: string, hash: string, pages: Record<string, string>) {
+		return fakeApi({
+			rootHash,
+			entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
+			pageHashesByDoc: { "doc-1": pages },
+		});
+	}
+
+	const recognized = (backend: OcrBackend) => (backend.recognize as ReturnType<typeof vi.fn>).mock.calls.map((call) => call.slice(2));
+
+	// The switch can stay on with such a reader: pages are read exactly as they are without Actions. The
+	// reader not measured is the other leg: offered, so it reads for Actions like the measured one.
+	it("reads with today's prompt and writes no block for a reader that keeps no signs, with Actions on", async () => {
+		const none = { ...baseDeps(notebook("root-reader-a", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "Nur Text"], "none"), actions: actionsOn(true, PRO), now: () => DEC_27 };
+		await runSync(none, EMPTY_SYNC_INDEX);
+		expect(recognized(none.ocrBackend)).toEqual([["page", { actions: false }]]);
+		const note = (await none.noteStore.read(NOTE))!;
+		expect(note).toContain("• Fundament ausmessen");
+		expect(note).not.toContain("tagged-sync:actions");
+
+		const unmeasured = { ...none, noteStore: fakeNoteStore(), api: notebook("root-reader-b", "hash-1", FIRST), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "Nur Text"], "unmeasured") };
+		await runSync(unmeasured, EMPTY_SYNC_INDEX);
+		expect(recognized(unmeasured.ocrBackend)).toEqual([["page", { actions: true }]]);
+		expect(await unmeasured.noteStore.read(NOTE)).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
 });

@@ -93,7 +93,7 @@
       test: "Actions (Pro, Actions spec ticket 04) > keeps a line struck only in parts as an open task, its text as written"
 
     - id: L3.3
-      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or the reader cannot run here and answers for no page"
+      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or a reader that keeps the signs cannot run and answers for no page"
       expect: The note gets no block and no Actions heading; the unread notebook still ships with its render
       layer: engine
       file: src/sync-engine.test.ts
@@ -445,3 +445,10 @@
       layer: unit
       file: src/localhost-register.test.ts
       test: "the localhost backends' registration > offers Actions on every server, marked not measured"
+
+    - id: L8.3
+      scenario: A Pro vault with Actions on syncs a page holding "• Fundament ausmessen" with a scripted reader declaring none, and again with one declaring not measured
+      expect: "The reader declaring none is asked with { actions: false }, today's prompt, and the note has the line in its transcript but no Actions block; the one not measured is asked with { actions: true } and the note gets the block"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > reads with today's prompt and writes no block for a reader that keeps no signs, with Actions on"
