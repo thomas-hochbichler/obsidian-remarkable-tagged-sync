@@ -296,9 +296,11 @@ export type PageMoves = (page: number) => number | null;
  * link to the page in the form the digest uses, then the tag. The link comes before the tag because
  * Tasks reads its own fields only at the end of a line: the due date goes last, in its `📅` form.
  *
- * The ticks of the `previous` block carry over to the same page, wherever `moves` says it is now.
+ * The ticks of the `previous` block carry over to the same page, wherever `moves` says it is now. The
+ * block is headed `heading`, the user's (`TaggedSyncData.actionsHeading`); the previous one is found by
+ * its markers, so a new heading keeps the ticks.
  */
-export function renderActions(embedPath: string, items: readonly ActionItem[], previous: string, moves: PageMoves, others: string): string {
+export function renderActions(embedPath: string, items: readonly ActionItem[], previous: string, moves: PageMoves, others: string, heading: string): string {
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
@@ -312,7 +314,7 @@ export function renderActions(embedPath: string, items: readonly ActionItem[], p
 	if (block.length === 0) return "";
 	// The line naming the pages the block does not cover (`otherPagesLine`) goes after the tasks, a blank
 	// line between: right under a task line, Markdown would read it as part of that task.
-	return [ACTIONS_BEGIN, "## Actions", ...block, ...(others === "" ? [] : ["", others]), ACTIONS_END].join("\n");
+	return [ACTIONS_BEGIN, `## ${heading}`, ...block, ...(others === "" ? [] : ["", others]), ACTIONS_END].join("\n");
 }
 
 /**

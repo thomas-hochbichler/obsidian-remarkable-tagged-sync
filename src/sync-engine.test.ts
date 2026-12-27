@@ -8418,6 +8418,26 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		);
 	});
 
+	// Everything finds the block by its markers, never by its heading: a new heading renames the section on
+	// the next rewrite and is no edit, and every tick stays.
+	it("renames the section after the heading changes, and keeps every tick", async () => {
+		const first = await syncedOnce("root-heading-a", ["• Fundament ausmessen\n• Schalung bestellen", "Nur Text"]);
+		const ticked = (await first.deps.noteStore.read(NOTE))!.replace(`- [ ] Fundament ausmessen ${LINK}\n`, `- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n`);
+		await first.deps.noteStore.write(NOTE, ticked);
+
+		const result = await runSync(
+			{ ...first.deps, api: notebook("root-heading-a2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Schalung bestellen\n• Holz bestellen"]), actionsHeading: "Aufgaben" },
+			first.index,
+		);
+
+		expect(result.editedNotesSkipped).toBe(0);
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(
+			`<!-- tagged-sync:actions -->\n## Aufgaben\n- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n- [ ] Schalung bestellen ${LINK}\n- [ ] Holz bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`,
+		);
+		expect(note).not.toContain("## Actions");
+	});
+
 	// Re-transcribe reads with today's prompt until it learns the Actions one (ticket 11): what it read
 	// must not count as read for Actions.
 	it("forgets the prompt the pages were read with when Re-transcribe reads them again", async () => {

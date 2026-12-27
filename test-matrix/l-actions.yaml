@@ -461,11 +461,11 @@
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > matches the longest sign first, and a sign of two characters with a space after it"
 
     - id: L9.4
-      scenario: A Pro vault with Actions on syncs, then its sign table is changed in data.json and it syncs again, the plugin not reloaded
-      expect: The engine is handed the default table on the first run and the edited table on the second
+      scenario: A Pro vault with Actions on syncs, then its sign table and Actions heading are changed in data.json and it syncs again, the plugin not reloaded
+      expect: The engine is handed the default table and "Actions" on the first run, the edited table and "Aufgaben" on the second
       layer: vault
       file: src/frontmatter-toggle.test.ts
-      test: "the Actions gate on the sync itself > hands the engine the sign table as it stands when the run starts"
+      test: "the Actions gate on the sync itself > hands the engine the sign table and the heading as they stand when the run starts"
 
     - id: L9.5
       scenario: "A page reads \"- [ ] Angebot prüfen\", \"- [x] Bericht\", \"- [X] Rechnung\" with both box rows in the table, with the empty box alone, and with no box row"
@@ -501,6 +501,13 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > names pages read before Actions and pages read with an earlier table together, in one line"
+
+    - id: L9.11
+      scenario: A task under Actions is ticked in Obsidian (Tasks' done date), the heading is changed to "Aufgaben", and the tablet adds a line to the page
+      expect: The note is rewritten, not frozen; the section is headed "## Aufgaben", no "## Actions" is left, the tick with its done date stays and the new line is in the block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > renames the section after the heading changes, and keeps every tick"
 
     - id: L9.10
       scenario: A notebook synced under Actions is read again by Re-transcribe this note, which still reads with today's prompt

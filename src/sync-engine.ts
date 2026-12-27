@@ -32,7 +32,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, addedSigns, DEFAULT_SIGN_TABLE, otherPagesLine, type PageMoves, readActions, renderActions, type SignRow, withBoxes, withoutBoxes } from "./actions";
+import { actionItems, addedSigns, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, otherPagesLine, type PageMoves, readActions, renderActions, type SignRow, withBoxes, withoutBoxes } from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
@@ -393,6 +393,8 @@ export interface SyncDeps {
 	 * reach the prompt, its rows the extraction. The default table when absent.
 	 */
 	signTable?: readonly SignRow[];
+	/** The heading of the Actions block (`TaggedSyncData.actionsHeading`). "Actions" when absent. */
+	actionsHeading?: string;
 	/** Injectable clock -- returns the current time as an ISO string. */
 	now: () => string;
 	/**
@@ -1517,7 +1519,7 @@ async function recordForReadwise(
 
 /** Reads the unit, then writes the attachment + note (via `write`) and builds the index row for one produced note (notebook- or page-granularity). Rendering is the caller's job -- see the fileType branch in `runSync`. */
 async function writeUnit(
-	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions" | "dateOrder" | "signTable"> & { attachmentsFolder: string; newNoteId: () => string },
+	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions" | "dateOrder" | "signTable" | "actionsHeading"> & { attachmentsFolder: string; newNoteId: () => string },
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
@@ -1604,6 +1606,7 @@ async function writeUnit(
 					readActions(previousText),
 					pageMoves(params.previous, params.ocrPages),
 					otherPagesLine(before, earlier),
+					deps.actionsHeading ?? DEFAULT_ACTIONS_HEADING,
 				))
 			: "",
 	};
@@ -2447,7 +2450,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const { api, tagRouter, now, ocrBackend } = deps;
 	const attachmentsFolder = deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER;
 	const newNoteId = deps.newNoteId ?? (() => crypto.randomUUID());
-	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions, dateOrder: deps.dateOrder, signTable: deps.signTable };
+	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions, dateOrder: deps.dateOrder, signTable: deps.signTable, actionsHeading: deps.actionsHeading };
 	const report = deps.onProgress ?? (() => {});
 	const shouldStop = deps.shouldStop ?? (() => false);
 

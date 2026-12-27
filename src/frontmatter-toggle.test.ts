@@ -47,7 +47,7 @@ vi.mock("./frontmatter-pass", () => ({
 }));
 
 const engine = vi.hoisted(() => ({
-	deps: null as { frontmatter?: boolean; actions?: boolean; dateOrder?: string; signTable?: unknown } | null,
+	deps: null as { frontmatter?: boolean; actions?: boolean; dateOrder?: string; signTable?: unknown; actionsHeading?: string } | null,
 	/** Held open so a test can flip the toggle while a run really is in flight. */
 	release: null as (() => void) | null,
 }));
@@ -55,7 +55,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sync-engine")>();
 	return {
 		...actual,
-		runSync: async (deps: { frontmatter?: boolean; actions?: boolean; dateOrder?: string; signTable?: unknown }, index: unknown) => {
+		runSync: async (deps: { frontmatter?: boolean; actions?: boolean; dateOrder?: string; signTable?: unknown; actionsHeading?: string }, index: unknown) => {
 			engine.deps = deps;
 			if (engine.release === null) await new Promise<void>((resolve) => (engine.release = resolve));
 			return {
@@ -325,7 +325,7 @@ describe("the Actions gate on the sync itself", () => {
 
 	// Ticket 08: the table is read at each run, so an edit in the settings reaches the next page read
 	// without a reload of the plugin.
-	it("hands the engine the sign table as it stands when the run starts", async () => {
+	it("hands the engine the sign table and the heading as they stand when the run starts", async () => {
 		const plugin = await pluginWith({ actions: true });
 		engine.release = () => {};
 		await plugin.syncNow();
@@ -334,11 +334,14 @@ describe("the Actions gate on the sync itself", () => {
 			{ sign: "X", kind: "done", tag: null },
 			{ sign: "○", kind: "open", tag: "#event" },
 		]);
+		expect(engine.deps?.actionsHeading).toBe("Actions");
 
 		const edited = [{ sign: "!", kind: "open", tag: "#wichtig" }];
 		plugin.data.signTable = edited;
+		plugin.data.actionsHeading = "Aufgaben";
 		await plugin.syncNow();
 		expect(engine.deps?.signTable).toEqual(edited);
+		expect(engine.deps?.actionsHeading).toBe("Aufgaben");
 	});
 
 	// "Automatic" is turned into the system's order once per run, so the engine never reads `navigator`.
