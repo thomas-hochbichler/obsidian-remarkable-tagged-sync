@@ -8479,6 +8479,28 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		);
 	});
 
+	// A rebuild for the renderer alone reads no page and keeps the note's transcript (`keepTranscript`), so
+	// every page was read as before: none may lose the prompt it was read with. Under another backend than
+	// the one that stored the pages, the page store reuses none of them, and the kept transcript alone
+	// tells that they were read.
+	it("keeps every page's prompt record on a rebuild for the renderer alone", async () => {
+		const api = notebook("root-record-f", "hash-1");
+		api.raw.getHash = vi.fn(async () => UNANCHORED_PAGE_BYTES);
+		const deps = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "Nur Text"]), actions: actionsOn(true, PRO) };
+		const first = await runSync(deps, EMPTY_SYNC_INDEX);
+		const records = first.index.rows[KEY].pagePrompts;
+		expect(Object.keys(records ?? {})).toEqual(["page-a", "page-b"]);
+		const stale: SyncIndex = { ...first.index, rows: { [KEY]: { ...first.index.rows[KEY], renderVersion: RENDER_VERSION - 1 } } };
+
+		const rebuild = { ...deps, ocrBackend: { ...scriptedPageBackend(["read again"]), fingerprint: "another-backend" } };
+		const result = await runSync(rebuild, stale);
+
+		expect(result.notesWritten).toBe(1);
+		expect(result.reusedPageTranscriptions).toBe(0);
+		expect(rebuild.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(result.index.rows[KEY].pagePrompts).toEqual(records);
+	});
+
 	// Re-transcribe reads with today's prompt until it learns the Actions one (ticket 11): what it read
 	// must not count as read for Actions.
 	it("forgets the prompt the pages were read with when Re-transcribe reads them again", async () => {

@@ -633,6 +633,13 @@
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > forgets the prompt the pages were read with when Re-transcribe reads them again"
 
+    - id: L9.18
+      scenario: A notebook read for Actions is rebuilt for the renderer alone (stale render version, no page changed) under a backend with another fingerprint, so the page store reuses no page
+      expect: No page is read, and the row keeps every page's prompt record as it was
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > keeps every page's prompt record on a rebuild for the renderer alone"
+
     - id: L9.12
       scenario: A trial vault opens the settings, adds a sign, picks "!" from the palette, keeps "Open task", types the tag "wichtig", moves rows up and down, removes one, then presses Restore default
       expect: "The default table shows as three rows (• open, X done, ○ open #event); the palette offers Other, •, X, ○, *, !, ?, @, Empty box, Ticked box and the kinds Open task and Done; each step is saved to data.json (the tag as #wichtig); the first row cannot move up nor the last down; Restore default brings back and saves the three rows"
