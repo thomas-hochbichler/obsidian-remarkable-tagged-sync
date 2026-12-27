@@ -509,6 +509,13 @@
       file: src/sync-engine.test.ts
       test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block's open lines when Actions runs again and no page changed"
 
+    - id: L8.15
+      scenario: A note with a block syncs with Actions on while the reader cannot run (the downloaded model not ready yet), once with no page changed and once with a changed page; then with a measured reader whose engine stopped; then with the switch off, and with Off as the reader
+      expect: "While the reader cannot run, and while the stopped engine answers for no page, the block stays exactly as it was, without \"Actions stopped updating on …\". The switch off and Off each add the stopped line, as before"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block exactly as it is, without the stopped line, while the reader cannot run"
+
     - id: L8.9
       scenario: The Tagged Sync Pro group is drawn for a trial with a backend that answers measured, with Ollama, with Apple Vision, with the measured backend's settings naming another model, and for a free vault with Apple Vision
       expect: "Right under the Actions switch a text row: \"Measured with your backend\", \"Not measured with your backend\" (it depends on the model you name) or \"Not available with your backend\" (naming the downloaded Qwen3-VL-8B, your own server and a cloud provider); the other model and the free vault get \"Not available\"; every one ends with the accuracy sentence and the 61 of 61 rate"

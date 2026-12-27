@@ -389,8 +389,9 @@ export class UnavailableOcrBackend implements OcrBackend {
 	/** Transcribes nothing, so it can never spend — even when `id` names a metered cloud provider. */
 	readonly metered = false;
 	/**
-	 * Reads no page, so it keeps no sign, whichever backend `id` names: a block rebuilt from no page could
-	 * only lose its open lines, and with none the note keeps its block as last written.
+	 * Reads no page, so it keeps no sign, whichever backend `id` names: no page is read for Actions. The
+	 * sync knows this class, and keeps a note's block exactly as it is rather than saying Actions stopped:
+	 * the user did not choose a reader without signs, this one only cannot run.
 	 */
 	readonly keepsSigns = "none";
 	/** Transcribes nothing, so it stores nothing; the string only has to be stable. */

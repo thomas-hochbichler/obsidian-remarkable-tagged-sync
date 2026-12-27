@@ -8699,6 +8699,37 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 		);
 	});
 
+	// A reader that cannot run here, or not yet (the downloaded model before its download, a custom server
+	// without an address), is an outage, not a reader the user chose: Actions has not stopped for the note.
+	// Off is a choice, and keeps the stop rule.
+	it("keeps the block exactly as it is, without the stopped line, while the reader cannot run", async () => {
+		const first = await syncedOnce("root-down-a");
+		const down = { ...first.deps, ocrBackend: new UnavailableOcrBackend("local", true), now: () => JAN_08 };
+
+		// No page changed: every page is kept from the store, and the reader is not even asked.
+		const unchanged = await runSync({ ...down, api: notebook("root-down-a2", "hash-2", FIRST) }, first.index);
+		expect(unchanged.notesWritten).toBe(1);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(BLOCK);
+		const changed = await runSync({ ...down, api: notebook("root-down-a3", "hash-3", INKED) }, unchanged.index);
+		expect(changed.notesWritten).toBe(1);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(BLOCK);
+		// The same for a reader that keeps signs but whose engine stopped: it answers for no page.
+		const stopped = await syncedOnce("root-down-c");
+		const engineStopped: OcrBackend = {
+			...scriptedPageBackend([]),
+			recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null, retryable: true })),
+		};
+		await runSync({ ...stopped.deps, ocrBackend: engineStopped, api: notebook("root-down-c2", "hash-2", INKED), now: () => JAN_08 }, stopped.index);
+		expect(await stopped.deps.noteStore.read(NOTE)).toContain(BLOCK);
+
+		// The switch off is a choice, whatever the reader; and so is Off.
+		await runSync({ ...down, actions: actionsOn(false, PRO), api: notebook("root-down-a4", "hash-4", INKED) }, changed.index);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(STOPPED);
+		const off = await syncedOnce("root-down-b");
+		await runSync({ ...off.deps, ocrBackend: new OffOcrBackend(), api: notebook("root-down-b2", "hash-2", INKED), now: () => JAN_08 }, off.index);
+		expect(await off.deps.noteStore.read(NOTE)).toContain(STOPPED);
+	});
+
 	// Found in ticket 04: a rebuild for the renderer alone (`keepTranscript`) is a rewrite too. It reads no
 	// page and keeps the transcript; with the switch off it keeps the block under the same rule.
 	it("keeps the block with the line on a rebuild for the renderer alone, with the switch off", async () => {

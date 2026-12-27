@@ -48,7 +48,7 @@ import { isDocumentText } from "./scene-text";
 import { pageText, type ReuseCandidate, reusableTranscripts, type StoredPage, transcriptFingerprint, transcriptSections } from "./transcript-store";
 import type { TagRouter } from "./tag-router";
 import { mapWithConcurrency } from "./concurrency";
-import { readsNothing } from "./vision-ocr-backend";
+import { readsNothing, UnavailableOcrBackend } from "./vision-ocr-backend";
 import { newerScreen, type ScreenSeen, screenDeclaredBy } from "./vault-send-settings";
 import { isCovered, noTagNotice, sendFor, type StoredVaultSends, type SyncMarks, unreadNotice } from "./vault-sends";
 import { formatLocalDate } from "./zotero-note";
@@ -1527,7 +1527,11 @@ async function writeUnit(
 ): Promise<WriteUnitResult> {
 	// Actions are a notebook's alone (`pdfBacked`), and need a reader that keeps the signs: asked of the
 	// adapter that runs, so a cloud provider that fell back to Apple Vision gets none.
-	const actions = deps.actions === true && !params.pdfBacked && deps.ocrBackend.keepsSigns !== "none";
+	const wanted = deps.actions === true && !params.pdfBacked;
+	const actions = wanted && deps.ocrBackend.keepsSigns !== "none";
+	// A reader that cannot run here, or not yet, declares none as it reads no page; but that is an outage,
+	// not a reader the user chose, so Actions has not stopped for the note (`stoppedActions`).
+	const readerDown = wanted && deps.ocrBackend instanceof UnavailableOcrBackend;
 	const signTable = deps.signTable ?? DEFAULT_SIGN_TABLE;
 	// The table's own signs go into the prompt after the measured ones; the default table adds none.
 	const signs = actions ? addedSigns(signTable) : [];
@@ -1600,9 +1604,10 @@ async function writeUnit(
 		// From the pages as read for Actions this run or kept from the store, so an unchanged page gives
 		// the same block, with the ticks the note's block has; a page not read for Actions keeps the
 		// lines the block last listed for it. A render-only rebuild (`keepTranscript`) has no
-		// per-page answer to read, and keeps the block the note already has. Without Actions -- a reader
-		// that keeps no signs, Pro ended, the switch off -- the block stays as last written and says since
-		// when it no longer updates, the render-only rebuild included.
+		// per-page answer to read, and keeps the block the note already has. A reader that cannot run
+		// keeps the block exactly as it is. Without Actions otherwise -- a reader that keeps no signs, Pro
+		// ended, the switch off -- the block stays as last written and says since when it no longer
+		// updates, the render-only rebuild included.
 		actions: actions
 			? (params.keepActions ??
 				renderActions(
@@ -1618,7 +1623,9 @@ async function writeUnit(
 					otherPagesLine(before, earlier),
 					deps.actionsHeading ?? DEFAULT_ACTIONS_HEADING,
 				))
-			: stoppedActions(readActions(previousText), today),
+			: readerDown
+				? readActions(previousText)
+				: stoppedActions(readActions(previousText), today),
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
