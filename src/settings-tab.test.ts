@@ -3133,7 +3133,13 @@ describe("the question when Actions is switched on", () => {
 		for (const [path, content] of Object.entries(NOTES)) await app.vault.create(path, content);
 		const { plugin, tab } = await tabWith({ ...trial, deviceToken: "device-token", ocrBackend: backend, syncIndex: { rootHash: null, rows: ROWS }, ...saved }, app);
 		takeModals();
-		const reRead = vi.spyOn(plugin as unknown as { runReTranscribeAll(backend: unknown, reRead?: unknown): Promise<void> }, "runReTranscribeAll").mockResolvedValue();
+		const run = plugin as unknown as { runReTranscribeAll(backend: unknown, reRead?: unknown): Promise<void>; markActionsQuestionAsked(): Promise<void>; syncing: boolean };
+		// The command's run, faked as one that starts: once the tablet answers, the real one marks the question
+		// answered, and at its end it releases the run lock.
+		const reRead = vi.spyOn(run, "runReTranscribeAll").mockImplementation(async () => {
+			await run.markActionsQuestionAsked();
+			run.syncing = false;
+		});
 		return { plugin, tab, reRead };
 	}
 
@@ -3185,6 +3191,39 @@ describe("the question when Actions is switched on", () => {
 		await settle();
 		expect(takeModals()).toEqual([]);
 		expect(restarted.plugin.data.actions).toBe(true);
+	});
+
+	// A yes counts only once the re-read starts: refused, the question stays to be asked again, and the
+	// notice says why. The real refusal, not a stub: this vault is not connected.
+	it("keeps the question open when a yes cannot start the re-read, and says why", async () => {
+		const { plugin, tab, reRead } = await vault({ deviceToken: null });
+
+		toggle(draw(tab), "Actions").toggle(true);
+		(await asked()).yes.click();
+		const notices: string[] = [];
+		await vi.waitFor(() => expect(notices.push(...takeNotices())).toBeGreaterThan(1));
+		expect(notices).toEqual([NOT_CONNECTED_NOTICE, "You will be asked again the next time you turn on Actions."]);
+
+		expect(reRead).not.toHaveBeenCalled();
+		expect(plugin.data.actionsQuestionAsked).toBe(false);
+		expect(plugin.saves.some((saved) => (saved as { actionsQuestionAsked?: boolean }).actionsQuestionAsked === true)).toBe(false);
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await asked();
+	});
+
+	it("asks once when the switch is turned off and on again while the question is open", async () => {
+		const { plugin, tab } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		const question = await asked();
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await settle();
+		expect(takeModals()).toEqual([]);
+
+		question.no.click();
+		await vi.waitFor(() => expect(plugin.data.actionsQuestionAsked).toBe(true));
 	});
 
 	it("asks once when the switch is turned off and on again while it is still counting", async () => {

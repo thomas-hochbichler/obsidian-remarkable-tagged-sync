@@ -1052,8 +1052,8 @@ describe("the one-note run's own refusals and failures", () => {
 });
 
 /** A Pro vault with Actions on and one notebook note synced before it was: what the switch-on question counts. */
-async function actionsVault(): Promise<Plugin> {
-	const plugin = await pluginWith({ actions: true, syncIndex: { rows: { nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "n.md", status: "active" } } } });
+async function actionsVault(saved: Record<string, unknown> = {}): Promise<Plugin> {
+	const plugin = await pluginWith({ ...saved, actions: true, syncIndex: { rows: { nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "n.md", status: "active" } } } });
 	(plugin as unknown as { entitlement(): unknown }).entitlement = () => ({ tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false });
 	await plugin.app.vault.create("n.md", "> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\neins\n<!-- tagged-sync:end -->\n");
 	return plugin;
@@ -1087,7 +1087,9 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 	// every note instead of the handwritten ones it reads.
 	it("runs the re-read switching Actions on starts without the command's dialog, over the notes that question counted", async () => {
 		engine.updated = 1;
-		const plugin = await actionsVault();
+		// A backend only a licence unlocks: the run re-reads the licence first, as the command's does.
+		const plugin = await actionsVault({ ocrBackend: "test-licenced" });
+		const refresh = vi.spyOn(plugin, "refreshLicence");
 
 		const asking = askActionsReRead(plugin);
 		await settle();
@@ -1096,9 +1098,33 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 		asked.confirm.click();
 		await asking;
 
+		expect(refresh).toHaveBeenCalledWith(false);
 		expect(takeModals()).toEqual([]);
 		expect(engine.calls).toBe(1);
 		expect([...(engine.deps as { reRead: { syncKeys: Set<string> } }).reRead.syncKeys]).toEqual(["nb"]);
 		expect(takeNotices()).toEqual(["Re-transcribed 1 note(s)."]);
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
+	});
+
+	// A yes the run refuses is not an answer: the notice says why, and the question comes again.
+	it("keeps the question open when a sync is running as it is answered yes", async () => {
+		const plugin = await actionsVault();
+		const finish = await syncInFlight(plugin);
+		takeNotices();
+
+		const asking = askActionsReRead(plugin);
+		await settle();
+		dialog().confirm.click();
+		await asking;
+
+		expect(takeNotices()).toEqual([ALREADY_RUNNING_NOTICE, "You will be asked again the next time you turn on Actions."]);
+		expect(engine.calls).toBe(0);
+		expect(plugin.data.actionsQuestionAsked).toBe(false);
+		await finish();
+		const again = askActionsReRead(plugin);
+		await settle();
+		dialog().cancel.click();
+		await again;
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
 	});
 });

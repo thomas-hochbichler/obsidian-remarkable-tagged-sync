@@ -731,8 +731,8 @@
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > reads again only the handwritten notes not edited by hand when asked on switching on, and counts their pages"
 
     - id: L10.8
-      scenario: "A connected Pro vault with Actions on and one notebook note synced before it was asks the switch-on question; it is answered yes and the engine rewrites one note"
-      expect: "One dialog, \"Read synced pages for Actions\", and no second one (the command's own question is skipped); the engine gets the plan naming that note's row, and the notice says \"Re-transcribed 1 note(s).\""
+      scenario: "A connected Pro vault with Actions on, a backend only a licence unlocks and one notebook note synced before Actions was on asks the switch-on question; it is answered yes and the engine rewrites one note"
+      expect: "One dialog, \"Read synced pages for Actions\", and no second one; the licence is read again before the run (the command's own question is skipped); the engine gets the plan naming that note's row, the notice says \"Re-transcribed 1 note(s).\", and the question is saved as asked"
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > runs the re-read switching Actions on starts without the command's dialog, over the notes that question counted"
@@ -855,3 +855,24 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > reads no PDF again on switching on, though its row carries no source page count"
+
+    - id: L10.26
+      scenario: "A trial vault that is not connected switches Actions on and answers the question yes; then the switch is turned off and on again"
+      expect: "The run is refused: the notices say \"Connect to reMarkable first.\" and \"You will be asked again the next time you turn on Actions.\"; nothing is re-read, the question is never saved as asked, and the next switch-on asks it again"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the question when Actions is switched on > keeps the question open when a yes cannot start the re-read, and says why"
+
+    - id: L10.27
+      scenario: "Actions is switched on, and while its question is open the switch is turned off and on again; the question is then answered Skip"
+      expect: "No second dialog opens; the Skip saves the question as asked"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the question when Actions is switched on > asks once when the switch is turned off and on again while the question is open"
+
+    - id: L10.28
+      scenario: "A connected Pro vault with a sync in flight asks the switch-on question and it is answered yes; after the sync it is asked again and answered Skip"
+      expect: "The notices say \"A sync is already running.\" and \"You will be asked again the next time you turn on Actions.\"; the engine is not run and the question is not saved as asked; the second time it is asked, and the Skip saves it as asked"
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "what both re-transcribe commands write the Actions block with > keeps the question open when a sync is running as it is answered yes"

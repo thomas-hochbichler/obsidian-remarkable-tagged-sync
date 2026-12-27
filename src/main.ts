@@ -23,6 +23,7 @@ import type { OcrBackend as OcrBackendAdapter } from "./ocr-backend";
 import { isRegisteredOcrBackend, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
 import { type OcrTally, tallyOcr } from "./ocr-tally";
 import {
+	ACTIONS_ASKED_AGAIN_NOTICE,
 	ACTIONS_RE_READ_TITLE,
 	actionsReReadConfirmation,
 	NOTE_NOT_SYNCED_NOTICE,
@@ -154,8 +155,8 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * the next one before it has done anything.
 	 */
 	private stopRequested = false;
-	/** True while `askActionsReRead` counts the pages its question would name. */
-	private countingForActionsQuestion = false;
+	/** True from the moment `askActionsReRead` counts the pages its question would name until it is answered and done. */
+	private askingActionsQuestion = false;
 	/**
 	 * Raw text of the last failure, for "Copy diagnostics". Held in memory rather than persisted: it
 	 * is wanted right after something went wrong, and a reverse-engineered API's raw error is often
@@ -1148,6 +1149,8 @@ export default class TaggedSyncPlugin extends Plugin {
 			const opened = await this.openSource();
 			transport = opened.transport;
 			session = opened.session;
+			// The tablet answered, so the re-read the switch-on question started has started: the question is answered.
+			if (reRead !== undefined) await this.markActionsQuestionAsked();
 			const { updated, unreadPages, index, stopped, digestRowKeys } = await reTranscribeAll(
 				{
 					api: session.api,
@@ -1217,35 +1220,45 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * the switch.
 	 *
 	 * Asked once, and remembered in `data.json`, so turning the switch off and on, or a restart, asks
-	 * nothing. Not asked -- and so still to come at a later switch-on -- where a yes could list no task:
-	 * Actions not allowed, a reader that keeps no signs (the notice under the switch says why), or no
-	 * handwritten page left to read for Actions.
+	 * nothing. It counts as asked once it is answered Skip (closing the dialog is a Skip) or once the
+	 * re-read has started: a yes the run refuses -- not connected, a sync running, the tablet out of reach
+	 * -- leaves it to be asked at the next switch-on, and says so. Not asked -- and so still to come too --
+	 * where a yes could list no task: Actions not allowed, a reader that keeps no signs (the notice under
+	 * the switch says why), or no handwritten page left to read for Actions.
 	 */
 	async askActionsReRead(): Promise<void> {
-		// A switch turned off and on while the pages are still being counted must not ask twice.
-		if (this.countingForActionsQuestion || this.data.actionsQuestionAsked || !actionsOn(this.data.actions, this.entitlement())) return;
+		// A switch turned off and on while the pages are counted, or while the question is open, must not ask twice.
+		if (this.askingActionsQuestion || this.data.actionsQuestionAsked || !actionsOn(this.data.actions, this.entitlement())) return;
 		// The adapter the re-read would run, as the sync asks it: one that fell back to Apple Vision keeps none.
 		const backend = this.resolveOcrBackend(true);
 		if (backend.keepsSigns === "none") return;
-		this.countingForActionsQuestion = true;
-		let plan: ActionsReRead;
+		this.askingActionsQuestion = true;
 		try {
-			plan = await planActionsReRead(this.data.syncIndex, createNoteStore(this.app), this.actionsSettings());
+			const plan = await planActionsReRead(this.data.syncIndex, createNoteStore(this.app), this.actionsSettings());
+			if (plan.syncKeys.size === 0) return;
+			const question = actionsReReadConfirmation({ pageCount: plan.pages, backendId: backend.id, metered: backend.metered, timeCaveat: this.reTranscribeTime(plan.pages) });
+			if (!(await confirmDialog(this.app, ACTIONS_RE_READ_TITLE, question, "Read again", { cancelText: "Skip" }))) {
+				await this.markActionsQuestionAsked();
+				return;
+			}
+			const claim = this.claimRun();
+			if (claim.start) {
+				if (claim.refreshLicence) await this.refreshLicence(false);
+				await this.runReTranscribeAll(this.resolveOcrBackend(), plan);
+			} else {
+				new Notice(claim.notice);
+			}
+			// Refused, or the tablet could not be reached: the notice before this one said why.
+			if (!this.data.actionsQuestionAsked) new Notice(ACTIONS_ASKED_AGAIN_NOTICE);
 		} finally {
-			this.countingForActionsQuestion = false;
+			this.askingActionsQuestion = false;
 		}
-		if (plan.syncKeys.size === 0) return;
+	}
+
+	/** Remembers in `data.json` that the question switching Actions on was answered (`askActionsReRead`). */
+	private async markActionsQuestionAsked(): Promise<void> {
 		this.data.actionsQuestionAsked = true;
 		await this.saveData(this.data);
-		const question = actionsReReadConfirmation({ pageCount: plan.pages, backendId: backend.id, metered: backend.metered, timeCaveat: this.reTranscribeTime(plan.pages) });
-		if (!(await confirmDialog(this.app, ACTIONS_RE_READ_TITLE, question, "Read again", { cancelText: "Skip" }))) return;
-		const claim = this.claimRun();
-		if (!claim.start) {
-			new Notice(claim.notice);
-			return;
-		}
-		if (claim.refreshLicence) await this.refreshLicence(false);
-		await this.runReTranscribeAll(this.resolveOcrBackend(), plan);
 	}
 
 	/**
