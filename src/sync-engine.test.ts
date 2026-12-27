@@ -8848,18 +8848,20 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 	// of the user's own. A fresh sync writes no tick, so its note gets the same tick by hand.
 	it("writes the note a fresh sync writes with a tick, a due date, a custom heading and a sign of the user's own", async () => {
 		const custom = actionsWith(actionsOn(true, PRO), { heading: "Aufgaben", signTable: [...DEFAULT_SIGN_TABLE, { sign: "!", kind: "open", tag: "#wichtig" }] });
-		const answers = ["• Fundament ausmessen bis 20.1.\n! Statiker anrufen\n• Schalung bestellen", "Nur Text"];
+		const answers = ["• Fundament ausmessen bis Fr\n! Statiker anrufen\n• Schalung bestellen", "Nur Text"];
 		const ticked = (note: string | null) => note!.replace(`- [ ] Schalung bestellen ${LINK}\n`, `- [x] Schalung bestellen ${LINK} ✅ 2026-01-02\n`);
 		const first = await syncedWith("root-retx-g", answers, FIRST, custom);
 		await first.deps.noteStore.write(NOTE, ticked(await first.deps.noteStore.read(NOTE)));
 
-		const { index } = await reTranscribeNote({ ...reTranscribing(first.deps.noteStore, "root-retx-g", answers), actions: custom }, first.index.rows[KEY], first.index);
+		// Four days later: "Fr" still counts from the day the page was first seen, Thursday 1 January.
+		const later = { ...reTranscribing(first.deps.noteStore, "root-retx-g", answers), actions: custom, now: () => "2026-01-05T12:00:00.000Z" };
+		const { index } = await reTranscribeNote(later, first.index.rows[KEY], first.index);
 		const fresh = await syncedWith("root-retx-g", answers, FIRST, custom);
 
 		const note = (await first.deps.noteStore.read(NOTE))!;
 		expect(note).toBe(ticked(await fresh.deps.noteStore.read(NOTE)));
 		expect(note).toContain(
-			`## Aufgaben\n- [ ] Fundament ausmessen bis 20.1. ${LINK} 📅 2026-01-20\n- [ ] Statiker anrufen ${LINK} #wichtig\n- [x] Schalung bestellen ${LINK} ✅ 2026-01-02\n`,
+			`## Aufgaben\n- [ ] Fundament ausmessen bis Fr ${LINK} 📅 2026-01-02\n- [ ] Statiker anrufen ${LINK} #wichtig\n- [x] Schalung bestellen ${LINK} ✅ 2026-01-02\n`,
 		);
 		expect(index.rows[KEY].blockHash).toBe(fresh.index.rows[KEY].blockHash);
 	});
