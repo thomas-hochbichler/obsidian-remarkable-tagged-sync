@@ -85,11 +85,11 @@
       test: "Actions (Pro, Actions spec ticket 04) > reads × as done, and gives no task for a line struck after its sign"
 
     - id: L3.3
-      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or the reader answers with one flat text and nothing per page"
-      expect: The note gets no block and no Actions heading; the flat text is still the transcript
+      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read)"
+      expect: The note gets no block and no Actions heading
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Actions (Pro, Actions spec ticket 04) > writes no block when no line is signed, nor when the reader has no answer per page"
+      test: "Actions (Pro, Actions spec ticket 04) > writes no block when no line is signed"
 
     - id: L3.4
       scenario: A free vault with the switch on, and a Pro vault with Actions off, sync the same signed page

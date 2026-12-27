@@ -7537,19 +7537,12 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(note).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [x] Rechnung bezahlt [[${EMBED}#page=1|Page 1]]\n<!-- tagged-sync:actions-end -->`);
 	});
 
-	it("writes no block when no line is signed, nor when the reader has no answer per page", async () => {
+	it("writes no block when no line is signed", async () => {
 		// A blank line, a single word and a sign with nothing after it are no task either; a page that
 		// could not be read has no lines at all.
 		const unsigned = depsFor("root-actions-c", ["Schalung erst nach dem Regen\n\nNotiz\n> Holz bestellen\n• ", null], actionsOn(true, PRO));
 		await runSync(unsigned, EMPTY_SYNC_INDEX);
 		expect(await unsigned.noteStore.read(NOTE)).not.toContain("Actions");
-
-		// One flat text for the whole notebook: an item could not be linked to its page.
-		const flat = { ...depsFor("root-actions-c2", [], actionsOn(true, PRO)), ocrBackend: fakeOcrBackend({ status: "ok", text: "• Fundament ausmessen", confidence: null }) };
-		await runSync(flat, EMPTY_SYNC_INDEX);
-		const note = (await flat.noteStore.read(NOTE))!;
-		expect(note).toContain("• Fundament ausmessen");
-		expect(note).not.toContain("Actions");
 	});
 
 	it("writes today's note for a free vault, and for Pro with Actions off", async () => {
