@@ -132,9 +132,9 @@ function addMonths(date: Date, months: number): Date {
 	return calendarDay(target.getUTCFullYear(), target.getUTCMonth(), Math.min(date.getUTCDate(), last));
 }
 
-const escape = (phrase: string): string => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (phrase: string): string => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether the text holds the phrase as words of their own, not inside a longer word. */
-const holds = (text: string, phrase: string): boolean => new RegExp(`(^|[^\\p{L}])${escape(phrase)}($|[^\\p{L}])`, "u").test(text);
+const holds = (text: string, phrase: string): boolean => new RegExp(`(^|[^\\p{L}])${escapeRegExp(phrase)}($|[^\\p{L}])`, "u").test(text);
 const holdsAny = (text: string, phrases: readonly string[]): boolean => phrases.some((phrase) => holds(text, phrase));
 
 type PhraseKey = "today" | "tomorrow" | "dayAfterTomorrow" | "thisWeek" | "nextWeek" | "endOfMonth" | "nextMonth" | "never";
@@ -183,7 +183,8 @@ function writtenBefore(month: number, day: number, seen: Date): Date | null {
 	return null;
 }
 
-type NoYear = (month: number, day: number) => Date | null;
+/** How a date written without a year gets its year: the full date, or null when that day does not exist. */
+type YearFor = (month: number, day: number) => Date | null;
 
 // A word that says a date follows, so "bis 20.1" counts without its closing dot.
 const DATE_LEAD = "bis|am|ab|vom|zum|by|on|until|till|due";
@@ -192,7 +193,7 @@ const DATE_LEAD = "bis|am|ab|vom|zum|by|on|until|till|due";
  * The absolute date in the text: ISO, a slash date, a dotted date, or a day with a month name. Null
  * for a date that does not exist ("31.2."), undefined when the text holds none.
  */
-function absolute(text: string, noYear: NoYear, order: DateOrder): Date | null | undefined {
+function absolute(text: string, yearFor: YearFor, order: DateOrder): Date | null | undefined {
 	const iso = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(text);
 	if (iso) return withYear(iso[1], Number(iso[2]) - 1, Number(iso[3]));
 	// "5/1/2027" anywhere; "5/1" only after a word that leads a date or a weekday, so "1/2 Liter" and
@@ -205,19 +206,19 @@ function absolute(text: string, noYear: NoYear, order: DateOrder): Date | null |
 		// A number above 12 cannot be the month, so it decides; only when both could be does the order.
 		const dayFirst = first > 12 || (second <= 12 && order === "day-first");
 		const [day, month] = dayFirst ? [first, second] : [second, first];
-		return slashed[3] ? withYear(slashed[3], month - 1, day) : noYear(month - 1, day);
+		return slashed[3] ? withYear(slashed[3], month - 1, day) : yearFor(month - 1, day);
 	}
 	// "16.1." and "16.1.2027" anywhere; "16.1" only after a word that leads a date, so "Version 1.2"
 	// and "2.5 m" are no dates.
 	const dotted = /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?![\d.])/.exec(text) ?? new RegExp(`(?<![\\p{L}])(?:${DATE_LEAD})\\s+(\\d{1,2})\\.(\\d{1,2})()(?![\\d.])`, "u").exec(text);
-	if (dotted) return dotted[3] ? withYear(dotted[3], Number(dotted[2]) - 1, Number(dotted[1])) : noYear(Number(dotted[2]) - 1, Number(dotted[1]));
+	if (dotted) return dotted[3] ? withYear(dotted[3], Number(dotted[2]) - 1, Number(dotted[1])) : yearFor(Number(dotted[2]) - 1, Number(dotted[1]));
 	for (const words of DATE_WORDS) {
 		for (const [month, names] of words.months.entries()) {
 			for (const name of names) {
 				const dayFirst = new RegExp(`(?<!\\d)(\\d{1,2})\\.?\\s*${name}(?![\\p{L}])\\.?(?:\\s*(\\d{4}))?`, "u").exec(text);
 				const monthFirst = new RegExp(`(?<![\\p{L}])${name}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,?\\s*(\\d{4}))?`, "u").exec(text);
 				const hit = dayFirst ?? monthFirst;
-				if (hit) return hit[2] ? withYear(hit[2], month, Number(hit[1])) : noYear(month, Number(hit[1]));
+				if (hit) return hit[2] ? withYear(hit[2], month, Number(hit[1])) : yearFor(month, Number(hit[1]));
 			}
 		}
 	}
