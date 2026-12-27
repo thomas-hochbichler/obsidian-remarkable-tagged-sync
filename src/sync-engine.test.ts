@@ -8401,8 +8401,9 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 	});
 
 	// A sign added to the table changes the prompt, but not the fingerprint the store keys on: no notebook
-	// counts as changed, an unchanged page keeps its text, and the block says it was read with the old table.
-	// A new tag reaches no prompt, so it keeps every page's record and comes out of the stored transcript.
+	// counts as changed, an unchanged page keeps its text and its lines as last listed, and the block says it
+	// was read with the old table. A new tag reaches no prompt, so it keeps every page's record and comes out
+	// of the stored transcript.
 	it("names the pages read with an earlier sign table after a sign is added, and none after a tag changes", async () => {
 		const first = await syncedOnce("root-record-b", ["• Fundament ausmessen", "○ Lieferung Holz"]);
 
@@ -8411,7 +8412,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		expect(result.index.rows[KEY].transcribedWith).toBe(first.index.rows[KEY].transcribedWith);
 		expect(result.reusedPageTranscriptions).toBe(1);
 		expect(await first.deps.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Fundament ausmessen ${link(1)}\n- [ ] Steuer machen ${link(1)} #wichtig\n\nPage 2 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+			`## Actions\n- [ ] Fundament ausmessen ${link(1)}\n- [ ] Steuer machen ${link(1)} #wichtig\n- [ ] Lieferung Holz ${link(2)} #event\n\nPage 2 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 
 		const retagged = await syncedOnce("root-record-c", ["• Fundament ausmessen", "○ Lieferung Holz"]);
@@ -8434,7 +8435,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		await runSync(bang, second.index);
 
 		expect(await off.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Vier ${link(4)}\n- [ ] Fünf ${link(4)} #wichtig\n\n` +
+			`## Actions\n- [ ] Drei ${link(3)}\n- [ ] Vier ${link(4)}\n- [ ] Fünf ${link(4)} #wichtig\n\n` +
 				"Pages 1–2 were read while Actions was off. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->",
 		);
 	});
@@ -8652,6 +8653,49 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 		expect(note).not.toContain("Actions stopped updating");
 		expect(note).toContain(
 			`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n- [x] Holz bestellen ${LINK} ✅ 2027-01-10\n- [ ] Schalung bauen ${LINK}\n- [ ] Dach decken ${LINK}\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	const PAGE_2 = `[[${EMBED}#page=2|Page 2]]`;
+
+	/** Syncs the notebook on 27 December with Actions on, then on 8 January with it off after the second page changed: a pause. */
+	async function pausedOnPage2(rootHash: string, page1: string) {
+		const deps = { ...baseDeps(notebook(rootHash, "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend([page1, "• Schalung bestellen"]), actions: actionsOn(true, PRO), now: () => DEC_27 };
+		const first = await runSync(deps, EMPTY_SYNC_INDEX);
+		const paused = await runSync(
+			{ ...deps, api: notebook(`${rootHash}-off`, "hash-2", { "page-a": "h-a", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["• Schalung bestellen\n• Holz holen"]), actions: actionsOn(false, PRO), now: () => JAN_08 },
+			first.index,
+		);
+		expect(await deps.noteStore.read(NOTE)).toContain("Actions stopped updating on 2027-01-08.");
+		return { deps, index: paused.index };
+	}
+
+	// A page read during a pause was read with today's prompt, so its signs may not have been kept: the
+	// block keeps what it listed for that page as last written, open tasks too, and names the page. Only a
+	// page read with the current prompt is listed anew.
+	it("keeps the lines of a page read while Actions was off, open ones too, once Actions runs again", async () => {
+		const paused = await pausedOnPage2("root-pause-a", "• Fundament ausmessen");
+
+		await runSync(
+			{ ...paused.deps, api: notebook("root-pause-a3", "hash-3", { "page-a": "h-a2", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["• Fundament genau ausmessen"]), now: () => "2027-01-15T12:00:00.000Z" },
+			paused.index,
+		);
+
+		expect(await paused.deps.noteStore.read(NOTE)).toContain(
+			`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament genau ausmessen ${LINK}\n- [ ] Schalung bestellen ${PAGE_2}\n\n` +
+				"Page 2 was read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->",
+		);
+	});
+
+	// The same when no page changed on the tablet: a first page with no task left nothing else to list,
+	// and the block must not vanish with the second page's open task.
+	it("keeps the block's open lines when Actions runs again and no page changed", async () => {
+		const paused = await pausedOnPage2("root-pause-b", "Nur Text");
+
+		await runSync({ ...paused.deps, api: notebook("root-pause-b3", "hash-3", { "page-a": "h-a", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["read again"]), now: () => "2027-01-15T12:00:00.000Z" }, paused.index);
+
+		expect(await paused.deps.noteStore.read(NOTE)).toContain(
+			`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Schalung bestellen ${PAGE_2}\n\nPage 2 was read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 

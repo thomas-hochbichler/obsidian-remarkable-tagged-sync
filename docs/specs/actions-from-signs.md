@@ -111,7 +111,9 @@ pages get the section, and the section names the pages that were read while Acti
 
 With a reader that cannot do Actions, when Pro ends, or when the user switches Actions off, the
 section stays as last written with a line saying since when it no longer updates, and ticking in
-it stays safe. One rule for all three.
+it stays safe. One rule for all three. When Actions runs again, the line goes. Only pages read with
+the current prompt are listed anew; every other page keeps its lines as last written, open ones
+too, until it is read for Actions again.
 
 ## Implementation decisions
 

@@ -1576,6 +1576,9 @@ async function writeUnit(
 	// The pages as the note shows them: on a page read for Actions, a drawn box the sign table holds is
 	// written as that box. Elsewhere it stays a checkbox, as no task in the block stands for it.
 	const pages = actions ? (ocr.pages?.map((page) => (readForActions(page) ? { ...page, text: withBoxes(page.text, signTable) } : page)) ?? null) : ocr.pages;
+	// The pages the block lists anew; every other page keeps what the block last listed for it.
+	const reread = (pages ?? []).filter(readForActions);
+	const rereadPages = new Set(reread.map((page) => page.embedPage));
 	// The pages read, but not for Actions: the block names them.
 	const others = (pages ?? []).filter((page) => page.status === "ok" && !readForActions(page));
 	const before = others.filter((page) => recordOf.get(page.pageLabel) === undefined).map((page) => page.pageLabel);
@@ -1594,8 +1597,9 @@ async function writeUnit(
 		// written, so its line and its per-quote links can only be in the note the second write makes.
 		zoteroLine: null,
 		...(params.sent === undefined ? {} : { sent: params.sent }),
-		// From the pages as read this run or kept from the store, so an unchanged page gives the same
-		// block, with the ticks the note's block has. A render-only rebuild (`keepTranscript`) has no
+		// From the pages as read for Actions this run or kept from the store, so an unchanged page gives
+		// the same block, with the ticks the note's block has; a page not read for Actions keeps the
+		// lines the block last listed for it. A render-only rebuild (`keepTranscript`) has no
 		// per-page answer to read, and keeps the block the note already has. Without Actions -- a reader
 		// that keeps no signs, Pro ended, the switch off -- the block stays as last written and says since
 		// when it no longer updates, the render-only rebuild included.
@@ -1604,12 +1608,13 @@ async function writeUnit(
 				renderActions(
 					embedPath,
 					actionItems(
-						(pages ?? []).filter(readForActions),
+						reread,
 						{ yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) },
 						signTable,
 					),
 					readActions(previousText),
 					pageMoves(params.previous, params.ocrPages),
+					(page) => rereadPages.has(page),
 					otherPagesLine(before, earlier),
 					deps.actionsHeading ?? DEFAULT_ACTIONS_HEADING,
 				))

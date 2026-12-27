@@ -332,11 +332,23 @@ export type PageMoves = (page: number) => number | null;
  * link to the page in the form the digest uses, then the tag. The link comes before the tag because
  * Tasks reads its own fields only at the end of a line: the due date goes last, in its `📅` form.
  *
- * The ticks of the `previous` block carry over to the same page, wherever `moves` says it is now. The
- * block is headed `heading`, the user's (`TaggedSyncData.actionsHeading`); the previous one is found by
- * its markers, so a new heading keeps the ticks.
+ * `items` come from the pages read for Actions now (`reread`, by `#page=` number). The ticks of the
+ * `previous` block carry over to the same page, wherever `moves` says it is now. A page still in the
+ * note but not read for Actions now -- read while Actions was off, with an earlier sign table, or not
+ * read at all this time -- keeps its lines of the previous block as last written, open ones too: its
+ * signs were not read again, so nothing says its tasks changed. The block is headed `heading`, the
+ * user's (`TaggedSyncData.actionsHeading`); the previous one is found by its markers, so a new heading
+ * keeps the ticks.
  */
-export function renderActions(embedPath: string, items: readonly ActionItem[], previous: string, moves: PageMoves, others: string, heading: string): string {
+export function renderActions(
+	embedPath: string,
+	items: readonly ActionItem[],
+	previous: string,
+	moves: PageMoves,
+	reread: (page: number) => boolean,
+	others: string,
+	heading: string,
+): string {
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
@@ -346,6 +358,7 @@ export function renderActions(embedPath: string, items: readonly ActionItem[], p
 	const block = withPreviousTicks(
 		items.map((item, index) => ({ page: item.embedPage, key: tickKey(item.embedPage, item.text), line: lines[index] })),
 		previousLines(previous, moves),
+		reread,
 	);
 	if (block.length === 0) return "";
 	// The line naming the pages the block does not cover (`otherPagesLine`) goes after the tasks, a blank
@@ -460,9 +473,10 @@ function previousLines(previous: string, moves: PageMoves): PreviousLine[] {
  * ticked or not, so the tick of the second of two equal lines goes to the second. A tick turns the new
  * line done and carries its done date to the end of the line; done wins, so a line the tablet marks done
  * stays done whatever the previous line said. A ticked line that no new line takes stays as it was,
- * after the new lines of its page: a tick is never lost while Actions runs for the note.
+ * after the new lines of its page: a tick is never lost while Actions runs for the note. So does an open
+ * line of a page in the note that was not `reread`; an open line of a page that is gone does not.
  */
-function withPreviousTicks(lines: readonly BlockLine[], previous: readonly PreviousLine[]): string[] {
+function withPreviousTicks(lines: readonly BlockLine[], previous: readonly PreviousLine[], reread: (page: number) => boolean): string[] {
 	const taken = new Set<PreviousLine>();
 	const kept = lines.map((line) => {
 		const pair = previous.find((candidate) => candidate.key === line.key && !taken.has(candidate));
@@ -470,6 +484,6 @@ function withPreviousTicks(lines: readonly BlockLine[], previous: readonly Previ
 		taken.add(pair);
 		return pair.tick === null ? line : { ...line, line: `${line.line.replace(TASK_LINE, "- [x] ")}${pair.tick}` };
 	});
-	const left = previous.filter((line) => line.tick !== null && !taken.has(line));
+	const left = previous.filter((line) => !taken.has(line) && (line.tick !== null || (line.key !== null && !reread(line.page))));
 	return [...kept, ...left].sort((a, b) => a.page - b.page).map(({ line }) => line);
 }

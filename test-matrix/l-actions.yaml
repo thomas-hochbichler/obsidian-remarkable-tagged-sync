@@ -495,6 +495,20 @@
       file: src/sync-engine.test.ts
       test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block with the line on a rebuild for the renderer alone, with the switch off"
 
+    - id: L8.13
+      scenario: A block lists an open task from page 1 and one from page 2; Actions goes off and page 2 changes (read with today's prompt); Actions goes on again and page 1 changes
+      expect: "Page 1's task is listed anew from its new reading; page 2's open task stays as last written; the stopped line is gone, and the block names page 2 (\"Page 2 was read while Actions was off. Run Re-transcribe this note.\")"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the lines of a page read while Actions was off, open ones too, once Actions runs again"
+
+    - id: L8.14
+      scenario: A block lists one open task, from page 2; Actions goes off and page 2 changes; Actions goes on again and the notebook syncs with no page changed
+      expect: "The block does not vanish: page 2's open task stays as last written, the stopped line is gone, and the block names page 2"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block's open lines when Actions runs again and no page changed"
+
     - id: L8.9
       scenario: The Tagged Sync Pro group is drawn for a trial with a backend that answers measured, with Ollama, with Apple Vision, with the measured backend's settings naming another model, and for a free vault with Apple Vision
       expect: "Right under the Actions switch a text row: \"Measured with your backend\", \"Not measured with your backend\" (it depends on the model you name) or \"Not available with your backend\" (naming the downloaded Qwen3-VL-8B, your own server and a cloud provider); the other model and the free vault get \"Not available\"; every one ends with the accuracy sentence and the 61 of 61 rate"
@@ -579,14 +593,14 @@
 
     - id: L9.8
       scenario: A notebook synced under Actions changes on page 1 after "!" was added to the table; another changes on page 1 after only the ○ row's tag became #termin
-      expect: "Adding the sign leaves transcribedWith as it was, page 2 is kept from the store and named (\"Page 2 was read with an earlier sign table. Run Re-transcribe this note.\") and gives no item. The new tag names no page, and page 2's ○ line comes out of the stored transcript tagged #termin"
+      expect: "Adding the sign leaves transcribedWith as it was, page 2 is kept from the store and named (\"Page 2 was read with an earlier sign table. Run Re-transcribe this note.\"), gives no new item and keeps its ○ line as last listed. The new tag names no page, and page 2's ○ line comes out of the stored transcript tagged #termin"
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > names the pages read with an earlier sign table after a sign is added, and none after a tag changes"
 
     - id: L9.9
       scenario: Of a four-page notebook, pages 1–2 were read with Actions off, page 3 with the default table and page 4 again after "!" was added
-      expect: "One line: \"Pages 1–2 were read while Actions was off. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\"; the block lists page 4's tasks alone"
+      expect: "One line: \"Pages 1–2 were read while Actions was off. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\"; the block lists page 4's tasks anew and keeps page 3's line as last listed"
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > names pages read while Actions was off and pages read with an earlier table together, in one line"
