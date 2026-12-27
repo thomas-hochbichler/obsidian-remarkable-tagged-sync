@@ -2923,7 +2923,7 @@ describe("the sign table and the Actions heading", () => {
 
 	// Typing draws nothing again, so the add button must read the table as it stands when pressed: an edit
 	// just typed is kept, and a sign just typed is not added a second time.
-	it("adds a sign to the table as typed since the last draw, never a sign it already has", async () => {
+	it("adds a sign to the table as typed since the last draw, and a row to type a sign into once the palette is used up", async () => {
 		const { plugin, tab } = await tabWith(TRIAL);
 		const drawn = draw(tab);
 		signRow(drawn, 1).tag.type("heute");
@@ -2938,15 +2938,36 @@ describe("the sign table and the Actions heading", () => {
 			{ sign: "X", kind: "open", tag: null },
 		]);
 
-		// Every palette sign taken by a row typed since the last draw: the press adds nothing.
+		// Every palette sign taken by a row typed since the last draw: the press adds a row to type a sign
+		// into, stored once it holds a sign the table takes. One such row at a time.
 		const full = await tabWith({ ...TRIAL, signTable: ["•", "X", "○", "*", "!", "?", "@", "☐", "-"].map((sign) => ({ sign, kind: "open", tag: null })) });
 		const before = draw(full.tab);
-		expect(buttons(before, "Sign table")[0].disabled).toBe(false);
 		signRow(before, 9).sign.type("☑");
 		await buttons(before, "Sign table")[0].click();
 		await settle();
+		await buttons(draw(full.tab), "Sign table")[0].click();
+		await settle();
+		const withRow = draw(full.tab);
+		expect(buttons(withRow, "Sign table")[0].disabled).toBe(false);
+		expect(signRows(withRow).map(([sign]) => sign)).toEqual(["•", "X", "○", "*", "!", "?", "@", "☐", "☑", ""]);
 		expect((full.plugin.data.signTable as unknown[]).length).toBe(9);
-		expect(buttons(draw(full.tab), "Sign table")[0].disabled).toBe(true);
+		const typed = signRow(withRow, 10);
+		expect([typed.desc(), typed.up.disabled, typed.down.disabled]).toEqual(["Type a sign for the new row.", true, true]);
+		typed.kind.pick("done");
+		expect([typed.setting.desc, typed.kind.value]).toEqual(["A sign cannot be empty.", "open"]);
+		typed.sign.type("@");
+		expect(typed.setting.desc).toBe("@ is already the sign of another row.");
+		typed.sign.type("+");
+		typed.tag.type("plus");
+		expect((full.plugin.data.signTable as unknown[]).slice(9)).toEqual([{ sign: "+", kind: "open", tag: "#plus" }]);
+
+		// A typed row removed before it holds a sign leaves the table as it was.
+		await buttons(draw(full.tab), "Sign table")[0].click();
+		await settle();
+		await signRow(draw(full.tab), 11).remove.click();
+		await settle();
+		expect(signRows(draw(full.tab))).toHaveLength(10);
+		expect((full.plugin.data.signTable as unknown[]).length).toBe(10);
 	});
 
 	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {

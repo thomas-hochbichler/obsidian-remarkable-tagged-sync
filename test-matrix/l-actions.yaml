@@ -641,11 +641,11 @@
       test: "the sign table and the Actions heading > shows the default table, and saves a sign added, moved and removed until Restore default brings it back"
 
     - id: L9.16
-      scenario: In a trial vault a tag is typed into the first row and "*" into the second, and Add a sign is pressed without the page drawn again; then a table holding every palette sign but ☑ gets ☑ typed into a row before Add a sign is pressed
-      expect: "The typed tag and sign are kept and the new row takes X, the first palette sign the table no longer has; with every palette sign taken the press adds nothing, and the button is disabled once drawn again"
+      scenario: "In a trial vault a tag is typed into the first row and \"*\" into the second, and Add a sign is pressed without the page drawn again; then a table holding every palette sign but ☑ gets ☑ typed into a row before Add a sign is pressed twice; in the new row Done is picked, \"@\" and then \"+\" typed, then the tag \"plus\"; another new row is added and removed"
+      expect: "The typed tag and sign are kept and the new row takes X, the first palette sign the table no longer has. With every palette sign taken the button stays enabled and adds one empty row (\"Type a sign for the new row.\", it cannot move) that nothing stores: Done and \"@\" are refused with their reasons, the kind shows Open task again; \"+\" is stored as a new open row, and its tag goes to it as #plus. The removed new row leaves the table as it was"
       layer: vault
       file: src/settings-tab.test.ts
-      test: "the sign table and the Actions heading > adds a sign to the table as typed since the last draw, never a sign it already has"
+      test: "the sign table and the Actions heading > adds a sign to the table as typed since the last draw, and a row to type a sign into once the palette is used up"
 
     - id: L9.13
       scenario: In a trial vault's table a sign already in another row is typed and picked, an empty and a four-character sign are typed, the tags "my tag" and "2027" are typed; then "*" and "->" are typed into a new row beside "•", "Other" is picked, and the tags "#termin" and a blank one are typed
