@@ -12,6 +12,19 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+### Added
+
+- **Actions (Pro): the tasks you mark on a handwritten page, listed at the top of its note.** Mark
+  a line with a sign, as in a bullet journal, and the note gets an Actions section in the format of
+  the Tasks plugin, each task linked to its page. A sign table in settings says which sign makes an
+  open task, which a done one, and which tag a task gets; by default • is an open task, X a done
+  one, and ○ an open task tagged `#event`. A date written on the line becomes the task's due date.
+  Ticking a task under Actions does not count as an edit, so the note keeps updating. Actions is
+  measured on the managed Qwen3-VL-8B model, offered but not measured on a server of your own or a
+  cloud model, and not available with Apple Vision or the other managed models. Off by default; while it is off, pages are read
+  exactly as before. When you turn it on, the plugin asks once whether to read the pages already in
+  your vault again. See [Actions](README.md#actions-tasks-from-your-signs-pro).
+
 ## [1.12.2] - 2026-12-17
 
 ### Fixed
