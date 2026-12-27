@@ -208,6 +208,15 @@ export interface SyncIndexRow {
 	 */
 	firstSeen?: Record<string, string | null>;
 	/**
+	 * The local day (`YYYY-MM-DD`) of the first write that found a page with no first-seen day (null in
+	 * `firstSeen`), kept by every later write while such a page is left. A date without a year on those
+	 * pages takes its year from it, so a rewrite a year later resolves it the same. Never a day relative
+	 * words count from: that would be a guessed first-seen day.
+	 *
+	 * Absent while every page has its first-seen day.
+	 */
+	yearAnchor?: string;
+	/**
 	 * Set when this note's digest lost transcriptions -- margin notes, or pages added to a PDF -- so a
 	 * later sync reads the document again (`ocrRetryDue`). `with` is the `transcriptFingerprint` it
 	 * failed under -- "unavailable" too, so a PDF synced before the downloaded model was ready is read
@@ -1477,6 +1486,7 @@ async function writeUnit(
 	const previousText = previousNote ?? "";
 	// Recorded whether or not Actions is on, so a page synced now keeps its day for when it is.
 	const seen = params.pdfBacked ? [] : firstSeenDays(params.ocrPages, params.previous, previousText, today);
+	const yearAnchor = params.previous?.yearAnchor ?? today;
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
 	const transcriptHighlights = params.transcriptHighlights;
@@ -1501,7 +1511,7 @@ async function writeUnit(
 			? (params.keepActions ??
 				renderActions(
 					embedPath,
-					actionItems(ocr.pages, { today, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }),
+					actionItems(ocr.pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }),
 					readActions(previousText),
 				))
 			: "",
@@ -1614,6 +1624,7 @@ async function writeUnit(
 				frontmatterTags,
 				...store,
 				firstSeen: params.pdfBacked ? undefined : Object.fromEntries(seen.map((page) => [page.id, page.day])),
+				yearAnchor: seen.some((page) => page.day === null) ? yearAnchor : undefined,
 				noteId,
 				frontmatterVersion,
 			},

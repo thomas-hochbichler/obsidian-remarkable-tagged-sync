@@ -308,6 +308,13 @@
       file: src/sync-engine.test.ts
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives relative words no due date on a page synced before first-seen days were recorded, still resolves an absolute date, and counts a page added since from the day of the sync"
 
+    - id: L7.16
+      scenario: "An index row from before first-seen days is rewritten on 27 December 2026 with \"bis 16.1.\" and \"bis Fr\" on page 1 and \"Fr 8.1.\" at the top of page 2 above \"bis Fr\", then both pages change again on 20 December 2027 with the same words"
+      expect: "Both rewrites give 2027-01-16, no due date for page 1's \"bis Fr\", and 2027-01-15 for page 2's: dates without a year on those pages take their year from the first write after the update, kept in the row, not from the day of each sync"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > resolves a date without a year on a page from before first-seen days the same on every later rewrite"
+
     - id: L7.15
       scenario: "An index row from before first-seen days, of a one-page notebook (no store of read pages) and of a notebook whose second page could not be read (the store holds the first alone), is rewritten with a page added holding \"morgen\""
       expect: "The added page's \"morgen\" gets no due date and the row records every page as seen on an unknown day: the old row cannot tell the added page from one it held, and a wrong first-seen day would invent a deadline"

@@ -7765,6 +7765,29 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		expect(result.index.rows[key].firstSeen).toEqual({ "page-a": null, "page-b": null, "page-c": "2026-12-27" });
 	});
 
+	// A page from before first-seen days has no day of its own, but a date without a year on it must not
+	// move a year when the page is rewritten a year on: it takes its year from the day of the first write
+	// after the update, kept in the row. So does a date without a year at the top of the page. Relative
+	// words below no date still get none.
+	it("resolves a date without a year on a page from before first-seen days the same on every later rewrite", async () => {
+		const first = depsFor("root-seen-e", ["Notizen", "Nur Text"]);
+		const synced = await runSync(first, EMPTY_SYNC_INDEX);
+		const key = notebookSyncKey("doc-1", "sync");
+		const before: SyncIndex = { ...synced.index, rows: { [key]: { ...synced.index.rows[key], firstSeen: undefined } } };
+		const pages = ["• Bestellung bis 16.1.\n• Angebot bis Fr", "Fr 8.1.\n• Angebot bis Fr"];
+		const resolved = [`- [ ] Bestellung bis 16.1. ${link(1)} 📅 2027-01-16`, `- [ ] Angebot bis Fr ${link(1)}`, `- [ ] Angebot bis Fr ${link(2)} 📅 2027-01-15`];
+
+		// The first write after the update, on 27 December 2026.
+		const update = { ...first, api: notebook("root-seen-e2", "hash-2", { "page-a": "h-a2", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(pages) };
+		const updated = await runSync(update, before);
+		expect(await taskLines(update)).toEqual(resolved);
+
+		// Nearly a year later both pages change again, and their words do not.
+		const later = { ...first, api: notebook("root-seen-e3", "hash-3", { "page-a": "h-a3", "page-b": "h-b3" }), ocrBackend: scriptedPageBackend(pages), now: () => "2027-12-20T12:00:00.000Z" };
+		await runSync(later, updated.index);
+		expect(await taskLines(later)).toEqual(resolved);
+	});
+
 	// The store names only the pages that were read. A one-page notebook stores none, and a page that could
 	// not be read is missing from it, so a page added since looks the same as that one. Where the old row
 	// cannot tell, every page stays without a first-seen day: a wrong one would invent a deadline.

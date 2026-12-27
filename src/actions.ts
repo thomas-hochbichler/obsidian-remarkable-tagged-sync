@@ -67,8 +67,11 @@ export interface ActionItem {
 
 /** What the due dates of a run's items count from. */
 export interface ItemDates {
-	/** The run's local day, `YYYY-MM-DD`: the year of an absolute date on a page with no anchor. */
-	readonly today: string;
+	/**
+	 * The day, `YYYY-MM-DD`, a page without a first-seen day takes the year of a date without a year
+	 * from (`SyncIndexRow.yearAnchor`): the same on every rewrite, so such a date never moves a year.
+	 */
+	readonly yearAnchor: string;
 	readonly order: DateOrder;
 	/** The day the plugin first saw each page, by `pageLabel`; null for a page synced before it recorded one. */
 	readonly firstSeen: ReadonlyMap<number, string | null>;
@@ -99,24 +102,26 @@ function signed(line: string): boolean {
  * no text, and a unit with no per-page answer (`null`) has no page to link an item to.
  *
  * Each item's due date counts from the date written at the top of its page, else from the day the
- * plugin first saw the page. A page with neither gets due dates from absolute dates alone.
+ * plugin first saw the page. A page with neither gets due dates from absolute dates alone, their year
+ * from the year anchor.
  */
 export function actionItems(pages: readonly TranscriptPage[] | null, dates: ItemDates): ActionItem[] {
 	const items: ActionItem[] = [];
-	const today = dayOf(dates.today);
 	for (const page of pages ?? []) {
 		if (page.status !== "ok") continue;
 		const lines = page.text.split("\n");
 		const day = dates.firstSeen.get(page.pageLabel);
 		const seen = day ? dayOf(day) : null;
-		const anchor = writtenDate(lines, signed, seen ?? today, dates.order) ?? seen;
+		// Where a date without a year on the page takes its year from, when no date stands at its top.
+		const year = seen ?? dayOf(dates.yearAnchor);
+		const anchor = writtenDate(lines, signed, year, dates.order) ?? seen;
 		for (const line of lines) {
 			const match = SIGNED_LINE.exec(line);
 			if (match === null) continue;
 			const row = DEFAULT_SIGN_TABLE.find((candidate) => readsAs(candidate, match[1]));
 			const text = match[2].trim();
 			if (row === undefined || text === "" || STRUCK.test(text)) continue;
-			const due = dueDate(text, anchor, today, dates.order);
+			const due = dueDate(text, anchor, year, dates.order);
 			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
 		}
 	}

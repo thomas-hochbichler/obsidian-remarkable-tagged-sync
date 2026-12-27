@@ -290,11 +290,12 @@ function relative(text: string, anchor: Date): Date | null | undefined {
  *
  * `anchor` is the day relative words count from: the date at the top of the page, else the day the
  * plugin first saw it; null for a page that has neither, which then gets no due date from relative
- * words. An absolute date resolves without one: its year counts from `today` instead.
+ * words. An absolute date resolves without one: its year counts from `yearFrom` instead, a day that
+ * stays the same on every rewrite of the page.
  */
-export function dueDate(text: string, anchor: Date | null, today: Date, order: DateOrder): string | null {
+export function dueDate(text: string, anchor: Date | null, yearFrom: Date, order: DateOrder): string | null {
 	const lower = text.toLowerCase();
-	const date = absolute(withoutTimes(lower), (month, day) => dueWithoutYear(month, day, anchor ?? today), order);
+	const date = absolute(withoutTimes(lower), (month, day) => dueWithoutYear(month, day, anchor ?? yearFrom), order);
 	if (date !== undefined) return date === null ? null : isoDay(date);
 	if (anchor === null) return null;
 	const day = relative(lower, anchor);
