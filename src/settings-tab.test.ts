@@ -100,7 +100,9 @@ vi.stubGlobal("window", {
 	clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
 });
 const copied: string[] = [];
-vi.stubGlobal("navigator", { clipboard: { writeText: async (text: string) => void copied.push(text) } });
+// `languages` is what the "Date order" row reads the system's order from; a test sets its own.
+const browser = { clipboard: { writeText: async (text: string) => void copied.push(text) }, languages: ["en-US"] };
+vi.stubGlobal("navigator", browser);
 
 // --- test backends ------------------------------------------------------------------------------
 //
@@ -2412,12 +2414,49 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Not active", kind: "render", shown: true },
 			{ name: "Licence key", kind: "render", shown: true },
 			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
+			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
 		]);
 		expect(itemsOf(free.tab, "Tagged Sync Pro")[1]).toMatchObject({ desc: `Paste the key from your purchase page. ${MONEY_BACK_MESSAGE}`, aliases: ["license"] });
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
 
 		const bought = await tabWith({ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS) } });
-		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions"]);
+		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions", "Date order"]);
+	});
+
+	// Under the switch and shut to a free vault like it. "Automatic" names the order it found: the region's
+	// when the system's language list carries one, else the language's, and then it says so.
+	it("offers the date order under the Actions switch, shut to a free vault, with the order it finds on the system", async () => {
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } };
+		const question = "How to read a date like 5/1, when both numbers could be the month.";
+		try {
+			browser.languages = ["en", "en-AT"];
+			const austria = draw((await tabWith(trial)).tab);
+			expect(dropdown(austria, "Date order")).toMatchObject({ disabled: false, value: "automatic" });
+			expect(dropdown(austria, "Date order").options).toEqual({ automatic: "Automatic", "day-first": "Day first", "month-first": "Month first" });
+			expect(row(austria, "Date order").desc).toBe(`${question} Automatic takes the order from your system: day first.`);
+
+			browser.languages = ["en-US"];
+			expect(row(draw((await tabWith(trial)).tab), "Date order").desc).toBe(`${question} Automatic takes the order from your system: month first.`);
+
+			browser.languages = ["en"];
+			expect(row(draw((await tabWith(trial)).tab), "Date order").desc).toBe(
+				`${question} Automatic takes the order from your system: month first. Your system shows only its language here, not its region.`,
+			);
+
+			expect(dropdown(draw((await tabWith()).tab), "Date order (Pro)")).toMatchObject({ disabled: true, value: "automatic" });
+		} finally {
+			browser.languages = ["en-US"];
+		}
+	});
+
+	it("remembers the date order chosen", async () => {
+		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } });
+
+		dropdown(draw(tab), "Date order").pick("month-first");
+		await settle();
+
+		expect(plugin.data.dateOrder).toBe("month-first");
+		expect((plugin.saves.at(-1) as { dateOrder: string }).dateOrder).toBe("month-first");
 	});
 
 	// Shown and disabled to a free vault rather than hidden, like Frontmatter properties: a feature a

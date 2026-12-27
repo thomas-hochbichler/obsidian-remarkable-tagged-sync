@@ -225,6 +225,13 @@
       file: src/settings-store.test.ts
       test: "migrateSettings > the Send from the vault group (send spec §7) > fills a half-written group from the defaults and never takes the Zotero folder for its own"
 
+    - id: A8.48
+      scenario: "data.json holds a date order the dropdown does not offer (\"sideways\"), none at all, or \"day-first\""
+      expect: "The first two read as \"automatic\", the default; \"day-first\" is kept"
+      layer: unit
+      file: src/settings-store.test.ts
+      test: "migrateSettings > reads a date order it does not offer, or none, as Automatic"
+
 - feature: E12
   name: Unknown or retired backend id migrates
   code: src/settings-store.ts

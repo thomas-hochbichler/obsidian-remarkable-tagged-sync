@@ -12,6 +12,39 @@
 /** How a slash date with both numbers 12 or less is read: `5/1` is 5 January or May 1. */
 export type DateOrder = "day-first" | "month-first";
 
+/** The "Date order" setting: the system's order, or one the user sets. */
+export type DateOrderChoice = "automatic" | DateOrder;
+
+export const DATE_ORDER_CHOICES: Record<DateOrderChoice, string> = { automatic: "Automatic", "day-first": "Day first", "month-first": "Month first" };
+
+export function isDateOrderChoice(value: unknown): value is DateOrderChoice {
+	return typeof value === "string" && Object.keys(DATE_ORDER_CHOICES).includes(value);
+}
+
+/** The day order the system's locale writes a date in, and whether that locale named a region. */
+export interface SystemDateOrder {
+	readonly order: DateOrder;
+	/** False when the system shows its language alone ("en"), whose order may not be the region's. */
+	readonly region: boolean;
+}
+
+/**
+ * The day order of the system, from the browser's language list (`navigator.languages`). Obsidian's
+ * own locale is the language alone ("de"), but the list also carries the macOS language with its
+ * region ("de-AT"; probe of 2026-12-27): the first entry with a region wins, else the first entry.
+ */
+export function systemDateOrder(languages: readonly string[]): SystemDateOrder {
+	const withRegion = languages.find((tag) => new Intl.Locale(tag).region !== undefined);
+	const parts = new Intl.DateTimeFormat(withRegion ?? languages[0], { day: "numeric", month: "numeric" }).formatToParts(calendarDay(2027, 0, 16));
+	const order = parts.findIndex((part) => part.type === "day") < parts.findIndex((part) => part.type === "month") ? "day-first" : "month-first";
+	return { order, region: withRegion !== undefined };
+}
+
+/** The order a run reads slash dates in: the one the user set, or the system's under "Automatic". */
+export function dateOrderFor(choice: DateOrderChoice, languages: readonly string[]): DateOrder {
+	return choice === "automatic" ? systemDateOrder(languages).order : choice;
+}
+
 interface DateWords {
 	/** Index 0 = Sunday, as `Date.getUTCDay`. The full name first, then the short forms. */
 	weekdays: string[][];

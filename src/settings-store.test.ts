@@ -128,6 +128,7 @@ describe("migrateSettings", () => {
 			marginNotes: true,
 			frontmatter: true,
 			actions: true,
+			dateOrder: "month-first",
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
 			readwise: { push: true, tokenSecret: "readwise-token" },
 			readwiseBooks: { "576dc0a6-323b-468e-bd69-a2ae6c25dbb9": { title: "Cape Marrow", bookId: 64836623, highlights: { "p:1a2b": { pushed: { text: "A.", location: 1 }, id: 901 } } } },
@@ -155,6 +156,14 @@ describe("migrateSettings", () => {
 		// Zotero spec §1: the two switches are new in 1.10.0, and their defaults are today's behaviour.
 		const zotero = migrateSettings({ zotero: { useWeb: true, apiKey: "k", sendTag: "lesen" } }, ENV).zotero;
 		expect([zotero.writeText, zotero.addRender, zotero.sendTag]).toEqual([true, false, "lesen"]);
+	});
+
+	// The setting is a dropdown: a value it does not offer, from a hand edit or a later version, would be
+	// handed to it as it is.
+	it("reads a date order it does not offer, or none, as Automatic", () => {
+		expect(migrateSettings({ dateOrder: "sideways" }, ENV).dateOrder).toBe("automatic");
+		expect(migrateSettings({}, ENV).dateOrder).toBe("automatic");
+		expect(migrateSettings({ dateOrder: "day-first" }, ENV).dateOrder).toBe("day-first");
 	});
 
 	it("honours a marginNotes: true written by a 1.1.0 beta", () => {

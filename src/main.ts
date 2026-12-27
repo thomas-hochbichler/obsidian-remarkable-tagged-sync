@@ -49,6 +49,7 @@ import { failoverNotice, openTransportChain, type OpenedTransport, type Transpor
 import { allowedTransports, SSH_TRANSPORT_LABEL, SshTransport } from "./ssh-transport";
 import { reachableHost } from "./ssh-pairing";
 import { actionsOn } from "./actions";
+import { dateOrderFor } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import type { ZoteroClient } from "./zotero-client";
 import { createZoteroClientFor, zoteroSettingsStore } from "./zotero-settings";
@@ -782,6 +783,8 @@ export default class TaggedSyncPlugin extends Plugin {
 					// Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and
 					// a lapsed licence reads pages with today's prompt and writes no block.
 					actions: actionsOn(this.data.actions, this.entitlement()),
+					// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
+					dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
 					// Absent for a vault with no Zotero connection it may use, and that absence means the
 					// sync runs exactly as it did before this feature existed. Present for a free vault with
 					// a zotero.org key: it links and names the paper, and the pass itself skips the write

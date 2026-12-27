@@ -342,3 +342,24 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads a slash date by the date order when both numbers could be the month, and by the number above 12 otherwise"
+
+    - id: L7.10
+      scenario: "The Tagged Sync Pro group is drawn for a trial with the system languages [en, en-AT], [en-US] and [en], and for a free vault"
+      expect: "\"Date order\" sits right under the Actions switch as a dropdown with Automatic, Day first and Month first, set to Automatic; its sentence names the order found (day first, month first, month first) and, for the language alone, says the system shows only its language; a free vault sees \"Date order (Pro)\" disabled, like the switch"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > offers the date order under the Actions switch, shut to a free vault, with the order it finds on the system"
+
+    - id: L7.11
+      scenario: A trial vault picks Month first
+      expect: The choice is saved to data.json
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > remembers the date order chosen"
+
+    - id: L7.12
+      scenario: "A sync runs under Automatic with the system languages [de, de-AT] and [en-US], and with Day first set on an en-US system"
+      expect: "The engine is handed day-first, month-first and day-first: main.ts turns Automatic into the system's order once per run, and the engine never reads navigator"
+      layer: vault
+      file: src/frontmatter-toggle.test.ts
+      test: "the Actions gate on the sync itself > hands the engine the system's date order under Automatic, and the one the user set otherwise"

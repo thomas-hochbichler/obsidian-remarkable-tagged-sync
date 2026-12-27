@@ -47,7 +47,7 @@ vi.mock("./frontmatter-pass", () => ({
 }));
 
 const engine = vi.hoisted(() => ({
-	deps: null as { frontmatter?: boolean; actions?: boolean } | null,
+	deps: null as { frontmatter?: boolean; actions?: boolean; dateOrder?: string } | null,
 	/** Held open so a test can flip the toggle while a run really is in flight. */
 	release: null as (() => void) | null,
 }));
@@ -55,7 +55,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sync-engine")>();
 	return {
 		...actual,
-		runSync: async (deps: { frontmatter?: boolean; actions?: boolean }, index: unknown) => {
+		runSync: async (deps: { frontmatter?: boolean; actions?: boolean; dateOrder?: string }, index: unknown) => {
 			engine.deps = deps;
 			if (engine.release === null) await new Promise<void>((resolve) => (engine.release = resolve));
 			return {
@@ -321,5 +321,31 @@ describe("the Actions gate on the sync itself", () => {
 		engine.release = () => {};
 		await off.syncNow();
 		expect(engine.deps?.actions).toBe(false);
+	});
+
+	// "Automatic" is turned into the system's order once per run, so the engine never reads `navigator`.
+	it("hands the engine the system's date order under Automatic, and the one the user set otherwise", async () => {
+		try {
+			vi.stubGlobal("navigator", { languages: ["de", "de-AT"] });
+			const austria = await pluginWith({ actions: true });
+			engine.release = () => {};
+			await austria.syncNow();
+			expect(engine.deps?.dateOrder).toBe("day-first");
+
+			vi.stubGlobal("navigator", { languages: ["en-US"] });
+			const us = await pluginWith({ actions: true });
+			engine.release = () => {};
+			await us.syncNow();
+			expect(engine.deps?.dateOrder).toBe("month-first");
+
+			const set = await pluginWith({ actions: true, dateOrder: "day-first" });
+			engine.release = () => {};
+			await set.syncNow();
+			expect(engine.deps?.dateOrder).toBe("day-first");
+		} finally {
+			vi.unstubAllGlobals();
+			vi.stubGlobal("createFragment", () => ({ appendText: () => undefined, createEl: () => ({}) }));
+			vi.stubGlobal("window", { open: () => undefined });
+		}
 	});
 });

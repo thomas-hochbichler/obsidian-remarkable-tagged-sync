@@ -18,6 +18,7 @@
  */
 
 import { DEFAULT_ATTACHMENTS_FOLDER } from "./attachment-writer";
+import { type DateOrderChoice, isDateOrderChoice } from "./due-dates";
 import { type LicenceState, NO_LICENCE } from "./licence-state";
 import { type OcrBackend as OcrBackendId, parentFolder } from "./note-builder";
 import type { BackendSettings } from "./ocr-registry";
@@ -119,6 +120,11 @@ export interface TaggedSyncData {
 	 */
 	actions: boolean;
 	/**
+	 * How Actions reads a slash date whose two numbers could both be the month: the system's order
+	 * ("automatic", the default), or day or month first.
+	 */
+	dateOrder: DateOrderChoice;
+	/**
 	 * The Pro licence, beside `deviceToken` because that is where this vault's other credential
 	 * already lives. In a synced vault these fields travel to the other machine, which is correct:
 	 * one vault is one activation, wherever it is opened.
@@ -169,6 +175,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	marginNotes: false,
 	frontmatter: false,
 	actions: false,
+	dateOrder: "automatic",
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
 	readwiseBooks: {},
@@ -289,6 +296,8 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		marginNotes: stored?.marginNotes ?? DEFAULT_DATA.marginNotes,
 		frontmatter: stored?.frontmatter ?? DEFAULT_DATA.frontmatter,
 		actions: stored?.actions ?? DEFAULT_DATA.actions,
+		// Checked rather than carried: it is a dropdown, and a value it does not offer would be handed to it.
+		dateOrder: isDateOrderChoice(stored?.dateOrder) ? stored.dateOrder : DEFAULT_DATA.dateOrder,
 		// Spread over the default so a `data.json` written by an older version, or one a user has
 		// edited by hand, is missing fields rather than being rejected.
 		licence: { ...NO_LICENCE, ...stored?.licence },

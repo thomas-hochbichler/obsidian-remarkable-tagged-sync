@@ -360,8 +360,8 @@ export interface SyncDeps {
 	 */
 	actions?: boolean;
 	/**
-	 * How the Actions block reads a slash date whose two numbers could both be the month. Day first when
-	 * absent.
+	 * How the Actions block reads a slash date whose two numbers could both be the month. The caller has
+	 * already turned "Automatic" into the system's order (`dateOrderFor`). Day first when absent.
 	 */
 	dateOrder?: DateOrder;
 	/** Injectable clock -- returns the current time as an ISO string. */

@@ -21,6 +21,7 @@ import { buildDiagnostics } from "./diagnostics";
 import { confirmDialog } from "./confirm-modal";
 import { explainError } from "./explain-error";
 import { actionsAllowed } from "./actions";
+import { DATE_ORDER_CHOICES, systemDateOrder } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import { activateKey, deactivateHere } from "./licence-check";
 import { activationMessage, licenceStatusText, MONEY_BACK_MESSAGE, TAG_CAP_MESSAGE, trialDaysLeft, trialStartFailed } from "./licence-messages";
@@ -660,6 +661,15 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				? "Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event."
 				: "Lists the tasks you marked on a handwritten page (• open, X done, ○ event) at the top of its note.",
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
+		});
+		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
+		// only its language (ticket 07's build check), that the order is the language's.
+		const system = systemDateOrder(navigator.languages);
+		const found = `Automatic takes the order from your system: ${system.order === "day-first" ? "day first" : "month first"}.`;
+		items.push({
+			name: actionsUnlocked ? "Date order" : "Date order (Pro)",
+			desc: `How to read a date like 5/1, when both numbers could be the month. ${found}${system.region ? "" : " Your system shows only its language here, not its region."}`,
+			control: { type: "dropdown", key: "dateOrder", options: DATE_ORDER_CHOICES, disabled: !actionsUnlocked },
 		});
 		return { type: "group", heading: "Tagged Sync Pro", cls: "tagged-sync-group-pro", items };
 	}
