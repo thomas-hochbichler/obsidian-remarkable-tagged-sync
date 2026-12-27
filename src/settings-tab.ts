@@ -20,6 +20,7 @@ import { isMeteredProvider } from "./auto-sync";
 import { buildDiagnostics } from "./diagnostics";
 import { confirmDialog } from "./confirm-modal";
 import { explainError } from "./explain-error";
+import { actionsAllowed } from "./actions";
 import { frontmatterAllowed } from "./frontmatter";
 import { activateKey, deactivateHere } from "./licence-check";
 import { activationMessage, licenceStatusText, MONEY_BACK_MESSAGE, TAG_CAP_MESSAGE, trialDaysLeft, trialStartFailed } from "./licence-messages";
@@ -650,6 +651,17 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				render: this.guarded("Licence key", (setting) => this.renderLicenceKeyField(setting)),
 			});
 		}
+		// Shown and shut to a free vault rather than hidden, as Frontmatter properties is: a feature a
+		// free user cannot see is one they cannot decide to buy. The gate, never the tier, decides.
+		const actionsUnlocked = actionsAllowed(entitlement);
+		items.push({
+			name: actionsUnlocked ? "Actions" : "Actions (Pro)",
+			desc: actionsUnlocked
+				? "Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event. " +
+					"Applies to pages read from now on."
+				: "Lists the tasks you marked on a handwritten page (• open, X done, ○ event) at the top of its note.",
+			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
+		});
 		return { type: "group", heading: "Tagged Sync Pro", cls: "tagged-sync-group-pro", items };
 	}
 

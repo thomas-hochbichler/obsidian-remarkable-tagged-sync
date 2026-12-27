@@ -48,6 +48,7 @@ import type { ErrorContext } from "./explain-error";
 import { failoverNotice, openTransportChain, type OpenedTransport, type TransportChain } from "./transport-chain";
 import { allowedTransports, SSH_TRANSPORT_LABEL, SshTransport } from "./ssh-transport";
 import { reachableHost } from "./ssh-pairing";
+import { actionsOn } from "./actions";
 import { frontmatterAllowed } from "./frontmatter";
 import type { ZoteroClient } from "./zotero-client";
 import { createZoteroClientFor, zoteroSettingsStore } from "./zotero-settings";
@@ -778,6 +779,9 @@ export default class TaggedSyncPlugin extends Plugin {
 					// The gate is re-asked per run, so a lapsed licence stops writing new keys without
 					// touching what is already in the vault -- a sync that keeps working, minus the Pro part.
 					frontmatter: frontmatterOn,
+					// Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and
+					// a lapsed licence reads pages with today's prompt and writes no block.
+					actions: actionsOn(this.data.actions, this.entitlement()),
 					// Absent for a vault with no Zotero connection it may use, and that absence means the
 					// sync runs exactly as it did before this feature existed. Present for a free vault with
 					// a zotero.org key: it links and names the paper, and the pass itself skips the write

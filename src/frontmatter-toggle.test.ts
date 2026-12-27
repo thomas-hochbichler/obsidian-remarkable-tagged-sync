@@ -47,7 +47,7 @@ vi.mock("./frontmatter-pass", () => ({
 }));
 
 const engine = vi.hoisted(() => ({
-	deps: null as { frontmatter?: boolean } | null,
+	deps: null as { frontmatter?: boolean; actions?: boolean } | null,
 	/** Held open so a test can flip the toggle while a run really is in flight. */
 	release: null as (() => void) | null,
 }));
@@ -55,7 +55,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sync-engine")>();
 	return {
 		...actual,
-		runSync: async (deps: { frontmatter?: boolean }, index: unknown) => {
+		runSync: async (deps: { frontmatter?: boolean; actions?: boolean }, index: unknown) => {
 			engine.deps = deps;
 			if (engine.release === null) await new Promise<void>((resolve) => (engine.release = resolve));
 			return {
@@ -301,5 +301,25 @@ describe("the licence gate on the sync itself", () => {
 		engine.release = () => {};
 		await lapsed.syncNow();
 		expect(engine.deps?.frontmatter).toBe(false);
+	});
+});
+
+// The same harness, for the Actions switch: the engine hears one boolean per run, asked of the gate.
+describe("the Actions gate on the sync itself", () => {
+	it("hands the engine Actions only while the switch is on and the licence allows it", async () => {
+		const trial = await pluginWith({ actions: true });
+		engine.release = () => {};
+		await trial.syncNow();
+		expect(engine.deps?.actions).toBe(true);
+
+		const lapsed = await pluginWith({ actions: true, licence: { ...NO_LICENCE } });
+		engine.release = () => {};
+		await lapsed.syncNow();
+		expect(engine.deps?.actions).toBe(false);
+
+		const off = await pluginWith();
+		engine.release = () => {};
+		await off.syncNow();
+		expect(engine.deps?.actions).toBe(false);
 	});
 });

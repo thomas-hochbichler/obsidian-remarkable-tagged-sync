@@ -113,6 +113,12 @@ export interface TaggedSyncData {
 	 */
 	frontmatter: boolean;
 	/**
+	 * Actions (Pro), off by default: with it on, a handwritten page is read with the sign-keeping prompt
+	 * and its note lists the page's tasks. A different prompt is a change to every reading, so it is
+	 * never switched on unasked.
+	 */
+	actions: boolean;
+	/**
 	 * The Pro licence, beside `deviceToken` because that is where this vault's other credential
 	 * already lives. In a synced vault these fields travel to the other machine, which is correct:
 	 * one vault is one activation, wherever it is opened.
@@ -162,6 +168,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	attachmentsFolder: DEFAULT_ATTACHMENTS_FOLDER,
 	marginNotes: false,
 	frontmatter: false,
+	actions: false,
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
 	readwiseBooks: {},
@@ -281,6 +288,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		// is on screen again to say no with.
 		marginNotes: stored?.marginNotes ?? DEFAULT_DATA.marginNotes,
 		frontmatter: stored?.frontmatter ?? DEFAULT_DATA.frontmatter,
+		actions: stored?.actions ?? DEFAULT_DATA.actions,
 		// Spread over the default so a `data.json` written by an older version, or one a user has
 		// edited by hand, is missing fields rather than being rejected.
 		licence: { ...NO_LICENCE, ...stored?.licence },

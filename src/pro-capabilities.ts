@@ -255,7 +255,7 @@ const ACTIONS_CAPABILITY: ProCapability = {
 	// The sync goes on as before -- today's prompt, no block -- and the settings switch says "(Pro)".
 	whenLocked: "falls-back-to-free",
 	enforcedAt: {
-		site: "src/actions.ts actionsOn, called from src/main.ts runSyncNow (the prompt and the block) and src/settings-tab.ts proGroup",
+		site: "src/actions.ts actionsOn, called from src/main.ts runSyncNow (the prompt and the block), and actionsAllowed, called from src/settings-tab.ts proGroup",
 		run: (entitlement) => (transcriptionPrompt("page", { actions: actionsOn(true, entitlement) }) === TRANSCRIPTION_PROMPT ? "falls-back-to-free" : "allowed"),
 	},
 };

@@ -3,7 +3,8 @@
 # A Pro user switches Actions on; a handwritten page is then read with the measured sign-keeping
 # prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
-# carry it to a reader (L2).
+# carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
+# (L4), and the switch with its gate (L5).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -128,3 +129,29 @@
       layer: unit
       file: src/note-builder.test.ts
       test: "a transcript followed by the Actions block > rewrites and removes the transcript without touching the block"
+
+- feature: L5
+  name: The Actions switch
+  code: src/settings-tab.ts
+  tier: pro
+  scenarios:
+    - id: L5.1
+      scenario: The Tagged Sync Pro group is drawn for a free vault and for a running trial
+      expect: "A free vault sees \"Actions (Pro)\" off and disabled, with one sentence on what it does; a trial sees \"Actions\" off and enabled -- shown, never hidden, as Frontmatter properties is"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > offers Actions off by default, shut with its sentence to a free vault and open to a trial"
+
+    - id: L5.2
+      scenario: A trial vault switches Actions on
+      expect: The switch is saved to data.json
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > remembers Actions switched on"
+
+    - id: L5.3
+      scenario: A sync runs with the switch on and a trial, with the switch on and no licence, and with the switch off
+      expect: The engine is handed Actions only in the first case -- main.ts asks the gate once per run and never reads the tier itself
+      layer: vault
+      file: src/frontmatter-toggle.test.ts
+      test: "the Actions gate on the sync itself > hands the engine Actions only while the switch is on and the licence allows it"

@@ -127,6 +127,7 @@ describe("migrateSettings", () => {
 			attachmentsFolder: "Attachments",
 			marginNotes: true,
 			frontmatter: true,
+			actions: true,
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
 			readwise: { push: true, tokenSecret: "readwise-token" },
 			readwiseBooks: { "576dc0a6-323b-468e-bd69-a2ae6c25dbb9": { title: "Cape Marrow", bookId: 64836623, highlights: { "p:1a2b": { pushed: { text: "A.", location: 1 }, id: 901 } } } },

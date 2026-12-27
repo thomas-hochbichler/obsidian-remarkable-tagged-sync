@@ -2411,12 +2411,34 @@ describe("the Tagged Sync Pro section", () => {
 		expect(rowsOf(free.tab, "Tagged Sync Pro")).toEqual([
 			{ name: "Not active", kind: "render", shown: true },
 			{ name: "Licence key", kind: "render", shown: true },
+			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
 		]);
 		expect(itemsOf(free.tab, "Tagged Sync Pro")[1]).toMatchObject({ desc: `Paste the key from your purchase page. ${MONEY_BACK_MESSAGE}`, aliases: ["license"] });
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
 
 		const bought = await tabWith({ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS) } });
-		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active"]);
+		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions"]);
+	});
+
+	// Shown and disabled to a free vault rather than hidden, like Frontmatter properties: a feature a
+	// free user cannot see is one they cannot decide to buy.
+	it("offers Actions off by default, shut with its sentence to a free vault and open to a trial", async () => {
+		const free = draw((await tabWith()).tab);
+		expect(toggle(free, "Actions (Pro)")).toMatchObject({ disabled: true, value: false });
+		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page (• open, X done, ○ event) at the top of its note.");
+
+		const trial = draw((await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } })).tab);
+		expect(toggle(trial, "Actions")).toMatchObject({ disabled: false, value: false });
+	});
+
+	it("remembers Actions switched on", async () => {
+		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } });
+
+		toggle(draw(tab), "Actions").toggle(true);
+		await settle();
+
+		expect(plugin.data.actions).toBe(true);
+		expect((plugin.saves.at(-1) as { actions: boolean }).actions).toBe(true);
 	});
 
 	it("offers the trial once, to somebody who has never had one", async () => {
