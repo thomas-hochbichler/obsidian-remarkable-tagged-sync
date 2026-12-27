@@ -771,3 +771,24 @@
       layer: unit
       file: src/re-transcribe-prompt.test.ts
       test: "actionsReReadConfirmation > names one page as one, the API quota on a metered backend, and the backend's own time"
+
+    - id: L10.14
+      scenario: "A Pro vault with the heading \"Aufgaben\" and a sign \"!\" of its own (open task, #wichtig) syncs a page with a due date \"bis 20.1.\", a \"!\" line and a task the user then ticks with a done date; Re-transcribe this note reads the same pages; a fresh sync of the same pages runs in another vault and gets the same tick by hand"
+      expect: "Both notes are byte for byte the same, with the due date 2026-01-20, the #wichtig tag and the ticked line with its done date under \"## Aufgaben\"; the rows have the same block hash"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > writes the note a fresh sync writes with a tick, a due date, a custom heading and a sign of the user's own"
+
+    - id: L10.15
+      scenario: "Two vaults sync the same notebook with Actions on; Pro then ends; page 1 gains a task; one vault runs Re-transcribe this note, the other syncs"
+      expect: "Both notes are byte for byte the same: the block as last written with \"Actions stopped updating on 2026-01-01.\" under its heading, the new task only in the transcript; the rows have the same block hash"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > writes the note a sync of the same pages writes once Actions has stopped for it"
+
+    - id: L10.16
+      scenario: A notebook with a typed page the digest carries and a handwritten page is synced, then re-transcribed
+      expect: "The row's first-seen days name the handwritten page alone, after the sync and after the re-transcribe alike: both hand the Actions writer the pages the transcript is responsible for"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "reTranscribeAll > a note that carries a digest > records first-seen days for the pages a sync records them for, beside a digest"

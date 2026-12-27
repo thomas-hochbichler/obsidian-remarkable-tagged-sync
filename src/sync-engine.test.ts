@@ -4924,6 +4924,19 @@ describe("reTranscribeAll", () => {
 			expect((await noteStore.read(notePath))!).not.toContain("is typed text");
 		});
 
+		// Both paths hand the Actions writer the pages the transcript is responsible for, so the row's days are
+		// the sync's: a typed page the digest carries has none on either (Actions spec ticket 11).
+		it("records first-seen days for the pages a sync records them for, beside a digest", async () => {
+			const { api, noteStore, index } = await syncedMixedNotebook("root-06-seen");
+			const key = notebookSyncKey("doc-1", "sync");
+			expect(Object.keys(index.rows[key].firstSeen ?? {})).toEqual(["page-b"]);
+
+			vi.mocked(isDocumentText).mockReturnValueOnce(true).mockReturnValueOnce(false);
+			const result = await reTranscribeAll({ attachmentStore: fakeAttachmentStore(), now: () => NOW, api, noteStore, ocrBackend: perPageOcrBackend("after") }, index);
+
+			expect(result.index.rows[key].firstSeen).toEqual(index.rows[key].firstSeen);
+		});
+
 		// The reported shape: a typed page with nothing marked on it, so no digest was written at all.
 		// Nothing else in the note accounts for that page, and the naming line is the whole point.
 		it("names a typed page when the note has no digest to carry it", async () => {
@@ -8829,6 +8842,43 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		const plain = await syncedWith("root-retx-b3", unsigned, INKED, ON);
 		expect(await first.deps.noteStore.read(NOTE)).toBe(await plain.deps.noteStore.read(NOTE));
 		expect(after.rows[KEY].blockHash).toBe(plain.index.rows[KEY].blockHash);
+	});
+
+	// The same with everything a block can carry: a tick and its done date, a due date, a heading and a sign
+	// of the user's own. A fresh sync writes no tick, so its note gets the same tick by hand.
+	it("writes the note a fresh sync writes with a tick, a due date, a custom heading and a sign of the user's own", async () => {
+		const custom = actionsWith(actionsOn(true, PRO), { heading: "Aufgaben", signTable: [...DEFAULT_SIGN_TABLE, { sign: "!", kind: "open", tag: "#wichtig" }] });
+		const answers = ["• Fundament ausmessen bis 20.1.\n! Statiker anrufen\n• Schalung bestellen", "Nur Text"];
+		const ticked = (note: string | null) => note!.replace(`- [ ] Schalung bestellen ${LINK}\n`, `- [x] Schalung bestellen ${LINK} ✅ 2026-01-02\n`);
+		const first = await syncedWith("root-retx-g", answers, FIRST, custom);
+		await first.deps.noteStore.write(NOTE, ticked(await first.deps.noteStore.read(NOTE)));
+
+		const { index } = await reTranscribeNote({ ...reTranscribing(first.deps.noteStore, "root-retx-g", answers), actions: custom }, first.index.rows[KEY], first.index);
+		const fresh = await syncedWith("root-retx-g", answers, FIRST, custom);
+
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toBe(ticked(await fresh.deps.noteStore.read(NOTE)));
+		expect(note).toContain(
+			`## Aufgaben\n- [ ] Fundament ausmessen bis 20.1. ${LINK} 📅 2026-01-20\n- [ ] Statiker anrufen ${LINK} #wichtig\n- [x] Schalung bestellen ${LINK} ✅ 2026-01-02\n`,
+		);
+		expect(index.rows[KEY].blockHash).toBe(fresh.index.rows[KEY].blockHash);
+	});
+
+	// And a note whose Actions stopped: the block stays as last written, with the line saying since when.
+	it("writes the note a sync of the same pages writes once Actions has stopped for it", async () => {
+		const ended = actionsWith(actionsOn(true, { tier: "free", reason: "trial-ended" }));
+		const before = ["• Fundament ausmessen\n• Holz bestellen", "Nur Text"];
+		const later = "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen";
+		const retranscribed = await syncedWith("root-retx-h", before, FIRST, ON);
+		const synced = await syncedWith("root-retx-h", before, FIRST, ON);
+
+		const { index } = await reTranscribeNote({ ...reTranscribing(retranscribed.deps.noteStore, "root-retx-h2", [later, "Nur Text"], INKED), actions: ended }, retranscribed.index.rows[KEY], retranscribed.index);
+		const sync = await runSync({ ...synced.deps, api: notebook("root-retx-h2", "hash-2", INKED), ocrBackend: scriptedPageBackend([later]), actions: ended }, synced.index);
+
+		const note = (await retranscribed.deps.noteStore.read(NOTE))!;
+		expect(note).toBe(await synced.deps.noteStore.read(NOTE));
+		expect(note).toContain(`## Actions\nActions stopped updating on 2026-01-01.\n- [ ] Fundament ausmessen ${LINK}\n- [ ] Holz bestellen ${LINK}\n`);
+		expect(index.rows[KEY].blockHash).toBe(sync.index.rows[KEY].blockHash);
 	});
 
 	it("keeps a task ticked in Obsidian through Re-transcribe this note", async () => {
