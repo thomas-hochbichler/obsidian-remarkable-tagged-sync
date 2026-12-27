@@ -3212,6 +3212,28 @@ describe("the question when Actions is switched on", () => {
 		await asked();
 	});
 
+	// The switch does not wait for the question, so a failure in it has no caller to reach: the user is told and
+	// it is logged, not left as an unhandled rejection.
+	it("tells the user and logs a question that fails instead of leaving the failure unhandled", async () => {
+		const { plugin, tab } = await vault();
+		const failure = new Error("the vault could not be read");
+		const ask = vi.spyOn(plugin as unknown as { askActionsReRead(): Promise<void> }, "askActionsReRead").mockRejectedValue(failure);
+		const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+		toggle(draw(tab), "Actions").toggle(true);
+
+		await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("Tagged Sync: could not ask whether to read synced pages for Actions", failure));
+		expect(takeNotices()).toEqual(["Could not ask whether to read synced pages for Actions: the vault could not be read"]);
+
+		// A failure that is not an Error is shown as it is.
+		ask.mockRejectedValue("offline");
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("Tagged Sync: could not ask whether to read synced pages for Actions", "offline"));
+		expect(takeNotices()).toEqual(["Could not ask whether to read synced pages for Actions: offline"]);
+		logged.mockRestore();
+	});
+
 	it("asks once when the switch is turned off and on again while the question is open", async () => {
 		const { plugin, tab } = await vault();
 

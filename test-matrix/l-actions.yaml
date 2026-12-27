@@ -876,3 +876,10 @@
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > keeps the question open when a sync is running as it is answered yes"
+
+    - id: L10.29
+      scenario: Actions is switched on and the question behind the switch fails with an error
+      expect: "The notice says \"Could not ask whether to read synced pages for Actions:\" and the error's message; the error is logged as \"Tagged Sync: could not ask whether to read synced pages for Actions\", not left as an unhandled rejection"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the question when Actions is switched on > tells the user and logs a question that fails instead of leaving the failure unhandled"
