@@ -198,16 +198,24 @@ export function renderActions(embedPath: string, items: readonly ActionItem[], p
 	return [ACTIONS_BEGIN, "## Actions", ...block, ACTIONS_END].join("\n");
 }
 
+// The fixed text of a task line's link to its page, around the embed path, the page and its label. One
+// definition for the link written and for the pattern that reads it back (`PREVIOUS_LINE`): a change to
+// the link cannot leave the pattern behind and silently drop every tick.
+const PAGE_LINK = ["[[", "#page=", "|Page ", "]]"] as const;
+
 /** The link of a task line to its page, in the form the digest uses. */
 function pageLink(embedPath: string, embedPage: number, pageLabel: number): string {
-	return `[[${embedPath}#page=${embedPage}|Page ${pageLabel}]]`;
+	const [open, page, label, close] = PAGE_LINK;
+	return `${open}${embedPath}${page}${embedPage}${label}${pageLabel}${close}`;
 }
 
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const [LINK_OPEN, LINK_PAGE, LINK_LABEL, LINK_CLOSE] = PAGE_LINK.map(escapeRegExp);
 // A task line of a previous block, cut where a tick is read: its status character, its text, the embed
 // and page its link points into, and what follows the link. The text runs to the last page link, so a
 // link written in the text stays text; what follows the link -- tag, Tasks fields, done date -- is the
 // plugin's and Tasks' own.
-const PREVIOUS_LINE = /^- \[(.)\] (.*) \[\[([^\]\n]*)#page=(\d+)\|Page \d+\]\](.*)$/u;
+const PREVIOUS_LINE = new RegExp(`^- \\[(.)\\] (.*) ${LINK_OPEN}([^\\]\\n]*)${LINK_PAGE}(\\d+)${LINK_LABEL}\\d+${LINK_CLOSE}(.*)$`, "u");
 // A tick is Tasks' done status, the one its toggle and a checkbox click set. Any other status character
 // means nothing here: the line takes what the tablet says.
 const TICKED = /^[xX]$/u;
