@@ -8360,4 +8360,76 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		// gives does (ticket 05): a tick is never lost while Actions runs for the note.
 		expect(note).toContain(`## Actions\n- [x] Bericht ${LINK}\n- [x] Rechnung ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
+
+	const link = (page: number) => `[[${EMBED}#page=${page}|Page ${page}]]`;
+	const KEY = notebookSyncKey("doc-1", "sync");
+
+	// Each stored page remembers the prompt it was read with. A page read with today's prompt may hold a
+	// sign the model kept by chance and drop the next; only pages read for Actions give items.
+	it("lists only the pages read with the Actions prompt, and names the ones read before Actions was on", async () => {
+		const three = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c" };
+		const off = { ...baseDeps(notebook("root-record-a", "hash-1", three), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Schalung bestellen", "Nur Text"]), actions: false };
+		const first = await runSync(off, EMPTY_SYNC_INDEX);
+
+		const on = { ...off, api: notebook("root-record-a2", "hash-2", { ...three, "page-c": "h-c2" }), ocrBackend: scriptedPageBackend(["• Holz bestellen"]), actions: actionsOn(true, PRO) };
+		await runSync(on, first.index);
+
+		expect(await off.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read before Actions was on. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// A sign added to the table changes the prompt, but not the fingerprint the store keys on: no notebook
+	// counts as changed, an unchanged page keeps its text, and the block says it was read with the old table.
+	// A new tag reaches no prompt, so it keeps every page's record and comes out of the stored transcript.
+	it("names the pages read with an earlier sign table after a sign is added, and none after a tag changes", async () => {
+		const first = await syncedOnce("root-record-b", ["• Fundament ausmessen", "○ Lieferung Holz"]);
+
+		const added = { ...first.deps, api: notebook("root-record-b2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n! Steuer machen"]), signTable: [...DEFAULT_SIGN_TABLE, BANG] };
+		const result = await runSync(added, first.index);
+		expect(result.index.rows[KEY].transcribedWith).toBe(first.index.rows[KEY].transcribedWith);
+		expect(result.reusedPageTranscriptions).toBe(1);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Fundament ausmessen ${link(1)}\n- [ ] Steuer machen ${link(1)} #wichtig\n\nPage 2 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+		);
+
+		const retagged = await syncedOnce("root-record-c", ["• Fundament ausmessen", "○ Lieferung Holz"]);
+		const termin = DEFAULT_SIGN_TABLE.map((row) => (row.sign === "○" ? { ...row, tag: "#termin" } : row));
+		await runSync({ ...retagged.deps, api: notebook("root-record-c2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament genau ausmessen"]), signTable: termin }, retagged.index);
+		expect(await retagged.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Fundament genau ausmessen ${link(1)}\n- [ ] Lieferung Holz ${link(2)} #termin\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// Both kinds of other page in one line, each by its pages: a run of pages as a range, a single page alone.
+	it("names pages read before Actions and pages read with an earlier table together, in one line", async () => {
+		const four = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c", "page-d": "h-d" };
+		const off = { ...baseDeps(notebook("root-record-d", "hash-1", four), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Eins", "• Zwei", "• Drei", "• Vier"]), actions: false };
+		const first = await runSync(off, EMPTY_SYNC_INDEX);
+		const on = { ...off, api: notebook("root-record-d2", "hash-2", { ...four, "page-c": "h-c2", "page-d": "h-d2" }), ocrBackend: scriptedPageBackend(["• Drei", "• Vier"]), actions: actionsOn(true, PRO) };
+		const second = await runSync(on, first.index);
+
+		const bang = { ...on, api: notebook("root-record-d3", "hash-3", { ...four, "page-c": "h-c2", "page-d": "h-d3" }), ocrBackend: scriptedPageBackend(["• Vier\n! Fünf"]), signTable: [...DEFAULT_SIGN_TABLE, BANG] };
+		await runSync(bang, second.index);
+
+		expect(await off.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Vier ${link(4)}\n- [ ] Fünf ${link(4)} #wichtig\n\n` +
+				"Pages 1–2 were read before Actions was on. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->",
+		);
+	});
+
+	// Re-transcribe reads with today's prompt until it learns the Actions one (ticket 11): what it read
+	// must not count as read for Actions.
+	it("forgets the prompt the pages were read with when Re-transcribe reads them again", async () => {
+		const first = await syncedOnce("root-record-e", ["• Fundament ausmessen", "Nur Text"]);
+		expect(Object.keys(first.index.rows[KEY].pagePrompts ?? {})).toEqual(["page-a", "page-b"]);
+
+		const { index } = await reTranscribeNote(
+			{ api: notebook("root-record-e", "hash-1"), noteStore: first.deps.noteStore, attachmentStore: fakeAttachmentStore(), ocrBackend: scriptedPageBackend(["Fundament ausmessen", "Nur Text"]) },
+			first.index.rows[KEY],
+			first.index,
+		);
+
+		expect(index.rows[KEY].pagePrompts).toBeUndefined();
+	});
 });

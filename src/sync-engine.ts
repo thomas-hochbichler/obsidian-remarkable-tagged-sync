@@ -11,6 +11,7 @@ import type { RecordScope } from "./readwise-state";
 import {
 	blockHashOf,
 	extractManagedBlock,
+	hashString,
 	hasUnreadPage,
 	type HighlightGroup,
 	isEmptyManagedBlock,
@@ -31,7 +32,8 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, addedSigns, DEFAULT_SIGN_TABLE, type PageMoves, readActions, renderActions, type SignRow, withBoxes, withoutBoxes } from "./actions";
+import { actionItems, addedSigns, DEFAULT_SIGN_TABLE, otherPagesLine, type PageMoves, readActions, renderActions, type SignRow, withBoxes, withoutBoxes } from "./actions";
+import { transcriptionPrompt } from "./llm-transcript";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -207,6 +209,16 @@ export interface SyncIndexRow {
 	 * Absent on rows written before it existed, and on PDF-backed notes, which get no Actions.
 	 */
 	firstSeen?: Record<string, string | null>;
+	/**
+	 * The Actions prompt each page of a handwritten note was read with, by page id: a fingerprint of the
+	 * prompt's text (`promptRecord`). A page not here was read with today's prompt, Actions off. Actions
+	 * come only from pages read with the current prompt; the block names the others.
+	 *
+	 * Beside the store, never in `transcriptFingerprint`: a new sign table must not make whole notebooks
+	 * count as changed. A page kept from the store keeps its record; a page read again gets this run's.
+	 * Absent while no page was read for Actions, and on rows written before it existed.
+	 */
+	pagePrompts?: Record<string, string>;
 	/**
 	 * The local day (`YYYY-MM-DD`) of the first write that found a page with no first-seen day (null in
 	 * `firstSeen`), kept by every later write while such a page is left. A date without a year on those
@@ -1386,6 +1398,35 @@ function pageMoves(previous: SyncIndexRow | undefined, pages: readonly OcrPage[]
 	};
 }
 
+/** One transcribed page with an id, and the Actions prompt it was read with after this write (`SyncIndexRow.pagePrompts`); none for today's. */
+interface PromptRecord {
+	id: string;
+	label: number;
+	record: string | undefined;
+}
+
+/**
+ * The prompt each page of the unit was read with after this write: a page kept from the store, or with
+ * the note's whole transcript, keeps the record it had; a page read now gets `current`, which is none
+ * with Actions off. A page that could not be read has none: it is read again next time.
+ */
+function promptRecords(params: UnitParams, ocr: UnitOcr, current: string | undefined): PromptRecord[] {
+	const before = params.previous?.pagePrompts ?? {};
+	const readNow = new Set(ocr.readPages.map((page) => page.id));
+	return params.ocrPages.flatMap((page) => {
+		if (page.id === undefined) return [];
+		const kept = params.keepTranscript !== undefined || params.reused?.has(page.id) === true;
+		const record = kept ? before[page.id] : readNow.has(page.id) ? current : undefined;
+		return [{ id: page.id, label: page.pageLabel, record }];
+	});
+}
+
+/** The records as the row stores them: the pages read for Actions alone, or none at all while there is no such page. */
+function promptsOf(records: readonly PromptRecord[]): Record<string, string> | undefined {
+	const read = records.flatMap(({ id, record }) => (record === undefined ? [] : [[id, record] as const]));
+	return read.length === 0 ? undefined : Object.fromEntries(read);
+}
+
 /**
  * The render with the unit's text layer laid over it. A layer that cannot be made leaves the render as
  * it was: the page still looks right, and only the search inside it is missing (spec §2.7).
@@ -1485,13 +1526,20 @@ async function writeUnit(
 	const signTable = deps.signTable ?? DEFAULT_SIGN_TABLE;
 	// The table's own signs go into the prompt after the measured ones; the default table adds none.
 	const signs = actions ? addedSigns(signTable) : [];
+	const prompt: RecognizeOptions = signs.length === 0 ? { actions } : { actions, signs };
+	// What each page read now records as its prompt: the Actions prompt's text, hashed; none for today's.
+	const current = actions ? hashString(transcriptionPrompt("page", prompt)) : undefined;
 	const ocr: UnitOcr =
 		params.keepTranscript !== undefined
 			? // No OCR ran, so there is no fingerprint to stamp and nothing to store. A render-bump-only
 				// rebuild therefore leaves the store as it was, and the notebook's next real change does
 				// its one catch-up round (ticket 03).
 				{ status: "ok", warnings: [], pages: null, text: params.keepTranscript, readPages: [] }
-			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, signs.length === 0 ? { actions } : { actions, signs });
+			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, prompt);
+	const records = promptRecords(params, ocr, current);
+	// Actions come only from pages read with the current prompt.
+	const recordOf = new Map(records.map((page) => [page.label, page.record]));
+	const readForActions = (page: TranscriptPage): boolean => recordOf.get(page.pageLabel) === current;
 	// Once, after the transcript and before the empty-block check below: the transcript is what the
 	// render carries as its text layer.
 	let pdfBytes = params.pdfBytes;
@@ -1520,8 +1568,13 @@ async function writeUnit(
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
 	const transcriptHighlights = params.transcriptHighlights;
-	// The pages as the note shows them: under Actions, a drawn box the sign table holds is written as that box.
-	const pages = actions ? (ocr.pages?.map((page) => ({ ...page, text: withBoxes(page.text, signTable) })) ?? null) : ocr.pages;
+	// The pages as the note shows them: on a page read for Actions, a drawn box the sign table holds is
+	// written as that box. Elsewhere it stays a checkbox, as no task in the block stands for it.
+	const pages = actions ? (ocr.pages?.map((page) => (readForActions(page) ? { ...page, text: withBoxes(page.text, signTable) } : page)) ?? null) : ocr.pages;
+	// The pages read, but not for Actions: the block names them.
+	const others = (pages ?? []).filter((page) => page.status === "ok" && !readForActions(page));
+	const before = others.filter((page) => recordOf.get(page.pageLabel) === undefined).map((page) => page.pageLabel);
+	const earlier = others.filter((page) => recordOf.get(page.pageLabel) !== undefined).map((page) => page.pageLabel);
 	const fields: NoteFields = {
 		docId: params.docId,
 		pageId: params.pageId,
@@ -1543,9 +1596,14 @@ async function writeUnit(
 			? (params.keepActions ??
 				renderActions(
 					embedPath,
-					actionItems(pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, signTable),
+					actionItems(
+						(pages ?? []).filter(readForActions),
+						{ yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) },
+						signTable,
+					),
 					readActions(previousText),
 					pageMoves(params.previous, params.ocrPages),
+					otherPagesLine(before, earlier),
 				))
 			: "",
 	};
@@ -1657,6 +1715,7 @@ async function writeUnit(
 				frontmatterTags,
 				...store,
 				firstSeen: params.pdfBacked ? undefined : Object.fromEntries(seen.map((page) => [page.id, page.day])),
+				pagePrompts: promptsOf(records),
 				yearAnchor: seen.some((page) => page.day === null) ? yearAnchor : undefined,
 				noteId,
 				frontmatterVersion,
@@ -3432,7 +3491,9 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 			: {};
 
 	const block = extractManagedBlock((await noteStore.read(row.notePath)) ?? "");
-	return { kind: "written", empty: transcript === "", unreadPages, row: block === null ? null : { ...row, blockHash: blockHashOf(block), ...store } };
+	// Read with today's prompt, and a page that could not be read keeps its earlier text: after this, no
+	// page of the note counts as read for Actions (`SyncIndexRow.pagePrompts`).
+	return { kind: "written", empty: transcript === "", unreadPages, row: block === null ? null : { ...row, blockHash: blockHashOf(block), ...store, pagePrompts: undefined } };
 }
 
 /** The pages this run sent and got nothing back for. Without per-page results, every page sent. */

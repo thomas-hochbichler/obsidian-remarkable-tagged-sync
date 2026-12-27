@@ -209,23 +209,23 @@ const STRUCK = /^~~(?:(?!~~).)+~~$/;
 const OTHER_SIGNS: readonly string[] = [">", "<", "—"];
 
 /**
- * The items of a unit's transcribed pages, in page order, by the user's sign table.
+ * The items of the pages read for Actions, in page order, by the user's sign table.
  *
  * Code over the transcript, never a second model call. A line that starts with a sign of the table
  * (`signedBy`) becomes an item of that row's kind and tag; every other line gives none -- `>`, `<`,
- * `—`, a struck line, a line without a sign. Only pages read successfully say anything: a failed or
- * blank page has no text, and a unit with no per-page answer (`null`) has no page to link an item to.
+ * `—`, a struck line, a line without a sign. `pages` are the pages read with the current Actions prompt
+ * (`SyncIndexRow.pagePrompts`), so each was read successfully: a failed or blank page, or a unit with no
+ * per-page answer, has no record and gives no item.
  *
  * Each item's due date counts from the date written at the top of its page, else from the day the
  * plugin first saw the page. A page with neither gets due dates from absolute dates alone, their year
  * from the year anchor.
  */
-export function actionItems(pages: readonly TranscriptPage[] | null, dates: ItemDates, table: readonly SignRow[]): ActionItem[] {
+export function actionItems(pages: readonly TranscriptPage[], dates: ItemDates, table: readonly SignRow[]): ActionItem[] {
 	// Whether a line starts with a sign: one of the table's, or another the writer marks lines with.
 	const signed = (line: string): boolean => signedBy(table, line) !== null || OTHER_SIGNS.includes(FIRST_TOKEN.exec(line)?.[1] ?? "");
 	const items: ActionItem[] = [];
-	for (const page of pages ?? []) {
-		if (page.status !== "ok") continue;
+	for (const page of pages) {
 		const lines = page.text.split("\n");
 		const day = dates.firstSeen.get(page.pageLabel);
 		const seen = day ? dayOf(day) : null;
@@ -298,7 +298,7 @@ export type PageMoves = (page: number) => number | null;
  *
  * The ticks of the `previous` block carry over to the same page, wherever `moves` says it is now.
  */
-export function renderActions(embedPath: string, items: readonly ActionItem[], previous: string, moves: PageMoves): string {
+export function renderActions(embedPath: string, items: readonly ActionItem[], previous: string, moves: PageMoves, others: string): string {
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
@@ -310,7 +310,38 @@ export function renderActions(embedPath: string, items: readonly ActionItem[], p
 		previousLines(previous, moves),
 	);
 	if (block.length === 0) return "";
-	return [ACTIONS_BEGIN, "## Actions", ...block, ACTIONS_END].join("\n");
+	// The line naming the pages the block does not cover (`otherPagesLine`) goes after the tasks, a blank
+	// line between: right under a task line, Markdown would read it as part of that task.
+	return [ACTIONS_BEGIN, "## Actions", ...block, ...(others === "" ? [] : ["", others]), ACTIONS_END].join("\n");
+}
+
+/**
+ * The line of the block that names the note's other pages, or "" when there are none: the pages read with
+ * today's prompt, before Actions was on, and the pages read with an earlier sign table. The block lists
+ * no item from either, as the signs on them may not have been kept. Both can stand in the one line,
+ * which ends with what brings them in.
+ */
+export function otherPagesLine(before: readonly number[], earlier: readonly number[]): string {
+	const parts = [
+		...(before.length === 0 ? [] : [`${pagesNamed(before)} read before Actions was on.`]),
+		...(earlier.length === 0 ? [] : [`${pagesNamed(earlier)} read with an earlier sign table.`]),
+	];
+	return parts.length === 0 ? "" : [...parts, "Run Re-transcribe this note."].join(" ");
+}
+
+/** "Page 3 was", "Pages 1–2, 5 were": pages in page order, a run of them as a range. */
+function pagesNamed(labels: readonly number[]): string {
+	const runs: [number, number][] = [];
+	for (const label of labels) {
+		const last = runs[runs.length - 1];
+		if (last !== undefined && label === last[1] + 1) {
+			last[1] = label;
+		} else {
+			runs.push([label, label]);
+		}
+	}
+	const list = runs.map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`)).join(", ");
+	return labels.length === 1 ? `Page ${list} was` : `Pages ${list} were`;
 }
 
 // The fixed text of a task line's link to its page, around the embed path, the page and its label. One

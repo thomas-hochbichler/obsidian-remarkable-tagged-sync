@@ -480,3 +480,31 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > gives the same note when a notebook with boxes syncs again unchanged, and checkboxes again once the box rows are gone"
+
+    - id: L9.7
+      scenario: A three-page notebook synced with Actions off, then synced with Actions on after its third page changed
+      expect: "The block lists the third page's task alone and names the others: \"Pages 1–2 were read before Actions was on. Run Re-transcribe this note.\", after the tasks and a blank line"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > lists only the pages read with the Actions prompt, and names the ones read before Actions was on"
+
+    - id: L9.8
+      scenario: A notebook synced under Actions changes on page 1 after "!" was added to the table; another changes on page 1 after only the ○ row's tag became #termin
+      expect: "Adding the sign leaves transcribedWith as it was, page 2 is kept from the store and named (\"Page 2 was read with an earlier sign table. Run Re-transcribe this note.\") and gives no item. The new tag names no page, and page 2's ○ line comes out of the stored transcript tagged #termin"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > names the pages read with an earlier sign table after a sign is added, and none after a tag changes"
+
+    - id: L9.9
+      scenario: Of a four-page notebook, pages 1–2 were read with Actions off, page 3 with the default table and page 4 again after "!" was added
+      expect: "One line: \"Pages 1–2 were read before Actions was on. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\"; the block lists page 4's tasks alone"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > names pages read before Actions and pages read with an earlier table together, in one line"
+
+    - id: L9.10
+      scenario: A notebook synced under Actions is read again by Re-transcribe this note, which still reads with today's prompt
+      expect: The row's per-page prompt record is gone, so no page counts as read for Actions afterwards
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > forgets the prompt the pages were read with when Re-transcribe reads them again"
