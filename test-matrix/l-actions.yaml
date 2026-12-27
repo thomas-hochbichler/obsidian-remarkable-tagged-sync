@@ -210,3 +210,31 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a tick as an edit in a block left after Pro ended"
+
+    - id: L6.5
+      scenario: "A task is ticked in the note as the Tasks plugin does it (- [x] … ✅ 2027-01-08), then a line is added on the tablet"
+      expect: The rewritten block has the item still [x] with its done date at the end of the line, and the new line after it
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a tick made in Obsidian, with its done date, when the tablet adds a line"
+
+    - id: L6.6
+      scenario: A page holds two equal open lines; the second is ticked in Obsidian, then the page is rewritten
+      expect: Equal lines pair up in page order, so the second is ticked after the rewrite and the first is not
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > gives the tick of the second of two equal lines to the second after a rewrite"
+
+    - id: L6.7
+      scenario: A ticked task's line is gone from the new reading of its page, with another item left on the page and with none
+      expect: The ticked line stays in the block as it was, done with its date, after the new lines of its page; a page without any item left still gets the block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a ticked task as done when its line is gone from the new reading"
+
+    - id: L6.8
+      scenario: A task open in the previous block is marked done on the tablet (X)
+      expect: The rewritten line is ticked -- done wins, from the tablet as from Obsidian
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > ticks a task marked done on the tablet though the previous block had it open"

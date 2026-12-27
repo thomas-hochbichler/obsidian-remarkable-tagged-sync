@@ -140,12 +140,81 @@ export function withoutTicks(block: string): string {
  * link to the page in the form the digest uses, then the tag. The link comes before the tag because
  * Tasks reads its own fields only at the end of a line, and the due dates of ticket 07 go after it.
  */
-export function renderActions(embedPath: string, items: readonly ActionItem[]): string {
-	if (items.length === 0) return "";
+export function renderActions(embedPath: string, items: readonly ActionItem[], previous = ""): string {
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
 		return `- ${box} ${item.text} [[${embedPath}#page=${item.embedPage}|Page ${item.pageLabel}]]${tag}`;
 	});
-	return [ACTIONS_BEGIN, "## Actions", ...lines, ACTIONS_END].join("\n");
+	const block = withPreviousTicks(
+		items.map((item, index) => ({ page: item.embedPage, key: tickKey(item.embedPage, item.text), line: lines[index] })),
+		previousLines(previous),
+	);
+	if (block.length === 0) return "";
+	return [ACTIONS_BEGIN, "## Actions", ...block, ACTIONS_END].join("\n");
+}
+
+// A task line of a previous block, cut where a tick is read: its status character, its text, and the
+// page its link points into. The text runs to the last page link, so a link written in the text stays
+// text; what follows the link -- tag, Tasks fields, done date -- is the plugin's and Tasks' own.
+const PREVIOUS_LINE = /^- \[(.)\] (.*) \[\[[^\]\n]*#page=(\d+)\|Page \d+\]\]/u;
+// A tick is Tasks' done status, the one its toggle and a checkbox click set. Any other status character
+// means nothing here: the line takes what the tablet says.
+const TICKED = /^[xX]$/u;
+// The done date Tasks put at the very end of the line when it was ticked.
+const DONE_DATE = / ✅ \d{4}-\d{2}-\d{2}$/u;
+
+/**
+ * Where a tick may go: the same page, and the same text once whitespace runs are collapsed and the ends
+ * trimmed. Case and punctuation count. No fuzzy matching: a wrong match would hide an open task, which
+ * is worse than an old ticked line beside a new open one when a re-reading changes a word.
+ */
+function tickKey(embedPage: number, text: string): string {
+	return `${embedPage}\n${text.replace(/\s+/gu, " ").trim()}`;
+}
+
+/** A task line of the block: the page it links into, where a tick may go (`tickKey`), and the line itself. */
+interface BlockLine {
+	readonly page: number;
+	readonly key: string;
+	readonly line: string;
+}
+
+/** A task line of the previous block, with its tick: the done date it ends with ("" without one), or null when it is not ticked. */
+interface PreviousLine extends BlockLine {
+	readonly tick: string | null;
+}
+
+/** The task lines of the previous block, in block order. */
+function previousLines(previous: string): PreviousLine[] {
+	const lines: PreviousLine[] = [];
+	for (const line of previous.split("\n")) {
+		const match = PREVIOUS_LINE.exec(line);
+		if (match === null) continue;
+		const page = Number(match[3]);
+		const tick = TICKED.test(match[1]) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
+		lines.push({ page, key: tickKey(page, match[2]), line, tick });
+	}
+	return lines;
+}
+
+/**
+ * The new lines with the ticks of the previous block, in page order.
+ *
+ * Equal lines pair up in page order: the n-th new line of a key takes the n-th previous line of that key,
+ * ticked or not, so the tick of the second of two equal lines goes to the second. A tick turns the new
+ * line done and carries its done date to the end of the line; done wins, so a line the tablet marks done
+ * stays done whatever the previous line said. A ticked line that no new line takes stays as it was,
+ * after the new lines of its page: a tick is never lost while Actions runs for the note.
+ */
+function withPreviousTicks(lines: readonly BlockLine[], previous: readonly PreviousLine[]): string[] {
+	const taken = new Set<PreviousLine>();
+	const kept = lines.map((line) => {
+		const pair = previous.find((candidate) => candidate.key === line.key && !taken.has(candidate));
+		if (pair === undefined) return line;
+		taken.add(pair);
+		return pair.tick === null ? line : { ...line, line: `${line.line.replace(TASK_LINE, "- [x] ")}${pair.tick}` };
+	});
+	const left = previous.filter((line) => line.tick !== null && !taken.has(line));
+	return [...kept, ...left].sort((a, b) => a.page - b.page).map(({ line }) => line);
 }
