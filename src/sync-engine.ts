@@ -1337,12 +1337,14 @@ interface SeenPage {
  * The day each transcribed page of a handwritten unit was first seen: the day its row recorded, today
  * for a page this note never had. A row written before the field existed held its pages already, on a
  * day nobody recorded, so those pages get null (`unrecordedDays`).
+ *
+ * Only a page with an id has a day: every page of a handwritten unit carries one (`notebookOcrPages`, the
+ * page-tag path), and a PDF's pages carry none and get no Actions, so a PDF-backed unit gets no days.
  */
 function firstSeenDays(pages: OcrPage[], previous: SyncIndexRow | undefined, previousNote: string, today: string): SeenPage[] {
-	// Every page of a handwritten unit carries its id (`notebookOcrPages`, the page-tag path).
-	const ids = pages.map((page) => page.id!);
-	const known = previous === undefined ? {} : (previous.firstSeen ?? unrecordedDays(previous, previousNote, ids));
-	return pages.map((page, index) => ({ id: ids[index], label: page.pageLabel, day: ids[index] in known ? known[ids[index]] : today }));
+	const named = pages.flatMap((page) => (page.id === undefined ? [] : [{ id: page.id, label: page.pageLabel }]));
+	const known = previous === undefined ? {} : (previous.firstSeen ?? unrecordedDays(previous, previousNote, named.map((page) => page.id)));
+	return named.map((page) => ({ ...page, day: page.id in known ? known[page.id] : today }));
 }
 
 /**
@@ -1502,7 +1504,7 @@ async function writeUnit(
 	const previousNote = params.previous === undefined ? null : await deps.noteStore.read(params.previous.notePath);
 	const previousText = previousNote ?? "";
 	// Recorded whether or not Actions is on, so a page synced now keeps its day for when it is.
-	const seen = params.pdfBacked ? [] : firstSeenDays(params.ocrPages, params.previous, previousText, today);
+	const seen = firstSeenDays(params.ocrPages, params.previous, previousText, today);
 	const yearAnchor = params.previous?.yearAnchor ?? today;
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
