@@ -1,3 +1,4 @@
+import { ACTIONS_BEGIN } from "./actions";
 import type { OcrPageStatus } from "./ocr-backend";
 
 export type OcrStatus = "ok" | "failed" | "skipped" | "unavailable";
@@ -53,6 +54,12 @@ export interface NoteFields {
 	zoteroLine: string | null;
 	/** Set for a document the vault sent (send spec §6.2, §6.3), absent for everything else on the tablet. */
 	sent?: SentNote;
+	/**
+	 * The Actions block (`renderActions`), or ""/absent for a note without one: Actions off, not
+	 * allowed, or no item on the note's pages. A finished block here, as `digest` is: what it says is
+	 * `actions.ts`'s business and where it goes is this module's.
+	 */
+	actions?: string;
 }
 
 /**
@@ -111,16 +118,20 @@ const MAX_BASENAME_BYTES = 200;
 // outside the block, hashed to no change, and was silently overwritten. It is now part of the block,
 // so it registers as an edit and freezes the note instead.
 const FENCE_END = "<!-- tagged-sync:end -->";
+// What ends a section: the closing fence, or the Actions block's begin marker. The block sits above
+// the sections today, but it is found by its markers and never by its position, so a later note
+// template may put it below one -- and its lines must then never be read back as page text.
+const SECTION_END = `(?:${ACTIONS_BEGIN}|${FENCE_END})`;
 // The transcript body inside the managed block: everything between the "## Transcript" heading and
-// the closing fence. Non-greedy so it stops at the first fence end (see buildManagedBlock).
-const TRANSCRIPT_RE = new RegExp(`(## Transcript\\n)[\\s\\S]*?(\\n${FENCE_END})`);
+// whatever ends the section. Non-greedy so it stops at the first one (see buildManagedBlock).
+const TRANSCRIPT_RE = new RegExp(`(## Transcript\\n)[\\s\\S]*?(\\n${SECTION_END})`);
 // The transcript's body alone, for reading it back out (see `readTranscript`).
-const TRANSCRIPT_BODY_RE = new RegExp(`## Transcript\\n([\\s\\S]*?)\\n${FENCE_END}`);
+const TRANSCRIPT_BODY_RE = new RegExp(`## Transcript\\n([\\s\\S]*?)\\n${SECTION_END}`);
 // The whole section including its leading newline -- for removing it when a transcript goes away.
-const TRANSCRIPT_SECTION_RE = new RegExp(`\\n## Transcript\\n[\\s\\S]*?\\n${FENCE_END}`);
+const TRANSCRIPT_SECTION_RE = new RegExp(`\\n## Transcript\\n[\\s\\S]*?(?=\\n${SECTION_END})`);
 // The digest body inside the managed block: everything between the "## Digest" heading and whatever
 // ends the section -- the transcript heading that may follow it, or the closing fence.
-const DIGEST_BODY_RE = new RegExp(`## Digest\\n([\\s\\S]*?)\\n(?:## |${FENCE_END})`);
+const DIGEST_BODY_RE = new RegExp(`## Digest\\n([\\s\\S]*?)\\n(?:## |${SECTION_END})`);
 const FRONTMATTER_RE = /^---\n[\s\S]*?\n---\n?/;
 // The whole note is the plugin's, and Reading View has to say so: the fence markers are HTML
 // comments and render as nothing, so a reader saw no line between what a sync rewrites and what it
@@ -421,7 +432,11 @@ function buildManagedBlock(fields: NoteFields): string {
 	// line of a sent document goes first, for the same reason, and is the one line the hash leaves out.
 	const lines = [fields.sent?.originLine ?? null, fields.zoteroLine].filter((line): line is string => line !== null);
 	const callout = [OWNERSHIP_CALLOUT, ...lines.map((line) => `> ${line}`)].join("\n");
-	const embed = `${callout}\n\n![[${fields.embedPath}]]\n`;
+	// The Actions block goes first, right under the callout: what to do comes before the render, the
+	// digest and the transcript, so the reader does not scroll past a page of PDF to find it. Inside the
+	// managed block, so its hash covers it.
+	const actions = fields.actions ? `${fields.actions}\n\n` : "";
+	const embed = `${callout}\n\n${actions}![[${fields.embedPath}]]\n`;
 	const sections = [
 		fields.digest === "" ? renderHighlights(fields.embedPath, fields.highlights) : `## Digest\n${fields.digest}`,
 		// No transcript (backend off/unavailable, or OCR found nothing) -> no empty heading in the note.
@@ -709,7 +724,7 @@ export async function updateTranscript(store: NoteStore, path: string, transcrip
 		// Function replacements so a `$` in the OCR text isn't treated as a replacement pattern.
 		newContent =
 			transcript === ""
-				? content.replace(TRANSCRIPT_SECTION_RE, () => `\n${FENCE_END}`)
+				? content.replace(TRANSCRIPT_SECTION_RE, () => "")
 				: content.replace(TRANSCRIPT_RE, (_match, heading: string, fenceEnd: string) => `${heading}${transcript}${fenceEnd}`);
 	} else if (transcript !== "" && content.includes(FENCE_END)) {
 		// The note was written while transcription was off: grow the section just above the fence end.

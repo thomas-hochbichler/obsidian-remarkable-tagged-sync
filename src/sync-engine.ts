@@ -29,7 +29,8 @@ import {
 	updateTranscript,
 	writeNote,
 } from "./note-builder";
-import type { OcrBackend, OcrPageResult, OcrResult } from "./ocr-backend";
+import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
+import { actionItems, renderActions } from "./actions";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
 import { readEpubBook, type EpubBook } from "./epub-text";
@@ -342,6 +343,12 @@ export interface SyncDeps {
 	 * (`frontmatterAllowed`) -- the engine only hears the outcome.
 	 */
 	frontmatter?: boolean;
+	/**
+	 * Actions (Pro), default **off**: a handwritten page is read with the sign-keeping prompt, and its
+	 * note gets an Actions block listing the page's tasks. The caller has already asked the licence gate
+	 * (`actionsOn`) -- the engine only hears the outcome, once per run, so the prompt and the block agree.
+	 */
+	actions?: boolean;
 	/** Injectable clock -- returns the current time as an ISO string. */
 	now: () => string;
 	/**
@@ -868,7 +875,7 @@ interface UnitOcr {
  * kept: attaching a transcript to the wrong page is worse than an honest unlabelled blob, and no text
  * is lost either way.
  */
-async function runOcr(backend: OcrBackend, pages: OcrPage[], onPage?: () => void, reused: ReadonlyMap<string, string> = new Map()): Promise<UnitOcr> {
+async function runOcr(backend: OcrBackend, pages: OcrPage[], onPage?: () => void, reused: ReadonlyMap<string, string> = new Map(), options: RecognizeOptions = {}): Promise<UnitOcr> {
 	// A reused page is one the store already holds text for (issue #117). It never reaches the
 	// backend, and it enters the results as `ok` -- ticket 05: the unit's status describes the *note*,
 	// not this round's request, or a 100-page notebook whose one new page failed would report as a
@@ -891,7 +898,7 @@ async function runOcr(backend: OcrBackend, pages: OcrPage[], onPage?: () => void
 
 	let result: OcrResult;
 	try {
-		result = await backend.recognize(sent.map((page) => page.scene), onPage);
+		result = await backend.recognize(sent.map((page) => page.scene), onPage, "page", options);
 	} catch (error) {
 		console.warn(`Tagged Sync: OCR backend "${backend.id}" failed, note will ship with render only`, error);
 		return degraded("failed", [], pages, kept, sent);
@@ -1369,7 +1376,7 @@ async function recordForReadwise(
 
 /** Reads the unit, then writes the attachment + note (via `write`) and builds the index row for one produced note (notebook- or page-granularity). Rendering is the caller's job -- see the fileType branch in `runSync`. */
 async function writeUnit(
-	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise"> & { attachmentsFolder: string; newNoteId: () => string },
+	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions"> & { attachmentsFolder: string; newNoteId: () => string },
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
@@ -1379,7 +1386,7 @@ async function writeUnit(
 				// rebuild therefore leaves the store as it was, and the notebook's next real change does
 				// its one catch-up round (ticket 03).
 				{ status: "ok", warnings: [], pages: null, text: params.keepTranscript, readPages: [] }
-			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused);
+			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, { actions: deps.actions === true });
 	// Once, after the transcript and before the empty-block check below: the transcript is what the
 	// render carries as its text layer.
 	let pdfBytes = params.pdfBytes;
@@ -1413,6 +1420,9 @@ async function writeUnit(
 		// written, so its line and its per-quote links can only be in the note the second write makes.
 		zoteroLine: null,
 		...(params.sent === undefined ? {} : { sent: params.sent }),
+		// From the pages as read this run or kept from the store, so an unchanged page gives the same
+		// block. Not on a render-only rebuild (`keepTranscript`): it has no per-page answer to read.
+		actions: deps.actions === true ? renderActions(embedPath, actionItems(ocr.pages)) : "",
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
@@ -2251,7 +2261,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const { api, tagRouter, now, ocrBackend } = deps;
 	const attachmentsFolder = deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER;
 	const newNoteId = deps.newNoteId ?? (() => crypto.randomUUID());
-	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise };
+	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions };
 	const report = deps.onProgress ?? (() => {});
 	const shouldStop = deps.shouldStop ?? (() => false);
 

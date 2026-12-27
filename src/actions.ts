@@ -4,6 +4,7 @@
 // second model call; what makes it possible is the sign-keeping prompt in `llm-transcript.ts`.
 
 import type { Entitlement } from "./licence-state";
+import type { TranscriptPage } from "./note-builder";
 
 /**
  * The Actions gate: whether this vault may have Actions at all. The one place that reads the tier
@@ -19,4 +20,94 @@ export function actionsAllowed(entitlement: Entitlement): boolean {
  */
 export function actionsOn(switchOn: boolean, entitlement: Entitlement): boolean {
 	return switchOn && actionsAllowed(entitlement);
+}
+
+/** What a sign makes of a line: a task still to do, or one already done. */
+export type ActionKind = "open" | "done";
+
+/** One row of the sign table: a sign, the kind of item it makes, and the tag the item carries, if any. */
+export interface SignRow {
+	readonly sign: string;
+	readonly kind: ActionKind;
+	readonly tag: string | null;
+}
+
+/**
+ * The sign table every vault has until ticket 08 lets the user write their own: the user's
+ * bullet-journal notation, with the event circle as an open task tagged `#event`.
+ */
+export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
+	{ sign: "•", kind: "open", tag: null },
+	{ sign: "X", kind: "done", tag: null },
+	{ sign: "○", kind: "open", tag: "#event" },
+];
+
+/** What a model writes for a drawn X, besides X itself. */
+const X_READINGS = new Set(["x", "×"]);
+
+/** One item of a page: what the line said after its sign, and where it was written. */
+export interface ActionItem {
+	readonly kind: ActionKind;
+	/** The rest of the line, as written. */
+	readonly text: string;
+	readonly tag: string | null;
+	/** The notebook page ordinal a human reads. */
+	readonly pageLabel: number;
+	/** The `#page=` anchor into the embed. */
+	readonly embedPage: number;
+}
+
+// The first token of a line and the rest after one space. A sign counts only with a space after it,
+// so "Xylophon kaufen" is no done task.
+const SIGNED_LINE = /^\s*(\S+) (.*)$/;
+// A struck-through task is one the writer gave up, whatever sign it starts with.
+const STRUCK = /^~~.*~~$/;
+
+/**
+ * The items of a unit's transcribed pages, in page order, by the default sign table.
+ *
+ * Code over the transcript, never a second model call. A line whose first token is a sign of the table
+ * becomes an item of that row's kind and tag; every other line gives none -- `>`, `<`, `—`, a struck
+ * line, a line without a sign. Only pages read successfully say anything: a failed or blank page has
+ * no text, and a unit with no per-page answer (`null`) has no page to link an item to.
+ */
+export function actionItems(pages: readonly TranscriptPage[] | null): ActionItem[] {
+	const items: ActionItem[] = [];
+	for (const page of pages ?? []) {
+		if (page.status !== "ok") continue;
+		for (const line of page.text.split("\n")) {
+			const match = SIGNED_LINE.exec(line);
+			if (match === null) continue;
+			const row = DEFAULT_SIGN_TABLE.find((candidate) => candidate.sign === match[1] || (candidate.sign === "X" && X_READINGS.has(match[1])));
+			const text = match[2].trim();
+			if (row === undefined || text === "" || STRUCK.test(text)) continue;
+			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage });
+		}
+	}
+	return items;
+}
+
+/**
+ * Where the Actions block starts and ends in a note. HTML comments, like the managed block's own fence
+ * end, so they render as nothing in Reading View. Everything that touches the block finds it by these,
+ * never by its position or its heading.
+ */
+export const ACTIONS_BEGIN = "<!-- tagged-sync:actions -->";
+export const ACTIONS_END = "<!-- tagged-sync:actions-end -->";
+
+/**
+ * The Actions block of a note, or "" when its pages hold no item: no empty heading ever ships.
+ *
+ * One line per item in page order, in the form the Tasks plugin reads: the checkbox, the text, the
+ * link to the page in the form the digest uses, then the tag. The link comes before the tag because
+ * Tasks reads its own fields only at the end of a line, and the due dates of ticket 07 go after it.
+ */
+export function renderActions(embedPath: string, items: readonly ActionItem[]): string {
+	if (items.length === 0) return "";
+	const lines = items.map((item) => {
+		const box = item.kind === "done" ? "[x]" : "[ ]";
+		const tag = item.tag === null ? "" : ` ${item.tag}`;
+		return `- ${box} ${item.text} [[${embedPath}#page=${item.embedPage}|Page ${item.pageLabel}]]${tag}`;
+	});
+	return [ACTIONS_BEGIN, "## Actions", ...lines, ACTIONS_END].join("\n");
 }

@@ -56,3 +56,75 @@
       layer: unit
       file: src/local-ocr-backend.test.ts
       test: "LocalOcrBackend > reads a page with the Actions prompt when the run asks for it"
+
+- feature: L3
+  name: The Actions block in a page note
+  code: src/actions.ts
+  tier: pro
+  scenarios:
+    - id: L3.1
+      scenario: "A Pro sync with Actions on reads a page holding every default sign, the signs the table leaves out (>, —), a struck task and a plain line"
+      expect: "The page is read with the Actions option, and the note gets a block right after the callout, before the embed, with exactly four lines in page order: two open tasks (one tagged #event) and two done ones (X and x), each linked to its page"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > lists a page's open tasks, done tasks and events in a block right after the callout"
+
+    - id: L3.2
+      scenario: "A page holds a task with a name after its sign, and an unsigned line that starts with X"
+      expect: "The task keeps the name in its text, linked to page 2; the X word gives no done task, because a sign counts only with a space after it"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > keeps a name after the sign in the task, and takes no word that merely starts with X"
+
+    - id: L3.3
+      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or the reader answers with one flat text and nothing per page"
+      expect: The note gets no block and no Actions heading; the flat text is still the transcript
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > writes no block when no line is signed, nor when the reader has no answer per page"
+
+    - id: L3.4
+      scenario: A free vault with the switch on, and a Pro vault with Actions off, sync the same signed page
+      expect: Both notes are byte for byte the note this build wrote before Actions existed, and the reader is not asked for Actions
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > writes today's note for a free vault, and for Pro with Actions off"
+
+    - id: L3.5
+      scenario: The notebook changes on the tablet but none of its pages do, and it syncs again
+      expect: No page reaches the reader, both are reused from the store, and the rewritten note is byte for byte the first one -- so the block's lines never leak into the reused page text
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > gives the same note when the notebook changes but none of its pages do, and reads no page again"
+
+    - id: L3.6
+      scenario: A notebook synced with Actions off syncs again with Actions on, no page changed
+      expect: No page is read again; the transcript version and the store's fingerprint do not take the prompt
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > reads no stored page again when Actions is switched on"
+
+    - id: L3.7
+      scenario: A render-only rebuild (RENDER_VERSION bump, tablet unchanged) of a note that has an Actions block
+      expect: The block should be kept; today it is dropped until a page of the notebook changes, because the rebuild keeps the old transcript text and has no per-page answer to read items from
+      layer: engine
+      gap: actions-render-rebuild
+
+- feature: L4
+  name: Reading a transcript back stops at the Actions block
+  code: src/note-builder.ts
+  tier: pro
+  scenarios:
+    - id: L4.1
+      scenario: A note whose Actions block follows its transcript (a position a later note template may choose) is read back for reuse
+      expect: Only the page text comes back; the block's begin marker ends the section
+      layer: unit
+      file: src/note-builder.test.ts
+      test: "a transcript followed by the Actions block > reads back the page text only, stopping at the block's begin marker"
+
+    - id: L4.2
+      scenario: Re-transcribe rewrites, then removes, the transcript of such a note
+      expect: The block stays exactly as it was both times
+      layer: unit
+      file: src/note-builder.test.ts
+      test: "a transcript followed by the Actions block > rewrites and removes the transcript without touching the block"
