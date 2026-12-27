@@ -151,11 +151,18 @@ function withYear(year: string, month: number, day: number): Date | null {
 	return inYear(year.length === 2 ? 2000 + Number(year) : Number(year), month, day);
 }
 
+/** How many days before its anchor a due date without a year may lie and still be that past day. */
+const OVERDUE_DAYS = 31;
+
 /**
- * A date without a year, for a due date: the first such day on or after `from`. "16.1." on a page
- * dated 20.12.2026 is 2027-01-16.
+ * A date without a year, for a due date: the first such day on or after the day 31 days before
+ * `anchor`. A day just past is a task written overdue, and stays as written: "bis 16.1." first seen on
+ * 18.1.2027 is 2027-01-16, "19.12." on a page dated 20.12.2026 is 2026-12-19. An earlier day is the next
+ * year's: "16.1." on a page dated 20.12.2026 is 2027-01-16. Moving an overdue task a year ahead would
+ * hide it behind a deadline the writer never gave.
  */
-function nextOnOrAfter(month: number, day: number, from: Date): Date | null {
+function dueWithoutYear(month: number, day: number, anchor: Date): Date | null {
+	const from = addDays(anchor, -OVERDUE_DAYS);
 	const thisYear = inYear(from.getUTCFullYear(), month, day);
 	if (thisYear === null || thisYear.getTime() >= from.getTime()) return thisYear;
 	return inYear(from.getUTCFullYear() + 1, month, day);
@@ -287,7 +294,7 @@ function relative(text: string, anchor: Date): Date | null | undefined {
  */
 export function dueDate(text: string, anchor: Date | null, today: Date, order: DateOrder): string | null {
 	const lower = text.toLowerCase();
-	const date = absolute(withoutTimes(lower), (month, day) => nextOnOrAfter(month, day, anchor ?? today), order);
+	const date = absolute(withoutTimes(lower), (month, day) => dueWithoutYear(month, day, anchor ?? today), order);
 	if (date !== undefined) return date === null ? null : isoDay(date);
 	if (anchor === null) return null;
 	const day = relative(lower, anchor);

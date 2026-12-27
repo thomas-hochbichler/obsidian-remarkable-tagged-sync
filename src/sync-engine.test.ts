@@ -7789,8 +7789,9 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 	});
 
 	// A date without a year takes the first such day on or after the page's date, the page's own day
-	// included. A day that does not exist and a line without date words get none: no invented deadline.
-	it("gives a date without a year the year nearest after the page's date, and none for an invalid date or no date words", async () => {
+	// included, unless it lies up to 31 days before it: a day just past is a task written overdue. A day
+	// that does not exist and a line without date words get none: no invented deadline.
+	it("resolves a date without a year against the page's date, and gives none for an invalid date or no date words", async () => {
 		const page = ["20.12.2026", "• Bestellung bis 16.1.", "• Abrechnung bis 31.2.", "• Inventur bis 16.13.", "• Werkzeug aufräumen", "• Treffen am 20.12.", "• Rückblick am 19.12."].join("\n");
 		const deps = depsFor("root-due-b", [page, "Nur Text"]);
 
@@ -7802,7 +7803,24 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 			`- [ ] Inventur bis 16.13. ${link(1)}`,
 			`- [ ] Werkzeug aufräumen ${link(1)}`,
 			`- [ ] Treffen am 20.12. ${link(1)} 📅 2026-12-20`,
-			`- [ ] Rückblick am 19.12. ${link(1)} 📅 2027-12-19`,
+			`- [ ] Rückblick am 19.12. ${link(1)} 📅 2026-12-19`,
+		]);
+	});
+
+	// A task written with a date just past is overdue, not a year away: up to 31 days before the page's
+	// date (or the day it was first seen) the date stays in that past day, from the 32nd day it is next
+	// year's. Page 1 is dated 5 January 2027; page 2 has no date and is first seen on 18 January 2027.
+	it("keeps a date without a year up to 31 days before the page's date in that past day, as an overdue task", async () => {
+		const page = ["5.1.2027", "• Abrechnung am 28.12.", "• Inventur am 5.12.", "• Termin am 4.12."].join("\n");
+		const deps = depsFor("root-due-past", [page, "• Bestellung bis 16.1."], "2027-01-18T12:00:00.000Z");
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual([
+			`- [ ] Abrechnung am 28.12. ${link(1)} 📅 2026-12-28`,
+			`- [ ] Inventur am 5.12. ${link(1)} 📅 2026-12-05`,
+			`- [ ] Termin am 4.12. ${link(1)} 📅 2027-12-04`,
+			`- [ ] Bestellung bis 16.1. ${link(2)} 📅 2027-01-16`,
 		]);
 	});
 

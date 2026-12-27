@@ -317,10 +317,17 @@
 
     - id: L7.5
       scenario: "On a page dated 20.12.2026: \"bis 16.1.\", \"bis 31.2.\", \"bis 16.13.\", a line without date words, \"am 20.12.\" and \"am 19.12.\""
-      expect: "2027-01-16; none; none; none; 2026-12-20 (the page's own day counts); 2027-12-19 (the first such day on or after the page's date)"
+      expect: "2027-01-16; none; none; none; 2026-12-20 (the page's own day counts); 2026-12-19 (a day just before the page's date stays in that past day)"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives a date without a year the year nearest after the page's date, and none for an invalid date or no date words"
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > resolves a date without a year against the page's date, and gives none for an invalid date or no date words"
+
+    - id: L7.14
+      scenario: "On a page dated 5.1.2027: \"am 28.12.\", \"am 5.12.\" (31 days before) and \"am 4.12.\" (32 days before); on an undated page first seen on 18 January 2027: \"bis 16.1.\""
+      expect: "2026-12-28, 2026-12-05 and 2027-12-04, and 2027-01-16: a date without a year up to 31 days before the anchor is an overdue task as written, an earlier one the next year's"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > keeps a date without a year up to 31 days before the page's date in that past day, as an overdue task"
 
     - id: L7.6
       scenario: "\"Mo 9.30 Call\", \"Anruf bis 9.10 Uhr\" and \"Abholung bis 9.10\" on a page dated Friday 8 January 2027"
