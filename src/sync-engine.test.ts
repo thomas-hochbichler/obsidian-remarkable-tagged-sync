@@ -8314,4 +8314,50 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 			`## Actions\n- [ ] Steuer machen ${LINK} #dringend\n- [ ] Rechnung schreiben ${LINK} #wichtig\n- [x] Bericht abgegeben ${LINK}\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
+
+	const EMPTY_BOX: SignRow = { sign: "☐", kind: "open", tag: null };
+	const TICKED_BOX: SignRow = { sign: "☑", kind: "done", tag: null };
+	const BOXED_PAGE = "- [ ] Angebot prüfen\n- [x] Bericht\n- [X] Rechnung";
+
+	// With a box in the table the transcript shows the box lines as ☐ and ☑, so Tasks lists each task once:
+	// from the block, where ticking is safe. Each box converts only when its own row is in the table.
+	it("shows drawn boxes as ☐ and ☑ and lists them as tasks while the table has box rows, and as today without", async () => {
+		const boxed = await syncedOnce("root-box-a", [BOXED_PAGE, "Nur Text"], [...DEFAULT_SIGN_TABLE, EMPTY_BOX, TICKED_BOX]);
+		const note = (await boxed.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`## Actions\n- [ ] Angebot prüfen ${LINK}\n- [x] Bericht ${LINK}\n- [x] Rechnung ${LINK}\n<!-- tagged-sync:actions-end -->`);
+		expect(note).toContain(`### ${LINK}\n\n☐ Angebot prüfen\n☑ Bericht\n☑ Rechnung\n`);
+
+		const emptyOnly = await syncedOnce("root-box-b", [BOXED_PAGE, "Nur Text"], [...DEFAULT_SIGN_TABLE, EMPTY_BOX]);
+		const half = (await emptyOnly.deps.noteStore.read(NOTE))!;
+		expect(half).toContain(`## Actions\n- [ ] Angebot prüfen ${LINK}\n<!-- tagged-sync:actions-end -->`);
+		expect(half).toContain(`### ${LINK}\n\n☐ Angebot prüfen\n- [x] Bericht\n- [X] Rechnung\n`);
+
+		const without = await syncedOnce("root-box-c", [BOXED_PAGE, "Nur Text"]);
+		const today = (await without.deps.noteStore.read(NOTE))!;
+		expect(today).not.toContain("<!-- tagged-sync:actions -->");
+		expect(today).toContain(`### ${LINK}\n\n${BOXED_PAGE}\n`);
+	});
+
+	// The note is the page store: a page kept from it comes back with its ☐ and ☑ lines, which must give the
+	// same note again -- and Markdown checkboxes again once the box rows are gone.
+	it("gives the same note when a notebook with boxes syncs again unchanged, and checkboxes again once the box rows are gone", async () => {
+		const table = [...DEFAULT_SIGN_TABLE, EMPTY_BOX, TICKED_BOX];
+		const first = await syncedOnce("root-box-d", [BOXED_PAGE, "Nur Text"], table);
+		const before = await first.deps.noteStore.read(NOTE);
+
+		const again = { ...first.deps, api: notebook("root-box-d2", "hash-2"), ocrBackend: scriptedPageBackend(["read again"]) };
+		const unchanged = await runSync(again, first.index);
+		expect(again.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await first.deps.noteStore.read(NOTE)).toBe(before);
+
+		const gone = { ...again, api: notebook("root-box-d3", "hash-3"), signTable: DEFAULT_SIGN_TABLE };
+		await runSync(gone, unchanged.index);
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(gone.ocrBackend.recognize).not.toHaveBeenCalled();
+		// A crossed box comes back as [x] whichever case the model wrote: Tasks reads both the same.
+		expect(note).toContain(`### ${LINK}\n\n- [ ] Angebot prüfen\n- [x] Bericht\n- [x] Rechnung\n`);
+		// The open box gives no task now. The done ones stay, as every done line the new reading no longer
+		// gives does (ticket 05): a tick is never lost while Actions runs for the note.
+		expect(note).toContain(`## Actions\n- [x] Bericht ${LINK}\n- [x] Rechnung ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
 });

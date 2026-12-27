@@ -107,6 +107,32 @@ export const EMPTY_BOX = "☐";
 export const TICKED_BOX = "☑";
 const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
 
+// Each box with the Markdown checkbox line the prompt has the model write for it: empty, or ticked or
+// crossed. Read back, a box becomes the checkbox on the right.
+const BOX_FORMS: readonly { box: string; checkbox: RegExp; back: RegExp; written: string }[] = [
+	{ box: EMPTY_BOX, checkbox: /^([ \t]*)- \[ \] /gmu, back: /^([ \t]*)☐ /gmu, written: "- [ ] " },
+	{ box: TICKED_BOX, checkbox: /^([ \t]*)- \[[xX]\] /gmu, back: /^([ \t]*)☑ /gmu, written: "- [x] " },
+];
+
+/**
+ * A page's text as the note shows it under a sign table: each drawn box whose box is a sign of the table
+ * written as that box (`☐ text`, `☑ text`) rather than as a Markdown checkbox, so the Tasks plugin lists
+ * the task once, from the Actions block, where ticking is safe. A box the table does not hold stays a
+ * checkbox, as it always was.
+ */
+export function withBoxes(text: string, table: readonly SignRow[]): string {
+	return BOX_FORMS.filter(({ box }) => table.some((row) => row.sign === box)).reduce((boxed, { box, checkbox }) => boxed.replace(checkbox, `$1${box} `), text);
+}
+
+/**
+ * {@link withBoxes} undone: the text as the model wrote it, a crossed box as `[x]`. What a page kept from
+ * the note is read back as, so the page is the same whatever the table held when the note was written,
+ * and a box row taken out of the table turns its lines back into checkboxes.
+ */
+export function withoutBoxes(text: string): string {
+	return BOX_FORMS.reduce((plain, { back, written }) => plain.replace(back, `$1${written}`), text);
+}
+
 /**
  * The signs of a sign table the Actions prompt names after the measured list, in table order: every
  * sign the list does not name already, boxes left out. None for the default table.

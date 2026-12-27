@@ -31,7 +31,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, addedSigns, DEFAULT_SIGN_TABLE, type PageMoves, readActions, renderActions, type SignRow } from "./actions";
+import { actionItems, addedSigns, DEFAULT_SIGN_TABLE, type PageMoves, readActions, renderActions, type SignRow, withBoxes, withoutBoxes } from "./actions";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -626,7 +626,9 @@ async function reusablePageTranscripts(
 		}));
 
 	const content = await noteStore.read(row.notePath);
-	return reusableTranscripts({ with: row.transcribedWith, pages: row.transcribedPages }, fingerprint, content && readTranscript(content), candidates);
+	const reusable = reusableTranscripts({ with: row.transcribedWith, pages: row.transcribedPages }, fingerprint, content && readTranscript(content), candidates);
+	// As the model wrote it: the boxes the note shows under a sign table are this write's to choose again.
+	return new Map([...reusable].map(([id, text]) => [id, withoutBoxes(text)]));
 }
 
 /** Raw error text for `SyncResult.skipErrors` -- the same shape main.ts records for a whole-sync failure. */
@@ -1518,6 +1520,8 @@ async function writeUnit(
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
 	const transcriptHighlights = params.transcriptHighlights;
+	// The pages as the note shows them: under Actions, a drawn box the sign table holds is written as that box.
+	const pages = actions ? (ocr.pages?.map((page) => ({ ...page, text: withBoxes(page.text, signTable) })) ?? null) : ocr.pages;
 	const fields: NoteFields = {
 		docId: params.docId,
 		pageId: params.pageId,
@@ -1526,7 +1530,7 @@ async function writeUnit(
 		source: params.source,
 		embedPath,
 		highlights: params.highlights,
-		transcript: renderTranscript(embedPath, ocr.pages, ocr.text, { highlights: transcriptHighlights, unitPages: params.unitPages }),
+		transcript: renderTranscript(embedPath, pages, ocr.text, { highlights: transcriptHighlights, unitPages: params.unitPages }),
 		digest: params.digest,
 		// The Obsidian half completes first, always (spec §3.4): write-back runs after this note is
 		// written, so its line and its per-quote links can only be in the note the second write makes.
@@ -1539,7 +1543,7 @@ async function writeUnit(
 			? (params.keepActions ??
 				renderActions(
 					embedPath,
-					actionItems(ocr.pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, signTable),
+					actionItems(pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, signTable),
 					readActions(previousText),
 					pageMoves(params.previous, params.ocrPages),
 				))
