@@ -2429,6 +2429,10 @@ describe("the Tagged Sync Pro section", () => {
 
 		const trial = draw((await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } })).tab);
 		expect(toggle(trial, "Actions")).toMatchObject({ disabled: false, value: false });
+		// What it does, and nothing about when: the question asked on switching it on says that (ticket 11).
+		expect(row(trial, "Actions").desc).toBe(
+			"Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event.",
+		);
 	});
 
 	it("remembers Actions switched on", async () => {

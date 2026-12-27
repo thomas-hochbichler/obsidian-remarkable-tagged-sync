@@ -159,7 +159,7 @@
   scenarios:
     - id: L5.1
       scenario: The Tagged Sync Pro group is drawn for a free vault and for a running trial
-      expect: "A free vault sees \"Actions (Pro)\" off and disabled, with one sentence on what it does; a trial sees \"Actions\" off and enabled -- shown, never hidden, as Frontmatter properties is"
+      expect: "A free vault sees \"Actions (Pro)\" off and disabled, with one sentence on what it does; a trial sees \"Actions\" off and enabled, with what it does and nothing about when it applies -- shown, never hidden, as Frontmatter properties is"
       layer: unit
       file: src/settings-tab.test.ts
       test: "the Tagged Sync Pro section > offers Actions off by default, shut with its sentence to a free vault and open to a trial"
