@@ -781,7 +781,8 @@ export default class TaggedSyncPlugin extends Plugin {
 					// touching what is already in the vault -- a sync that keeps working, minus the Pro part.
 					frontmatter: frontmatterOn,
 					// Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and
-					// a lapsed licence reads pages with today's prompt and writes no block.
+					// a lapsed licence reads pages with today's prompt and writes no new block: a note that has one
+					// keeps it as last written, with a line saying since when it no longer updates.
 					actions: actionsOn(this.data.actions, this.entitlement()),
 					// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
 					dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
