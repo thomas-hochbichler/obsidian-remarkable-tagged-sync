@@ -25,6 +25,7 @@ import {
 	type ActionKind,
 	actionsAllowed,
 	actionsHeading,
+	actionsHeadingRefusal,
 	DEFAULT_ACTIONS_HEADING,
 	DEFAULT_SIGN_TABLE,
 	EMPTY_BOX,
@@ -144,7 +145,7 @@ const SIGN_KEEPING_NOTICE: Record<SignKeeping, { name: string; desc: string }> =
 };
 
 /** The text keys: saved through one debounce, as their fields always were (spec §2.3). */
-const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder", "zotero.sendTag", "vaultSend.folder", "actionsHeading"]);
+const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder", "zotero.sendTag", "vaultSend.folder"]);
 
 /** What a typed or picked key stores (spec §6.1, §6.4, §7). */
 const SET_RULES: Record<string, (typed: string) => unknown> = {
@@ -157,9 +158,6 @@ const SET_RULES: Record<string, (typed: string) => unknown> = {
 	"zotero.folder": (typed) => typed.trim() || DEFAULT_SEND_FOLDER,
 	"zotero.sendTag": (typed) => typed.trim(),
 	"vaultSend.folder": (typed) => typed.trim() || DEFAULT_VAULT_SEND_FOLDER,
-	// Blank, or a heading the note's own sections use, is the default: a section needs a name the
-	// read-back cannot take for the transcript's.
-	actionsHeading: (typed) => actionsHeading(typed),
 };
 
 /**
@@ -749,13 +747,38 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			desc: `How to read a date like 5/1, when both numbers could be the month. ${found}${system.region ? "" : " Your system shows only its language here, not its region."}`,
 			control: { type: "dropdown", key: "dateOrder", options: DATE_ORDER_CHOICES, disabled: !actionsUnlocked },
 		});
-		items.push({
-			name: actionsUnlocked ? "Actions heading" : "Actions heading (Pro)",
-			desc: "The heading of the section that lists the tasks. A note takes a new heading the next time its notebook changes.",
-			control: { type: "text", key: "actionsHeading", placeholder: DEFAULT_ACTIONS_HEADING, disabled: !actionsUnlocked },
-		});
+		items.push(this.actionsHeadingItem(actionsUnlocked));
 		items.push(...this.signTableItems(actionsUnlocked));
 		return { type: "group", heading: "Tagged Sync Pro", cls: "tagged-sync-group-pro", items };
+	}
+
+	/**
+	 * The heading of the Actions block (Actions spec, ticket 08). A render row, not a text control, so it can
+	 * say why a heading is not taken, as the sign table does: a blank one, one over two lines, or one a
+	 * section of the note has already is stored as the default (`actionsHeading`), and the row says so
+	 * until the field holds a heading it takes.
+	 */
+	private actionsHeadingItem(unlocked: boolean): SettingDefinition {
+		const name = unlocked ? "Actions heading" : "Actions heading (Pro)";
+		const desc = "The heading of the section that lists the tasks. A note takes a new heading the next time its notebook changes.";
+		return {
+			name,
+			desc,
+			render: this.guarded(name, (setting) => {
+				setting.setDisabled(!unlocked);
+				setting.addText((text) =>
+					text
+						.setPlaceholder(DEFAULT_ACTIONS_HEADING)
+						.setValue(this.plugin.data.actionsHeading)
+						.setDisabled(!unlocked)
+						.onChange((typed) => {
+							this.plugin.data.actionsHeading = actionsHeading(typed);
+							setting.setDesc(actionsHeadingRefusal(typed) ?? desc);
+							this.persistTyped();
+						}),
+				);
+			}),
+		};
 	}
 
 	/**

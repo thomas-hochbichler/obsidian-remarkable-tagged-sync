@@ -2419,7 +2419,7 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
 			{ name: "Not available with your backend", kind: "text", shown: true },
 			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
-			{ name: "Actions heading (Pro)", kind: "text", key: "actionsHeading", shown: true },
+			{ name: "Actions heading (Pro)", kind: "render", shown: true },
 			{ name: "Sign table (Pro)", kind: "render", shown: true },
 			{ name: "Sign 1", kind: "render", shown: true },
 			{ name: "Sign 2", kind: "render", shown: true },
@@ -3047,5 +3047,24 @@ describe("the sign table and the Actions heading", () => {
 		// A blank heading is the default again, not a section without a name.
 		field(drawn, "Actions heading").type("  ");
 		expect(plugin.data.actionsHeading).toBe("Actions");
+	});
+
+	// Like the table's refusals: a heading the section cannot have is not taken silently. The row says why,
+	// and that the section is headed Actions meanwhile, until the field holds a heading it takes.
+	it("says next to the heading field why a heading is not taken, and what the section is headed instead", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const heading = row(draw(tab), "Actions heading");
+		const said = () => heading.setting.desc;
+		const usual = "The heading of the section that lists the tasks. A note takes a new heading the next time its notebook changes.";
+		expect(said()).toBe(usual);
+
+		heading.setting.texts[0].type("Transcript");
+		expect([said(), plugin.data.actionsHeading]).toEqual(["The note already has a section headed Transcript, so this one is headed Actions.", "Actions"]);
+		heading.setting.texts[0].type("Erste\nZweite");
+		expect([said(), plugin.data.actionsHeading]).toEqual(["A heading has one line, so the section is headed Actions.", "Actions"]);
+		heading.setting.texts[0].type(" ");
+		expect([said(), plugin.data.actionsHeading]).toEqual(["A blank heading is the default, Actions.", "Actions"]);
+		heading.setting.texts[0].type("Aufgaben");
+		expect([said(), plugin.data.actionsHeading]).toEqual([usual, "Aufgaben"]);
 	});
 });

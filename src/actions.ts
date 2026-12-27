@@ -91,11 +91,22 @@ export const DEFAULT_ACTIONS_HEADING = "Actions";
 // block above it headed the same would be read as that section.
 const SECTION_HEADINGS: readonly string[] = ["transcript", "digest", "highlights"];
 
-/** The heading a typed or stored one stands for: itself trimmed, or the default for a blank one, one over two lines, or a section's own. */
+/**
+ * Why a typed heading is not taken, saying what the section is headed instead, or null when it is: a
+ * blank one, one over two lines, or a heading a section of the note has already.
+ */
+export function actionsHeadingRefusal(typed: string): string | null {
+	const heading = typed.trim();
+	if (heading === "") return `A blank heading is the default, ${DEFAULT_ACTIONS_HEADING}.`;
+	if (heading.includes("\n")) return `A heading has one line, so the section is headed ${DEFAULT_ACTIONS_HEADING}.`;
+	if (SECTION_HEADINGS.includes(heading.toLowerCase())) return `The note already has a section headed ${heading}, so this one is headed ${DEFAULT_ACTIONS_HEADING}.`;
+	return null;
+}
+
+/** The heading a typed or stored one stands for: itself trimmed, or the default for one {@link actionsHeadingRefusal} refuses. */
 export function actionsHeading(value: unknown): string {
 	const heading = typeof value === "string" ? value.trim() : "";
-	if (heading === "" || heading.includes("\n") || SECTION_HEADINGS.includes(heading.toLowerCase())) return DEFAULT_ACTIONS_HEADING;
-	return heading;
+	return actionsHeadingRefusal(heading) === null ? heading : DEFAULT_ACTIONS_HEADING;
 }
 
 /**
