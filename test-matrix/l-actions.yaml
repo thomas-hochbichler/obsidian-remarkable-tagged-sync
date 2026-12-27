@@ -433,3 +433,36 @@
       layer: vault
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine the system's date order under Automatic, and the one the user set otherwise"
+
+- feature: L9
+  name: The user's own sign table, boxes and the Actions heading
+  code: src/actions.ts
+  tier: pro
+  scenarios:
+    - id: L9.1
+      scenario: A notebook synced with the default table changes on its first page after "! → Open task → wichtig" was added to the table, and the reader returns "! Steuer machen" for that page
+      expect: The reader is asked with the added sign ({ actions, signs ["!"] }) on the next run, no reload in between; the block lists "- [ ] Steuer machen [[…]] #wichtig" after the page's other task
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > reads the next page with a sign added to the table, and gives its lines the row's tag"
+
+    - id: L9.2
+      scenario: "With \"@ → Open task → followup\" in the table, a page reads \"@Ben Angebot einholen\", \"@ Ben: Angebot\", \"Xylophon kaufen\" and \"xylophon stimmen\""
+      expect: "\"- [ ] @Ben Angebot einholen [[…]] #followup\" (glued, the sign kept in the text) and \"- [ ] Ben: Angebot [[…]] #followup\"; neither X line gives an item, as X and its reading x have letters"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > counts a sign without letters glued to its word, keeping it in the text, and never one with letters"
+
+    - id: L9.3
+      scenario: "A table with \"!\" (#wichtig), \"!!\" (#dringend) and \"->\" (done) reads \"!! Steuer machen\", \"! Rechnung schreiben\" and \"-> Bericht abgegeben\""
+      expect: "\"!!\" wins over \"!\" glued to \"!\"; the two-character sign \"->\" counts with its space: open #dringend, open #wichtig, done"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > matches the longest sign first, and a sign of two characters with a space after it"
+
+    - id: L9.4
+      scenario: A Pro vault with Actions on syncs, then its sign table is changed in data.json and it syncs again, the plugin not reloaded
+      expect: The engine is handed the default table on the first run and the edited table on the second
+      layer: vault
+      file: src/frontmatter-toggle.test.ts
+      test: "the Actions gate on the sync itself > hands the engine the sign table as it stands when the run starts"

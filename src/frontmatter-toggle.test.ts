@@ -47,7 +47,7 @@ vi.mock("./frontmatter-pass", () => ({
 }));
 
 const engine = vi.hoisted(() => ({
-	deps: null as { frontmatter?: boolean; actions?: boolean; dateOrder?: string } | null,
+	deps: null as { frontmatter?: boolean; actions?: boolean; dateOrder?: string; signTable?: unknown } | null,
 	/** Held open so a test can flip the toggle while a run really is in flight. */
 	release: null as (() => void) | null,
 }));
@@ -55,7 +55,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sync-engine")>();
 	return {
 		...actual,
-		runSync: async (deps: { frontmatter?: boolean; actions?: boolean; dateOrder?: string }, index: unknown) => {
+		runSync: async (deps: { frontmatter?: boolean; actions?: boolean; dateOrder?: string; signTable?: unknown }, index: unknown) => {
 			engine.deps = deps;
 			if (engine.release === null) await new Promise<void>((resolve) => (engine.release = resolve));
 			return {
@@ -321,6 +321,24 @@ describe("the Actions gate on the sync itself", () => {
 		engine.release = () => {};
 		await off.syncNow();
 		expect(engine.deps?.actions).toBe(false);
+	});
+
+	// Ticket 08: the table is read at each run, so an edit in the settings reaches the next page read
+	// without a reload of the plugin.
+	it("hands the engine the sign table as it stands when the run starts", async () => {
+		const plugin = await pluginWith({ actions: true });
+		engine.release = () => {};
+		await plugin.syncNow();
+		expect(engine.deps?.signTable).toEqual([
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "X", kind: "done", tag: null },
+			{ sign: "○", kind: "open", tag: "#event" },
+		]);
+
+		const edited = [{ sign: "!", kind: "open", tag: "#wichtig" }];
+		plugin.data.signTable = edited;
+		await plugin.syncNow();
+		expect(engine.deps?.signTable).toEqual(edited);
 	});
 
 	// "Automatic" is turned into the system's order once per run, so the engine never reads `navigator`.

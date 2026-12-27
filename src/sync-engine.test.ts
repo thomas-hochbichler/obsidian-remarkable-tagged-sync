@@ -47,7 +47,7 @@ import { OffOcrBackend } from "./off-ocr-backend";
 import { addTextLayer, type LayerReader } from "./text-layer";
 import { UnavailableOcrBackend, type VisionBatchResult, VisionOcrBackend } from "./vision-ocr-backend";
 import { applySyncMarks, type StoredVaultSends } from "./vault-sends";
-import { actionsOn } from "./actions";
+import { actionsOn, DEFAULT_SIGN_TABLE, type SignRow } from "./actions";
 import type { Entitlement } from "./licence-state";
 
 // The real pipeline runs in every test but one: every partial failure inside it is deliberately
@@ -8253,5 +8253,65 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 
 		expect(result.editedNotesSkipped).toBe(0);
 		expect(result.notesWritten).toBe(1);
+	});
+});
+
+describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
+	const NOTE = "Target/Notebook.md";
+	const EMBED = "tagged-sync/attachments/doc-1.pdf";
+	const LINK = `[[${EMBED}#page=1|Page 1]]`;
+	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+	const FIRST = { "page-a": "h-a", "page-b": "h-b" };
+	/** The tablet after a line was added on the first page: only that page is read again. */
+	const INKED = { "page-a": "h-a2", "page-b": "h-b" };
+	const BANG: SignRow = { sign: "!", kind: "open", tag: "#wichtig" };
+
+	/** A two-page notebook: a later sync changes the document and only the pages it names. */
+	function notebook(rootHash: string, hash: string, pages: Record<string, string> = FIRST) {
+		return fakeApi({
+			rootHash,
+			entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
+			pageHashesByDoc: { "doc-1": pages },
+		});
+	}
+
+	/** One sync of the notebook as first seen, Actions on for a Pro vault, with `table` as the sign table. */
+	async function syncedOnce(rootHash: string, answers: (string | null)[], table: readonly SignRow[] = DEFAULT_SIGN_TABLE) {
+		const deps = { ...baseDeps(notebook(rootHash, "hash-1"), { sync: "Target" }), ocrBackend: scriptedPageBackend(answers), actions: actionsOn(true, PRO), signTable: table };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		return { deps, index: synced.index };
+	}
+
+	// The settings hand the engine the table once per run (main.ts), so the next run already reads with it.
+	it("reads the next page with a sign added to the table, and gives its lines the row's tag", async () => {
+		const first = await syncedOnce("root-table-a", ["• Fundament ausmessen", "Nur Text"]);
+
+		const again = { ...first.deps, api: notebook("root-table-a2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n! Steuer machen"]), signTable: [...DEFAULT_SIGN_TABLE, BANG] };
+		await runSync(again, first.index);
+
+		expect((again.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls[0].slice(2)).toEqual(["page", { actions: true, signs: ["!"] }]);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`- [ ] Fundament ausmessen ${LINK}\n- [ ] Steuer machen ${LINK} #wichtig\n`);
+	});
+
+	// A sign without letters counts glued to the word after it, and stays in the text then: the name stays
+	// searchable. A sign with letters never counts glued, and neither does what a model writes for it.
+	it("counts a sign without letters glued to its word, keeping it in the text, and never one with letters", async () => {
+		const followup: SignRow = { sign: "@", kind: "open", tag: "#followup" };
+		const first = await syncedOnce("root-table-b", ["@Ben Angebot einholen\n@ Ben: Angebot\nXylophon kaufen\nxylophon stimmen", "Nur Text"], [...DEFAULT_SIGN_TABLE, followup]);
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] @Ben Angebot einholen ${LINK} #followup\n- [ ] Ben: Angebot ${LINK} #followup\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// Matching is by the whole sign with a space after it, the longest first: "!!" is not "!" glued to "!".
+	it("matches the longest sign first, and a sign of two characters with a space after it", async () => {
+		const table: SignRow[] = [BANG, { sign: "!!", kind: "open", tag: "#dringend" }, { sign: "->", kind: "done", tag: null }];
+		const first = await syncedOnce("root-table-c", ["!! Steuer machen\n! Rechnung schreiben\n-> Bericht abgegeben", "Nur Text"], table);
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Steuer machen ${LINK} #dringend\n- [ ] Rechnung schreiben ${LINK} #wichtig\n- [x] Bericht abgegeben ${LINK}\n<!-- tagged-sync:actions-end -->`,
+		);
 	});
 });

@@ -785,6 +785,8 @@ export default class TaggedSyncPlugin extends Plugin {
 					actions: actionsOn(this.data.actions, this.entitlement()),
 					// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
 					dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
+					// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
+					signTable: this.data.signTable,
 					// Absent for a vault with no Zotero connection it may use, and that absence means the
 					// sync runs exactly as it did before this feature existed. Present for a free vault with
 					// a zotero.org key: it links and names the paper, and the pass itself skips the write

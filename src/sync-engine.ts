@@ -31,7 +31,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, type PageMoves, readActions, renderActions } from "./actions";
+import { actionItems, addedSigns, DEFAULT_SIGN_TABLE, type PageMoves, readActions, renderActions, type SignRow } from "./actions";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -376,6 +376,11 @@ export interface SyncDeps {
 	 * already turned "Automatic" into the system's order (`dateOrderFor`). Day first when absent.
 	 */
 	dateOrder?: DateOrder;
+	/**
+	 * The user's sign table (`TaggedSyncData.signTable`), read by the caller once per run: its own signs
+	 * reach the prompt, its rows the extraction. The default table when absent.
+	 */
+	signTable?: readonly SignRow[];
 	/** Injectable clock -- returns the current time as an ISO string. */
 	now: () => string;
 	/**
@@ -1469,19 +1474,22 @@ async function recordForReadwise(
 
 /** Reads the unit, then writes the attachment + note (via `write`) and builds the index row for one produced note (notebook- or page-granularity). Rendering is the caller's job -- see the fileType branch in `runSync`. */
 async function writeUnit(
-	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions" | "dateOrder"> & { attachmentsFolder: string; newNoteId: () => string },
+	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions" | "dateOrder" | "signTable"> & { attachmentsFolder: string; newNoteId: () => string },
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
 	// Actions are a notebook's alone (`pdfBacked`).
 	const actions = deps.actions === true && !params.pdfBacked;
+	const signTable = deps.signTable ?? DEFAULT_SIGN_TABLE;
+	// The table's own signs go into the prompt after the measured ones; the default table adds none.
+	const signs = actions ? addedSigns(signTable) : [];
 	const ocr: UnitOcr =
 		params.keepTranscript !== undefined
 			? // No OCR ran, so there is no fingerprint to stamp and nothing to store. A render-bump-only
 				// rebuild therefore leaves the store as it was, and the notebook's next real change does
 				// its one catch-up round (ticket 03).
 				{ status: "ok", warnings: [], pages: null, text: params.keepTranscript, readPages: [] }
-			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, { actions });
+			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, signs.length === 0 ? { actions } : { actions, signs });
 	// Once, after the transcript and before the empty-block check below: the transcript is what the
 	// render carries as its text layer.
 	let pdfBytes = params.pdfBytes;
@@ -1531,7 +1539,7 @@ async function writeUnit(
 			? (params.keepActions ??
 				renderActions(
 					embedPath,
-					actionItems(ocr.pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }),
+					actionItems(ocr.pages, { yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, signTable),
 					readActions(previousText),
 					pageMoves(params.previous, params.ocrPages),
 				))
@@ -2376,7 +2384,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const { api, tagRouter, now, ocrBackend } = deps;
 	const attachmentsFolder = deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER;
 	const newNoteId = deps.newNoteId ?? (() => crypto.randomUUID());
-	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions, dateOrder: deps.dateOrder };
+	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions, dateOrder: deps.dateOrder, signTable: deps.signTable };
 	const report = deps.onProgress ?? (() => {});
 	const shouldStop = deps.shouldStop ?? (() => false);
 

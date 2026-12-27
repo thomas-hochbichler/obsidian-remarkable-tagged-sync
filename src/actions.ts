@@ -115,9 +115,36 @@ export function addedSigns(table: readonly SignRow[]): string[] {
 	return table.map((row) => row.sign).filter((sign) => !MEASURED_SIGNS.includes(sign) && !BOXES.includes(sign));
 }
 
-/** Whether a line's first token is this row's sign, as drawn or as a model reads it. */
-function readsAs(row: SignRow, token: string): boolean {
-	return row.sign === token || (READINGS[row.sign] ?? []).includes(token);
+/** A sign as a line may start with it: the row's own, or what a model writes for it (`READINGS`). */
+interface SignForm {
+	readonly row: SignRow;
+	readonly sign: string;
+}
+
+/** Every form of every sign of the table, the longest first and in table order among equals: "!!" is tried before "!". */
+function signForms(table: readonly SignRow[]): SignForm[] {
+	return table
+		.flatMap((row) => [row.sign, ...(READINGS[row.sign] ?? [])].map((sign) => ({ row, sign })))
+		.sort((a, b) => [...b.sign].length - [...a.sign].length);
+}
+
+// A sign with a letter or digit in it never counts glued to a word: "Xylophon" is no done task.
+const WORDLIKE = /[\p{L}\p{N}]/u;
+
+/**
+ * The row of the table a line starts with, and the item text after it; null for a line no row counts.
+ *
+ * A line counts for a row when it starts with the row's sign and a space; the text is the rest after
+ * those spaces. Failing that, a sign without letters or digits counts glued to the next word ("@Ben"),
+ * and then stays in the text, so the name stays searchable.
+ */
+function signedBy(table: readonly SignRow[], line: string): { row: SignRow; text: string } | null {
+	const start = line.trimStart();
+	const forms = signForms(table);
+	const spaced = forms.find(({ sign }) => start.startsWith(`${sign} `));
+	if (spaced !== undefined) return { row: spaced.row, text: start.slice(spaced.sign.length).trim() };
+	const glued = forms.find(({ row, sign }) => !WORDLIKE.test(row.sign) && start.startsWith(sign) && start.length > sign.length);
+	return glued === undefined ? null : { row: glued.row, text: start.trim() };
 }
 
 /** One item of a page: what the line said after its sign, and where it was written. */
@@ -146,9 +173,8 @@ export interface ItemDates {
 	readonly firstSeen: ReadonlyMap<number, string | null>;
 }
 
-// The first token of a line and the rest after one space. A sign counts only with a space after it,
-// so "Xylophon kaufen" is no done task.
-const SIGNED_LINE = /^\s*(\S+) (.*)$/;
+// The first token of a line, when a space follows it.
+const FIRST_TOKEN = /^\s*(\S+) /;
 // A struck-through task is one the writer gave up, whatever sign it starts with: its whole text one
 // struck span. "~~a~~ und ~~b~~" is two spans with plain text between them, a task still to do.
 const STRUCK = /^~~(?:(?!~~).)+~~$/;
@@ -156,25 +182,21 @@ const STRUCK = /^~~(?:(?!~~).)+~~$/;
 // the top of the page, where its date may stand.
 const OTHER_SIGNS: readonly string[] = [">", "<", "—"];
 
-/** Whether a line starts with a sign: one of the table's, or another the writer marks lines with. */
-function signed(line: string): boolean {
-	const token = SIGNED_LINE.exec(line)?.[1];
-	return token !== undefined && (OTHER_SIGNS.includes(token) || DEFAULT_SIGN_TABLE.some((row) => readsAs(row, token)));
-}
-
 /**
- * The items of a unit's transcribed pages, in page order, by the default sign table.
+ * The items of a unit's transcribed pages, in page order, by the user's sign table.
  *
- * Code over the transcript, never a second model call. A line whose first token is a sign of the table
- * becomes an item of that row's kind and tag; every other line gives none -- `>`, `<`, `—`, a struck
- * line, a line without a sign. Only pages read successfully say anything: a failed or blank page has
- * no text, and a unit with no per-page answer (`null`) has no page to link an item to.
+ * Code over the transcript, never a second model call. A line that starts with a sign of the table
+ * (`signedBy`) becomes an item of that row's kind and tag; every other line gives none -- `>`, `<`,
+ * `—`, a struck line, a line without a sign. Only pages read successfully say anything: a failed or
+ * blank page has no text, and a unit with no per-page answer (`null`) has no page to link an item to.
  *
  * Each item's due date counts from the date written at the top of its page, else from the day the
  * plugin first saw the page. A page with neither gets due dates from absolute dates alone, their year
  * from the year anchor.
  */
-export function actionItems(pages: readonly TranscriptPage[] | null, dates: ItemDates): ActionItem[] {
+export function actionItems(pages: readonly TranscriptPage[] | null, dates: ItemDates, table: readonly SignRow[]): ActionItem[] {
+	// Whether a line starts with a sign: one of the table's, or another the writer marks lines with.
+	const signed = (line: string): boolean => signedBy(table, line) !== null || OTHER_SIGNS.includes(FIRST_TOKEN.exec(line)?.[1] ?? "");
 	const items: ActionItem[] = [];
 	for (const page of pages ?? []) {
 		if (page.status !== "ok") continue;
@@ -185,11 +207,9 @@ export function actionItems(pages: readonly TranscriptPage[] | null, dates: Item
 		const year = seen ?? dayOf(dates.yearAnchor);
 		const anchor = writtenDate(lines, signed, year, dates.order) ?? seen;
 		for (const line of lines) {
-			const match = SIGNED_LINE.exec(line);
-			if (match === null) continue;
-			const row = DEFAULT_SIGN_TABLE.find((candidate) => readsAs(candidate, match[1]));
-			const text = match[2].trim();
-			if (row === undefined || text === "" || STRUCK.test(text)) continue;
+			const match = signedBy(table, line);
+			if (match === null || match.text === "" || STRUCK.test(match.text)) continue;
+			const { row, text } = match;
 			const due = dueDate(text, anchor, year, dates.order);
 			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
 		}
