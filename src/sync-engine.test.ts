@@ -7526,6 +7526,17 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(note).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [ ] @Ben Angebot einholen [[${EMBED}#page=2|Page 2]]\n<!-- tagged-sync:actions-end -->`);
 	});
 
+	// The ticket's struck line starts with "~~•", so its first token is no sign at all; a model may as
+	// well strike only the text after the sign, and that task was given up just the same.
+	it("reads × as done, and gives no task for a line struck after its sign", async () => {
+		const deps = depsFor("root-actions-b2", ["× Rechnung bezahlt\n• ~~Gutschein einlösen~~", "Nur Text"], actionsOn(true, PRO));
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [x] Rechnung bezahlt [[${EMBED}#page=1|Page 1]]\n<!-- tagged-sync:actions-end -->`);
+	});
+
 	it("writes no block when no line is signed, nor when the reader has no answer per page", async () => {
 		// A blank line, a single word and a sign with nothing after it are no task either; a page that
 		// could not be read has no lines at all.

@@ -77,6 +77,13 @@
       file: src/sync-engine.test.ts
       test: "Actions (Pro, Actions spec ticket 04) > keeps a name after the sign in the task, and takes no word that merely starts with X"
 
+    - id: L3.8
+      scenario: "A page holds a done task drawn as × and a task struck after its sign (• ~~Gutschein einlösen~~)"
+      expect: "The × line is a done task; the struck one gives no item, though its first token is a sign of the table"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > reads × as done, and gives no task for a line struck after its sign"
+
     - id: L3.3
       scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or the reader answers with one flat text and nothing per page"
       expect: The note gets no block and no Actions heading; the flat text is still the transcript
