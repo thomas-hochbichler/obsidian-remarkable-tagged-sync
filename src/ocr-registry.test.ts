@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRegisteredOcrBackend, ocrBackendEntries, ocrBackendEntry, type OcrBackendEntry } from "./ocr-registry";
+import { isRegisteredOcrBackend, ocrBackendEntries, ocrBackendEntry, type OcrBackendEntry, selectedKeepsSigns } from "./ocr-registry";
 import "./vision-register";
 
 describe("the free registry", () => {
@@ -41,6 +41,16 @@ describe("the free registry", () => {
 	// free in every sense: no money, and nothing worth interrupting a background sync over.
 	it("asks for no background consent, on either backend", () => {
 		expect(ocrBackendEntries().every((entry) => !entry.needsBackgroundConsent)).toBe(true);
+	});
+});
+
+// Actions spec ticket 10: what the settings notice and "Copy diagnostics" say about the selected backend.
+// That the blob reaches the entry is the settings tab's test, with a backend that reads it.
+describe("selectedKeepsSigns", () => {
+	it("asks the selected entry, with or without a stored blob, and says none for an id no build registers", () => {
+		expect(selectedKeepsSigns("vision", {})).toBe("none");
+		expect(selectedKeepsSigns("vision", { vision: { anything: true } })).toBe("none");
+		expect(selectedKeepsSigns("llm-vision", { "llm-vision": {} })).toBe("none");
 	});
 });
 

@@ -487,3 +487,17 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block with the line on a rebuild for the renderer alone, with the switch off"
+
+    - id: L8.9
+      scenario: The Tagged Sync Pro group is drawn for a trial with a backend that answers measured, with Ollama, with Apple Vision, with the measured backend's settings naming another model, and for a free vault with Apple Vision
+      expect: "Right under the Actions switch a text row: \"Measured with your backend\", \"Not measured with your backend\" (it depends on the model you name) or \"Not available with your backend\" (naming the downloaded Qwen3-VL-8B, your own server and a cloud provider); the other model and the free vault get \"Not available\"; every one ends with the accuracy sentence and the 61 of 61 rate"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > says under the Actions switch how far Actions goes with the selected backend, with the accuracy sentence under each"
+
+    - id: L8.10
+      scenario: The selected backend's answer is asked for Apple Vision with no stored blob and with one, and for a stored id no build registers (a downgrade)
+      expect: None each time, and no throw for the unregistered id
+      layer: unit
+      file: src/ocr-registry.test.ts
+      test: "selectedKeepsSigns > asks the selected entry, with or without a stored blob, and says none for an id no build registers"

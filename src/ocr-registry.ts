@@ -182,6 +182,16 @@ export function ocrBackendEntry(id: OcrBackendId): OcrBackendEntry | null {
 }
 
 /**
+ * What the selected backend says about keeping the signs Actions reads, asked with its own blob and
+ * without building it -- for the settings notice and "Copy diagnostics". An id no build registers runs
+ * nothing, so it keeps nothing.
+ */
+export function selectedKeepsSigns(id: OcrBackendId, blobs: Readonly<Record<string, BackendSettings>>): SignKeeping {
+	const entry = entries.get(id);
+	return entry === undefined ? "none" : entry.keepsSigns(blobs[id] ?? {});
+}
+
+/**
  * Whether a stored backend id is one this build actually has. Drives the load-time migration: a
  * retired literal, or a backend this build does not include, is coerced back to the platform default
  * rather than selecting a backend that cannot be built.

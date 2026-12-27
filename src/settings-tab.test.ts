@@ -154,6 +154,8 @@ registerOcrBackend(
 		},
 	}),
 );
+/** Keeps the signs Actions reads with one model of its blob and not with another, as the managed model does. */
+registerOcrBackend(testBackend("test-signs", { keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none") }));
 /** Declares the need and forgets the accessors -- the half-declared pair, from the tab's side. */
 registerOcrBackend(testBackend("test-half-consent", { needsBackgroundConsent: true }));
 /** Its rows cannot be drawn. */
@@ -2415,13 +2417,14 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Not active", kind: "render", shown: true },
 			{ name: "Licence key", kind: "render", shown: true },
 			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
+			{ name: "Not available with your backend", kind: "text", shown: true },
 			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
 		]);
 		expect(itemsOf(free.tab, "Tagged Sync Pro")[1]).toMatchObject({ desc: `Paste the key from your purchase page. ${MONEY_BACK_MESSAGE}`, aliases: ["license"] });
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
 
 		const bought = await tabWith({ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS) } });
-		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions", "Date order"]);
+		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions", "Not available with your backend", "Date order"]);
 	});
 
 	// Under the switch and shut to a free vault like it. "Automatic" names the order it found: the region's
@@ -2473,6 +2476,42 @@ describe("the Tagged Sync Pro section", () => {
 		expect(row(trial, "Actions").desc).toBe(
 			"Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event.",
 		);
+	});
+
+	// Actions spec ticket 10: one notice per value of the selected backend, asked with its own settings, and
+	// the same accuracy sentence under each. Shown to a free vault too: it says what Pro would do here.
+	it("says under the Actions switch how far Actions goes with the selected backend, with the accuracy sentence under each", async () => {
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } };
+		const accuracy =
+			"Handwriting recognition can misread a sign or a word, so check the items against the page. " +
+			"On invented test pages, the downloaded Qwen3-VL-8B model read 61 of 61 lines as the right kind (open task, done, no item).";
+		const under = async (saved: Record<string, unknown>, switchName = "Actions") => {
+			const items = itemsOf((await tabWith(saved)).tab, "Tagged Sync Pro");
+			const notice = items[items.findIndex((item) => item.name === switchName) + 1];
+			return { name: notice.name, kind: rowsIn([notice])[0].kind, desc: notice.desc };
+		};
+
+		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toEqual({
+			name: "Measured with your backend",
+			kind: "text",
+			desc: `Your backend is the downloaded Qwen3-VL-8B model, the one Actions was measured with. ${accuracy}`,
+		});
+		expect(await under({ ...trial, ocrBackend: "ollama" })).toEqual({
+			name: "Not measured with your backend",
+			kind: "text",
+			desc: `Actions works with your backend, but it was not measured: whether the signs are kept depends on the model you name. ${accuracy}`,
+		});
+		const none = {
+			name: "Not available with your backend",
+			kind: "text",
+			desc:
+				"Actions needs a backend that keeps the signs: the downloaded Qwen3-VL-8B model, your own server or a cloud provider. " +
+				`With this one, pages are read as before and no tasks are listed. ${accuracy}`,
+		};
+		expect(await under({ ...trial, ocrBackend: "vision" })).toEqual(none);
+		// The same backend with another model in its settings.
+		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "2b" } } })).toEqual(none);
+		expect(await under({ ocrBackend: "vision" }, "Actions (Pro)")).toEqual(none);
 	});
 
 	it("remembers Actions switched on", async () => {
