@@ -452,3 +452,38 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > reads with today's prompt and writes no block for a reader that keeps no signs, with Actions on"
+
+    - id: L8.4
+      scenario: A note has an Actions block from 27 December; on 8 January the reader is one declaring none, and a line is added on the tablet
+      expect: "The note is rewritten: the transcript has the new line, the block is as last written with \"Actions stopped updating on 2027-01-08.\" under its heading, and the new line gives no task"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block as last written, saying since when, once the reader keeps no signs; the transcript updates"
+
+    - id: L8.5
+      scenario: Pro ends (trial ended) between two syncs of a note with a block; a task in the leftover block is ticked as Tasks does it, then the tablet adds another line and a third sync runs on 15 January
+      expect: The second sync keeps the block with the stopped line; the third does not count the tick as an edit, rewrites the note with the new transcript line and keeps the block with the tick, its done date and the line dated 2027-01-08
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block the same way when Pro ends, and a tick in it does not freeze the note"
+
+    - id: L8.6
+      scenario: The user switches Actions off between two syncs of a note with a block, and the tablet adds a line
+      expect: The block stays as last written with the stopped line; the transcript has the new line
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block the same way when the switch is turned off"
+
+    - id: L8.7
+      scenario: "Actions stops for a note on 8 January (reader declaring none), a later rewrite follows on 15 January, a task is ticked, and on 22 January a measured reader reads a changed page again"
+      expect: The 15 January rewrite keeps the line dated 2027-01-08; the 22 January rewrite drops the line and rebuilds the block from the page, with the tick and its done date carried over
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the first date on a later rewrite, and rebuilds the block without the line once Actions runs again"
+
+    - id: L8.8
+      scenario: A note with a block is rebuilt for the renderer alone (stale render version, no page changed) with the switch off
+      expect: No page is read; the note is the one before, its block now carrying the stopped line dated the day of the rebuild
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block with the line on a rebuild for the renderer alone, with the switch off"

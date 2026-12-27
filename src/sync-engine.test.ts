@@ -8313,4 +8313,148 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 		expect(recognized(unmeasured.ocrBackend)).toEqual([["page", { actions: true }]]);
 		expect(await unmeasured.noteStore.read(NOTE)).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
+
+	/** The tablet after a line was added on the first page: only that page is read again. */
+	const INKED = { "page-a": "h-a2", "page-b": "h-b" };
+	const JAN_08 = "2027-01-08T12:00:00.000Z";
+	const BLOCK = `<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n- [ ] Holz bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`;
+	/** The same block once Actions stopped for the note on 8 January: as last written, with the line under its heading. */
+	const STOPPED = `<!-- tagged-sync:actions -->\n## Actions\nActions stopped updating on 2027-01-08.\n- [ ] Fundament ausmessen ${LINK}\n- [ ] Holz bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`;
+
+	/** Syncs the notebook once on 27 December, with Actions on for a Pro vault and a measured reader. */
+	async function syncedOnce(rootHash: string) {
+		const deps = {
+			...baseDeps(notebook(rootHash, "hash-1", FIRST), { sync: "Target" }),
+			ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Holz bestellen", "Nur Text"]),
+			actions: actionsOn(true, PRO),
+			now: () => DEC_27,
+		};
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).toContain(BLOCK);
+		return { deps, index: synced.index };
+	}
+
+	/**
+	 * Syncs again on 8 January (or `now`) after a line was added on the first page, which the reader
+	 * returns as `page1`. A third sync passes the second's index and a page hash of its own.
+	 */
+	function inkedAgain(
+		first: Awaited<ReturnType<typeof syncedOnce>>,
+		rootHash: string,
+		page1: string,
+		over: { actions?: boolean; keepsSigns?: SignKeeping; now?: string; index?: SyncIndex; pageHash?: string } = {},
+	) {
+		return runSync(
+			{
+				...first.deps,
+				api: notebook(rootHash, `hash-${rootHash}`, { ...INKED, "page-a": over.pageHash ?? INKED["page-a"] }),
+				ocrBackend: scriptedPageBackend([page1], over.keepsSigns),
+				actions: over.actions ?? actionsOn(true, PRO),
+				now: () => over.now ?? JAN_08,
+			},
+			over.index ?? first.index,
+		);
+	}
+
+	// Switching to Apple Vision or a smaller managed model keeps what the note had: the transcript goes
+	// on updating, the block stays as it was and says since when it no longer does.
+	it("keeps the block as last written, saying since when, once the reader keeps no signs; the transcript updates", async () => {
+		const first = await syncedOnce("root-stop-a");
+
+		const result = await inkedAgain(first, "root-stop-a2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { keepsSigns: "none" });
+
+		expect(result.notesWritten).toBe(1);
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(STOPPED);
+		expect(note).toContain("• Schalung bauen");
+		expect(note).not.toContain("- [ ] Schalung bauen");
+	});
+
+	/** Ticks a line of the note's block the way the Tasks plugin does, as Obsidian saves it. */
+	async function tick(store: NoteStore, text: string): Promise<void> {
+		const note = (await store.read(NOTE))!;
+		const line = `- [ ] ${text} ${LINK}\n`;
+		expect(note).toContain(line);
+		await store.write(NOTE, note.replace(line, `- [x] ${text} ${LINK} ✅ 2027-01-10\n`));
+	}
+
+	// The same rule when Pro ends: the block is the user's, and the edit check still finds it by its
+	// markers, so a tick in it is no edit and the next rewrite keeps it as ticked.
+	it("keeps the block the same way when Pro ends, and a tick in it does not freeze the note", async () => {
+		const first = await syncedOnce("root-stop-b");
+		const ended = actionsOn(true, { tier: "free", reason: "trial-ended" });
+		const second = await inkedAgain(first, "root-stop-b2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { actions: ended });
+		expect(await first.deps.noteStore.read(NOTE)).toContain(STOPPED);
+
+		await tick(first.deps.noteStore, "Holz bestellen");
+		const third = await inkedAgain(first, "root-stop-b3", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen\n• Dach decken", {
+			actions: ended,
+			index: second.index,
+			pageHash: "h-a3",
+			now: "2027-01-15T12:00:00.000Z",
+		});
+
+		expect(third.editedNotesSkipped).toBe(0);
+		expect(third.notesWritten).toBe(1);
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain("• Dach decken");
+		expect(note).toContain(`## Actions\nActions stopped updating on 2027-01-08.\n- [ ] Fundament ausmessen ${LINK}\n- [x] Holz bestellen ${LINK} ✅ 2027-01-10\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	it("keeps the block the same way when the switch is turned off", async () => {
+		const first = await syncedOnce("root-stop-c");
+
+		await inkedAgain(first, "root-stop-c2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { actions: actionsOn(false, PRO) });
+
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(STOPPED);
+		expect(note).toContain("• Schalung bauen");
+	});
+
+	// The line says since when, not when the note was last synced. Once Actions runs for the note again,
+	// the line goes and the block is rebuilt from the pages, the tick made meanwhile carried over.
+	it("keeps the first date on a later rewrite, and rebuilds the block without the line once Actions runs again", async () => {
+		const first = await syncedOnce("root-stop-d");
+		const second = await inkedAgain(first, "root-stop-d2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { keepsSigns: "none" });
+		const third = await inkedAgain(first, "root-stop-d3", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen\n• Dach decken", {
+			keepsSigns: "none",
+			index: second.index,
+			pageHash: "h-a3",
+			now: "2027-01-15T12:00:00.000Z",
+		});
+		expect(await first.deps.noteStore.read(NOTE)).toContain(STOPPED);
+		await tick(first.deps.noteStore, "Holz bestellen");
+
+		await inkedAgain(first, "root-stop-d4", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen\n• Dach decken", {
+			index: third.index,
+			pageHash: "h-a4",
+			now: "2027-01-22T12:00:00.000Z",
+		});
+
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).not.toContain("Actions stopped updating");
+		expect(note).toContain(
+			`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n- [x] Holz bestellen ${LINK} ✅ 2027-01-10\n- [ ] Schalung bauen ${LINK}\n- [ ] Dach decken ${LINK}\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// Found in ticket 04: a rebuild for the renderer alone (`keepTranscript`) is a rewrite too. It reads no
+	// page and keeps the transcript; with the switch off it keeps the block under the same rule.
+	it("keeps the block with the line on a rebuild for the renderer alone, with the switch off", async () => {
+		const api = notebook("root-stop-e", "hash-1", FIRST);
+		api.raw.getHash = vi.fn(async () => UNANCHORED_PAGE_BYTES);
+		const first = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Holz bestellen", "Nur Text"]), actions: actionsOn(true, PRO), now: () => DEC_27 };
+		const synced = await runSync(first, EMPTY_SYNC_INDEX);
+		const before = (await first.noteStore.read(NOTE))!;
+		expect(before).toContain(BLOCK);
+		const key = notebookSyncKey("doc-1", "sync");
+		const stale: SyncIndex = { ...synced.index, rows: { [key]: { ...synced.index.rows[key], renderVersion: RENDER_VERSION - 1 } } };
+
+		const rebuild = { ...first, ocrBackend: scriptedPageBackend(["read again"]), actions: actionsOn(false, PRO), now: () => JAN_08 };
+		const result = await runSync(rebuild, stale);
+
+		expect(result.notesWritten).toBe(1);
+		expect(rebuild.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await first.noteStore.read(NOTE)).toBe(before.replace(BLOCK, STOPPED));
+	});
 });

@@ -31,7 +31,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, type PageMoves, readActions, renderActions } from "./actions";
+import { actionItems, type PageMoves, readActions, renderActions, stoppedActions } from "./actions";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -1529,7 +1529,9 @@ async function writeUnit(
 		...(params.sent === undefined ? {} : { sent: params.sent }),
 		// From the pages as read this run or kept from the store, so an unchanged page gives the same
 		// block, with the ticks the note's block has. A render-only rebuild (`keepTranscript`) has no
-		// per-page answer to read, and keeps the block the note already has.
+		// per-page answer to read, and keeps the block the note already has. Without Actions -- a reader
+		// that keeps no signs, Pro ended, the switch off -- the block stays as last written and says since
+		// when it no longer updates, the render-only rebuild included.
 		actions: actions
 			? (params.keepActions ??
 				renderActions(
@@ -1538,7 +1540,7 @@ async function writeUnit(
 					readActions(previousText),
 					pageMoves(params.previous, params.ocrPages),
 				))
-			: "",
+			: stoppedActions(readActions(previousText), today),
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
