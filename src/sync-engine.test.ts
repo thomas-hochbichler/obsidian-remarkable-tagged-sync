@@ -8387,7 +8387,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 
 	// Each stored page remembers the prompt it was read with. A page read with today's prompt may hold a
 	// sign the model kept by chance and drop the next; only pages read for Actions give items.
-	it("lists only the pages read with the Actions prompt, and names the ones read before Actions was on", async () => {
+	it("lists only the pages read with the Actions prompt, and names the ones read while Actions was off", async () => {
 		const three = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c" };
 		const off = { ...baseDeps(notebook("root-record-a", "hash-1", three), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Schalung bestellen", "Nur Text"]), actions: false };
 		const first = await runSync(off, EMPTY_SYNC_INDEX);
@@ -8396,7 +8396,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		await runSync(on, first.index);
 
 		expect(await off.noteStore.read(NOTE)).toContain(
-			`## Actions\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read before Actions was on. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+			`## Actions\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 
@@ -8423,7 +8423,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 	});
 
 	// Both kinds of other page in one line, each by its pages: a run of pages as a range, a single page alone.
-	it("names pages read before Actions and pages read with an earlier table together, in one line", async () => {
+	it("names pages read while Actions was off and pages read with an earlier table together, in one line", async () => {
 		const four = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c", "page-d": "h-d" };
 		const off = { ...baseDeps(notebook("root-record-d", "hash-1", four), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Eins", "• Zwei", "• Drei", "• Vier"]), actions: false };
 		const first = await runSync(off, EMPTY_SYNC_INDEX);
@@ -8435,7 +8435,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 
 		expect(await off.noteStore.read(NOTE)).toContain(
 			`## Actions\n- [ ] Vier ${link(4)}\n- [ ] Fünf ${link(4)} #wichtig\n\n` +
-				"Pages 1–2 were read before Actions was on. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->",
+				"Pages 1–2 were read while Actions was off. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->",
 		);
 	});
 
@@ -8474,7 +8474,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		);
 
 		expect(await off.noteStore.read(NOTE)).toContain(
-			`<!-- tagged-sync:actions -->\n## Aufgaben\nActions stopped updating on 2027-01-08.\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read before Actions was on. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+			`<!-- tagged-sync:actions -->\n## Aufgaben\nActions stopped updating on 2027-01-08.\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read while Actions was off. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 

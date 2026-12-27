@@ -572,10 +572,10 @@
 
     - id: L9.7
       scenario: A three-page notebook synced with Actions off, then synced with Actions on after its third page changed
-      expect: "The block lists the third page's task alone and names the others: \"Pages 1–2 were read before Actions was on. Run Re-transcribe this note.\", after the tasks and a blank line"
+      expect: "The block lists the third page's task alone and names the others: \"Pages 1–2 were read while Actions was off. Run Re-transcribe this note.\", after the tasks and a blank line"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Own sign table and heading (Pro, Actions spec ticket 08) > lists only the pages read with the Actions prompt, and names the ones read before Actions was on"
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > lists only the pages read with the Actions prompt, and names the ones read while Actions was off"
 
     - id: L9.8
       scenario: A notebook synced under Actions changes on page 1 after "!" was added to the table; another changes on page 1 after only the ○ row's tag became #termin
@@ -586,10 +586,10 @@
 
     - id: L9.9
       scenario: Of a four-page notebook, pages 1–2 were read with Actions off, page 3 with the default table and page 4 again after "!" was added
-      expect: "One line: \"Pages 1–2 were read before Actions was on. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\"; the block lists page 4's tasks alone"
+      expect: "One line: \"Pages 1–2 were read while Actions was off. Page 3 was read with an earlier sign table. Run Re-transcribe this note.\"; the block lists page 4's tasks alone"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Own sign table and heading (Pro, Actions spec ticket 08) > names pages read before Actions and pages read with an earlier table together, in one line"
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > names pages read while Actions was off and pages read with an earlier table together, in one line"
 
     - id: L9.11
       scenario: A task under Actions is ticked in Obsidian (Tasks' done date), the heading is changed to "Aufgaben", and the tablet adds a line to the page
@@ -600,7 +600,7 @@
 
     - id: L9.15
       scenario: A three-page notebook read without Actions gets Actions on with the heading "Aufgaben" and a changed third page; then Actions goes off and the third page changes again on 2027-01-08
-      expect: "The block keeps \"## Aufgaben\" with \"Actions stopped updating on 2027-01-08.\" right under it, its task as last written, and the line \"Pages 1–2 were read before Actions was on. Run Re-transcribe this note.\" still at its end"
+      expect: "The block keeps \"## Aufgaben\" with \"Actions stopped updating on 2027-01-08.\" right under it, its task as last written, and the line \"Pages 1–2 were read while Actions was off. Run Re-transcribe this note.\" still at its end"
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > says under the user's heading that Actions stopped, and keeps the line about other pages at the end"

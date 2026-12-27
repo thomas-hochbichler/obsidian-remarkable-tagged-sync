@@ -355,14 +355,14 @@ export function renderActions(embedPath: string, items: readonly ActionItem[], p
 
 /**
  * The line of the block that names the note's other pages, or "" when there are none: the pages read with
- * today's prompt, before Actions was on, and the pages read with an earlier sign table. The block lists
- * no item from either, as the signs on them may not have been kept. Both can stand in the one line,
- * which ends with what brings them in.
+ * today's prompt while Actions was off -- before it was first on, or during a pause -- and the pages read
+ * with an earlier sign table. The block takes no new item from either, as the signs on them may not have
+ * been kept. Both can stand in the one line, which ends with what brings them in.
  */
-export function otherPagesLine(before: readonly number[], earlier: readonly number[]): string {
+export function otherPagesLine(whileOff: readonly number[], earlierTable: readonly number[]): string {
 	const parts = [
-		...(before.length === 0 ? [] : [`${pagesNamed(before)} read before Actions was on.`]),
-		...(earlier.length === 0 ? [] : [`${pagesNamed(earlier)} read with an earlier sign table.`]),
+		...(whileOff.length === 0 ? [] : [`${pagesNamed(whileOff)} read while Actions was off.`]),
+		...(earlierTable.length === 0 ? [] : [`${pagesNamed(earlierTable)} read with an earlier sign table.`]),
 	];
 	return parts.length === 0 ? "" : [...parts, "Run Re-transcribe this note."].join(" ");
 }

@@ -105,7 +105,7 @@ hardware the managed 8B needs, next to the feature and before the price.
 When the user turns "Actions" on, the plugin asks once whether to re-read the handwritten pages
 already synced: their count, an estimated time, that notes edited by hand are skipped, and how to
 start the re-read later. On yes it starts that re-transcription itself; on no, only new and changed
-pages get the section, and the section names the pages that were read before Actions was on.
+pages get the section, and the section names the pages that were read while Actions was off.
 
 ### When Actions stops for a note
 
