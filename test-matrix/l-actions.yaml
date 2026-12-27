@@ -515,3 +515,24 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > forgets the prompt the pages were read with when Re-transcribe reads them again"
+
+    - id: L9.12
+      scenario: A trial vault opens the settings, adds a sign, picks "!" from the palette, keeps "Open task", types the tag "wichtig", moves rows up and down, removes one, then presses Restore default
+      expect: "The default table shows as three rows (• open, X done, ○ open #event); the palette offers Other, •, X, ○, *, !, ?, @, Empty box, Ticked box and the kinds Open task and Done; each step is saved to data.json (the tag as #wichtig); the first row cannot move up nor the last down; Restore default brings back and saves the three rows"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the sign table and the Actions heading > shows the default table, and saves a sign added, moved and removed until Restore default brings it back"
+
+    - id: L9.13
+      scenario: In a trial vault's table a sign already in another row is typed and picked, an empty and a four-character sign are typed, the tags "my tag" and "2027" are typed; then "*" and "->" are typed into a new row beside "•", "Other" is picked, and the tags "#termin" and a blank one are typed
+      expect: "Each refused value is not saved and its row says why (one sign in two rows, empty, three characters at most, a tag of one word and not only digits); • and * both as an open task without a tag are taken, and * shows \"Not measured\"; the palette follows a typed sign (Other for one outside it), picking Other changes nothing; #termin is stored as typed and a blank tag as none"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the sign table and the Actions heading > refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag"
+
+    - id: L9.14
+      scenario: A free vault and a trial vault with "!", an empty box and "->" in the table open the settings; the trial types a heading, then a blank one
+      expect: "Free: the table's buttons and every part of each sign row are disabled, and the heading field shows Actions, disabled. Trial: the heading defaults to Actions; the ! row says \"Not measured\", the • and box rows say nothing; the -> row's palette shows Other, its field ->; a typed heading is kept, a blank one is Actions again"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the sign table and the Actions heading > shuts the table to a free vault, defaults the heading to Actions, and marks a sign the measurement did not cover"

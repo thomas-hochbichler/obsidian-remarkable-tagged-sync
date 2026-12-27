@@ -2415,12 +2415,17 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Licence key", kind: "render", shown: true },
 			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
 			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
+			{ name: "Actions heading (Pro)", kind: "text", key: "actionsHeading", shown: true },
+			{ name: "Sign table (Pro)", kind: "render", shown: true },
+			{ name: "Sign 1", kind: "render", shown: true },
+			{ name: "Sign 2", kind: "render", shown: true },
+			{ name: "Sign 3", kind: "render", shown: true },
 		]);
 		expect(itemsOf(free.tab, "Tagged Sync Pro")[1]).toMatchObject({ desc: `Paste the key from your purchase page. ${MONEY_BACK_MESSAGE}`, aliases: ["license"] });
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
 
 		const bought = await tabWith({ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS) } });
-		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions", "Date order"]);
+		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions", "Date order", "Actions heading", "Sign table", "Sign 1", "Sign 2", "Sign 3"]);
 	});
 
 	// Under the switch and shut to a free vault like it. "Automatic" names the order it found: the region's
@@ -2464,13 +2469,13 @@ describe("the Tagged Sync Pro section", () => {
 	it("offers Actions off by default, shut with its sentence to a free vault and open to a trial", async () => {
 		const free = draw((await tabWith()).tab);
 		expect(toggle(free, "Actions (Pro)")).toMatchObject({ disabled: true, value: false });
-		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page (• open, X done, ○ event) at the top of its note.");
+		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page at the top of its note, by signs you choose.");
 
 		const trial = draw((await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } })).tab);
 		expect(toggle(trial, "Actions")).toMatchObject({ disabled: false, value: false });
 		// What it does, and nothing about when: the question asked on switching it on says that (ticket 11).
 		expect(row(trial, "Actions").desc).toBe(
-			"Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event.",
+			"Lists the tasks you marked on a handwritten page at the top of its note, by the signs in the sign table below.",
 		);
 	});
 
@@ -2762,5 +2767,158 @@ describe("what the paste field says about each answer", () => {
 		// separate at all: for the stored state they are identical.
 		expect(await activateWith("withdrawn")).not.toContain(WRONG_KEY_MESSAGE);
 		expect(WITHDRAWN_KEY_MESSAGE).not.toContain("typo");
+	});
+});
+
+// Actions spec, ticket 08: the user's own notation, under the Actions switch and shut with it. Each row
+// of the table is a row of the screen: the sign (from the palette or typed), the kind, the tag, and
+// buttons to move or remove it. A refused edit is not saved and says why on its row.
+describe("the sign table and the Actions heading", () => {
+	const TRIAL = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() } };
+	const DEFAULT_TABLE = [
+		{ sign: "•", kind: "open", tag: null },
+		{ sign: "X", kind: "done", tag: null },
+		{ sign: "○", kind: "open", tag: "#event" },
+	];
+
+	/** One row of the table as drawn: what its sign field, kind dropdown and tag field hold. */
+	function signRows(drawn: Drawn[]): [string, string, string][] {
+		return section(drawn, "Tagged Sync Pro")
+			.filter((item): item is Extract<Drawn, { kind: "row" }> => item.kind === "row" && /^Sign \d+$/.test(item.name))
+			.map(({ setting }) => [setting.texts[0].value, setting.dropdowns[1].value, setting.texts[1].value]);
+	}
+	/** The parts of row `n`: the palette, the sign field, the kind, the tag field, and up, down, remove. */
+	function signRow(drawn: Drawn[], n: number) {
+		const { setting, desc } = row(drawn, `Sign ${n}`);
+		const [palette, kind] = setting.dropdowns;
+		const [sign, tag] = setting.texts;
+		const [up, down, remove] = setting.extraButtons;
+		return { setting, desc: () => setting.desc || desc, palette, kind, sign, tag, up, down, remove };
+	}
+
+	it("shows the default table, and saves a sign added, moved and removed until Restore default brings it back", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const drawn = draw(tab);
+		expect(signRows(drawn)).toEqual([
+			["•", "open", ""],
+			["X", "done", ""],
+			["○", "open", "#event"],
+		]);
+		expect(signRow(drawn, 1).palette.options).toEqual({ "": "Other", "•": "•", X: "X", "○": "○", "*": "*", "!": "!", "?": "?", "@": "@", "☐": "Empty box", "☑": "Ticked box" });
+		expect(signRow(drawn, 1).kind.options).toEqual({ open: "Open task", done: "Done" });
+
+		// A new row takes the first sign of the palette the table does not have yet, as an open task.
+		await buttons(drawn, "Sign table")[0].click();
+		expect(buttons(drawn, "Sign table").map((button) => button.text)).toEqual(["Add a sign", "Restore default"]);
+		await settle();
+		let added = signRow(draw(tab), 4);
+		added.palette.pick("!");
+		await settle();
+		added = signRow(draw(tab), 4);
+		added.kind.pick("open");
+		added.tag.type("wichtig");
+		await settle();
+		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "!", kind: "open", tag: "#wichtig" }]);
+		expect(signRows(draw(tab))[3]).toEqual(["!", "open", "#wichtig"]);
+
+		await signRow(draw(tab), 4).up.click();
+		await settle();
+		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["•", "X", "!", "○"]);
+		await signRow(draw(tab), 1).down.click();
+		await settle();
+		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["X", "•", "!", "○"]);
+		await signRow(draw(tab), 2).remove.click();
+		await settle();
+		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["X", "!", "○"]);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual([DEFAULT_TABLE[1], { sign: "!", kind: "open", tag: "#wichtig" }, DEFAULT_TABLE[2]]);
+		// The first row cannot go up, nor the last down.
+		const moved = draw(tab);
+		expect([signRow(moved, 1).up.disabled, signRow(moved, 1).down.disabled, signRow(moved, 3).down.disabled]).toEqual([true, false, true]);
+
+		await buttons(draw(tab), "Sign table")[1].click();
+		await settle();
+		expect(signRows(draw(tab))).toEqual([
+			["•", "open", ""],
+			["X", "done", ""],
+			["○", "open", "#event"],
+		]);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual(DEFAULT_TABLE);
+	});
+
+	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const first = signRow(draw(tab), 1);
+
+		first.sign.type("X");
+		expect(first.setting.desc).toBe("X is already the sign of another row.");
+		first.sign.type("");
+		expect(first.setting.desc).toBe("A sign cannot be empty.");
+		first.sign.type("!!!!");
+		expect(first.setting.desc).toBe("A sign has three characters at most.");
+		first.tag.type("my tag");
+		expect(first.setting.desc).toBe("A tag is one word of letters, digits, _, - or /, and not only digits.");
+		first.tag.type("2027");
+		expect(first.setting.desc).toBe("A tag is one word of letters, digits, _, - or /, and not only digits.");
+		await settle();
+		expect(plugin.data.signTable).toEqual(DEFAULT_TABLE);
+
+		// `!` in two rows, picked from the palette this time.
+		await buttons(draw(tab), "Sign table")[0].click();
+		await settle();
+		signRow(draw(tab), 4).palette.pick("!");
+		await settle();
+		const second = signRow(draw(tab), 1);
+		second.palette.pick("!");
+		await settle();
+		expect(second.setting.desc).toBe("! is already the sign of another row.");
+		expect((plugin.data.signTable as unknown[])[0]).toEqual(DEFAULT_TABLE[0]);
+
+		// • and * both as an open task without a tag: two signs may mean the same. The palette follows the
+		// typed sign, and "Other" picked changes nothing.
+		const fourth = signRow(draw(tab), 4);
+		fourth.sign.type("*");
+		expect(fourth.palette.value).toBe("*");
+		fourth.sign.type("->");
+		expect(fourth.palette.value).toBe("");
+		fourth.sign.type("*");
+		fourth.palette.pick("");
+		await settle();
+		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "*", kind: "open", tag: null }]);
+		expect(signRow(draw(tab), 4).desc()).toBe("Not measured: a model may not keep this sign. Check its tasks against the page.");
+
+		// A tag is stored with its #, typed with or without it; a blank field is no tag.
+		const tagged = signRow(draw(tab), 4);
+		tagged.tag.type("#termin");
+		expect((plugin.data.signTable as { tag: string | null }[])[3].tag).toBe("#termin");
+		tagged.tag.type(" ");
+		expect((plugin.data.signTable as { tag: string | null }[])[3].tag).toBeNull();
+	});
+
+	it("shuts the table to a free vault, defaults the heading to Actions, and marks a sign the measurement did not cover", async () => {
+		const free = draw((await tabWith()).tab);
+		const locked = row(free, "Sign table (Pro)").setting;
+		expect(locked.buttons.every((button) => button.disabled)).toBe(true);
+		const one = signRow(free, 1);
+		expect([one.palette, one.kind, one.sign, one.tag, one.up, one.down, one.remove].every((part) => part.disabled)).toBe(true);
+		expect(field(free, "Actions heading (Pro)")).toMatchObject({ value: "Actions", disabled: true });
+
+		const { plugin, tab } = await tabWith({
+			...TRIAL,
+			signTable: [...DEFAULT_TABLE, { sign: "!", kind: "open", tag: null }, { sign: "☐", kind: "open", tag: null }, { sign: "->", kind: "done", tag: null }],
+		});
+		const drawn = draw(tab);
+		// A typed sign outside the palette shows as Other there, and in full in its field.
+		expect([signRow(drawn, 6).palette.value, signRow(drawn, 6).sign.value]).toEqual(["", "->"]);
+		expect(field(drawn, "Actions heading")).toMatchObject({ value: "Actions", disabled: false, placeholder: "Actions" });
+		expect(signRow(drawn, 1).desc()).toBe("");
+		expect(signRow(drawn, 4).desc()).toBe("Not measured: a model may not keep this sign. Check its tasks against the page.");
+		// The model writes a drawn box as a checkbox, which the measurement covered.
+		expect(signRow(drawn, 5).desc()).toBe("");
+
+		field(drawn, "Actions heading").type("Aufgaben");
+		expect(plugin.data.actionsHeading).toBe("Aufgaben");
+		// A blank heading is the default again, not a section without a name.
+		field(drawn, "Actions heading").type("  ");
+		expect(plugin.data.actionsHeading).toBe("Actions");
 	});
 });

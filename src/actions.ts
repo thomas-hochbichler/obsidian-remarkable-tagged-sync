@@ -134,11 +134,28 @@ export function withoutBoxes(text: string): string {
 }
 
 /**
+ * Whether ticket 01's measurement covered a sign: one the measured prompt names, or a box, which the
+ * prompt has the model write as a checkbox. Whether a model keeps any other sign is not known.
+ */
+export function measuredSign(sign: string): boolean {
+	return MEASURED_SIGNS.includes(sign) || BOXES.includes(sign);
+}
+
+/**
  * The signs of a sign table the Actions prompt names after the measured list, in table order: every
- * sign the list does not name already, boxes left out. None for the default table.
+ * sign the measurement did not cover. None for the default table.
  */
 export function addedSigns(table: readonly SignRow[]): string[] {
-	return table.map((row) => row.sign).filter((sign) => !MEASURED_SIGNS.includes(sign) && !BOXES.includes(sign));
+	return table.map((row) => row.sign).filter((sign) => !measuredSign(sign));
+}
+
+/** The tag a typed one stands for: `#` before it, none for a blank field. Whether it is valid is `signRowRefusal`'s question. */
+export function signTag(typed: string): string | null {
+	const tag = typed.trim();
+	if (tag === "") {
+		return null;
+	}
+	return tag.startsWith("#") ? tag : `#${tag}`;
 }
 
 /** A sign as a line may start with it: the row's own, or what a model writes for it (`READINGS`). */

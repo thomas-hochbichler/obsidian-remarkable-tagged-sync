@@ -2,6 +2,7 @@ import {
 	type App,
 	apiVersion,
 	debounce,
+	type DropdownComponent,
 	type ExtraButtonComponent,
 	FuzzySuggestModal,
 	Notice,
@@ -20,7 +21,19 @@ import { isMeteredProvider } from "./auto-sync";
 import { buildDiagnostics } from "./diagnostics";
 import { confirmDialog } from "./confirm-modal";
 import { explainError } from "./explain-error";
-import { actionsAllowed } from "./actions";
+import {
+	type ActionKind,
+	actionsAllowed,
+	actionsHeading,
+	DEFAULT_ACTIONS_HEADING,
+	DEFAULT_SIGN_TABLE,
+	EMPTY_BOX,
+	measuredSign,
+	type SignRow,
+	signRowRefusal,
+	signTag,
+	TICKED_BOX,
+} from "./actions";
 import { DATE_ORDER_CHOICES, systemDateOrder } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import { activateKey, deactivateHere } from "./licence-check";
@@ -103,7 +116,7 @@ const PRO_PORTAL_URL = "https://polar.sh/hochbichler-com/portal";
 const ROW_FAILED = "This row could not be drawn. Copy diagnostics under Help and report it.";
 
 /** The text keys: saved through one debounce, as their fields always were (spec §2.3). */
-const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder", "zotero.sendTag", "vaultSend.folder"]);
+const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder", "zotero.sendTag", "vaultSend.folder", "actionsHeading"]);
 
 /** What a typed or picked key stores (spec §6.1, §6.4, §7). */
 const SET_RULES: Record<string, (typed: string) => unknown> = {
@@ -116,7 +129,34 @@ const SET_RULES: Record<string, (typed: string) => unknown> = {
 	"zotero.folder": (typed) => typed.trim() || DEFAULT_SEND_FOLDER,
 	"zotero.sendTag": (typed) => typed.trim(),
 	"vaultSend.folder": (typed) => typed.trim() || DEFAULT_VAULT_SEND_FOLDER,
+	// Blank, or a heading the note's own sections use, is the default: a section needs a name the
+	// read-back cannot take for the transcript's.
+	actionsHeading: (typed) => actionsHeading(typed),
 };
+
+/**
+ * The sign table's palette (Actions spec, ticket 08): sign -> what the dropdown shows. Not numeric keys,
+ * so the order holds. Any other sign is typed into the row's field.
+ */
+const SIGN_PALETTE: Record<string, string> = {
+	"•": "•",
+	X: "X",
+	"○": "○",
+	"*": "*",
+	"!": "!",
+	"?": "?",
+	"@": "@",
+	[EMPTY_BOX]: "Empty box",
+	[TICKED_BOX]: "Ticked box",
+};
+const SIGN_PALETTE_ORDER = Object.keys(SIGN_PALETTE);
+const SIGN_KINDS: Record<ActionKind, string> = { open: "Open task", done: "Done" };
+
+/** What a sign's row says while nothing is refused: that the measurement did not cover the sign, or nothing. */
+const signRowNote = (sign: string): string => (measuredSign(sign) ? "" : "Not measured: a model may not keep this sign. Check its tasks against the page.");
+
+/** The table with the rows at `a` and `b` swapped. */
+const swapped = (table: readonly SignRow[], a: number, b: number): SignRow[] => table.map((row, at) => (at === a ? table[b] : at === b ? table[a] : row));
 
 /**
  * What a `SET_RULES` key's control handed over, as the text its rule reads. Those are text and secret
@@ -658,8 +698,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		items.push({
 			name: actionsUnlocked ? "Actions" : "Actions (Pro)",
 			desc: actionsUnlocked
-				? "Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event."
-				: "Lists the tasks you marked on a handwritten page (• open, X done, ○ event) at the top of its note.",
+				? "Lists the tasks you marked on a handwritten page at the top of its note, by the signs in the sign table below."
+				: "Lists the tasks you marked on a handwritten page at the top of its note, by signs you choose.",
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
 		});
 		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
@@ -671,7 +711,146 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			desc: `How to read a date like 5/1, when both numbers could be the month. ${found}${system.region ? "" : " Your system shows only its language here, not its region."}`,
 			control: { type: "dropdown", key: "dateOrder", options: DATE_ORDER_CHOICES, disabled: !actionsUnlocked },
 		});
+		items.push({
+			name: actionsUnlocked ? "Actions heading" : "Actions heading (Pro)",
+			desc: "The heading of the section that lists the tasks. A note takes a new heading the next time its notebook changes.",
+			control: { type: "text", key: "actionsHeading", placeholder: DEFAULT_ACTIONS_HEADING, disabled: !actionsUnlocked },
+		});
+		items.push(...this.signTableItems(actionsUnlocked));
 		return { type: "group", heading: "Tagged Sync Pro", cls: "tagged-sync-group-pro", items };
+	}
+
+	/**
+	 * The sign table (Actions spec, ticket 08): a row with the add and restore buttons, then one row per
+	 * sign -- the sign from the palette or typed, the kind, the tag, and buttons to move or remove it.
+	 * Shut with the Actions switch for a free vault.
+	 *
+	 * A change the table refuses (`signRowRefusal`) is not saved: its row says why instead, until the
+	 * field holds something it takes. Typing saves through the text keys' debounce and draws nothing again;
+	 * adding, moving, removing and restoring change the rows, so they draw the page again.
+	 */
+	private signTableItems(unlocked: boolean): SettingDefinition[] {
+		const table = this.plugin.data.signTable;
+		const unused = SIGN_PALETTE_ORDER.find((sign) => !table.some((row) => row.sign === sign));
+		const replace = async (next: readonly SignRow[]): Promise<void> => {
+			this.plugin.data.signTable = next;
+			await this.plugin.saveData(this.plugin.data);
+			this.update();
+		};
+		const header: SettingDefinition = {
+			name: unlocked ? "Sign table" : "Sign table (Pro)",
+			desc: "Which sign at the start of a handwritten line makes a task, open or done, and the tag it gets. A line counts when a space follows its sign.",
+			render: this.guarded("Sign table", (setting) => {
+				setting
+					.addButton((button) =>
+						button
+							.setButtonText("Add a sign")
+							// Every sign of the palette already in the table: a new one is typed into a row.
+							.setDisabled(!unlocked || unused === undefined)
+							.onClick(() => replace([...table, { sign: unused as string, kind: "open", tag: null }])),
+					)
+					.addButton((button) => button.setButtonText("Restore default").setDisabled(!unlocked).onClick(() => replace(DEFAULT_SIGN_TABLE)));
+			}),
+		};
+		const rows = table.map((row, index): SettingDefinition => {
+			const name = `Sign ${index + 1}`;
+			return {
+				name,
+				desc: signRowNote(row.sign),
+				aliases: ["sign table", row.sign],
+				render: this.guarded(name, (setting) => this.renderSignRow(setting, index, replace, unlocked)),
+			};
+		});
+		return [header, ...rows];
+	}
+
+	/** One sign of the table: palette, sign, kind, tag, up, down, remove. */
+	private renderSignRow(setting: Setting, index: number, replace: (next: readonly SignRow[]) => Promise<void>, unlocked: boolean): void {
+		const table = this.plugin.data.signTable;
+		const row = table[index];
+		// Set by the first control below, which is drawn before anything can change.
+		let palette!: DropdownComponent;
+		/** Saves `next` in place of this row when the table takes it, else says why on the row; true when saved. */
+		const offer = (next: SignRow): boolean => {
+			const current = this.plugin.data.signTable;
+			const refusal = signRowRefusal(current, index, next);
+			if (refusal !== null) {
+				setting.setDesc(refusal);
+				return false;
+			}
+			this.plugin.data.signTable = current.map((other, at) => (at === index ? next : other));
+			setting.setDesc(signRowNote(next.sign));
+			palette.setValue(next.sign in SIGN_PALETTE ? next.sign : "");
+			return true;
+		};
+		// The row's own state first: Obsidian keeps a row across a redraw, and its disabled look with it. Each
+		// control is shut on its own below, as this reaches only the controls already on the row.
+		setting.setDisabled(!unlocked);
+		setting
+			.addDropdown((dropdown) => {
+				palette = dropdown
+					.addOptions({ "": "Other", ...SIGN_PALETTE })
+					.setValue(row.sign in SIGN_PALETTE ? row.sign : "")
+					.setDisabled(!unlocked)
+					.onChange(async (sign) => {
+						if (sign !== "" && offer({ ...this.plugin.data.signTable[index], sign })) {
+							await replace(this.plugin.data.signTable);
+						}
+					});
+			})
+			.addText((text) =>
+				text
+					.setPlaceholder("Sign")
+					.setValue(row.sign)
+					.setDisabled(!unlocked)
+					.onChange((typed) => {
+						if (offer({ ...this.plugin.data.signTable[index], sign: typed.trim() })) {
+							this.persistTyped();
+						}
+					}),
+			)
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions(SIGN_KINDS)
+					.setValue(row.kind)
+					.setDisabled(!unlocked)
+					.onChange(async (kind) => {
+						this.plugin.data.signTable = this.plugin.data.signTable.map((other, at) => (at === index ? { ...other, kind: kind as ActionKind } : other));
+						await this.plugin.saveData(this.plugin.data);
+					}),
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("Tag")
+					.setValue(row.tag ?? "")
+					.setDisabled(!unlocked)
+					.onChange((typed) => {
+						if (offer({ ...this.plugin.data.signTable[index], tag: signTag(typed) })) {
+							this.persistTyped();
+						}
+					}),
+			)
+			.addExtraButton((button) =>
+				button
+					.setIcon("arrow-up")
+					.setTooltip("Move up")
+					.setDisabled(!unlocked || index === 0)
+					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index - 1))),
+			)
+			.addExtraButton((button) =>
+				button
+					.setIcon("arrow-down")
+					.setTooltip("Move down")
+					.setDisabled(!unlocked || index === table.length - 1)
+					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index + 1))),
+			)
+			.addExtraButton((button) =>
+				button
+					.setIcon("x")
+					.setTooltip("Remove sign")
+					.setDisabled(!unlocked)
+					.onClick(() => replace(this.plugin.data.signTable.filter((_, at) => at !== index))),
+			);
 	}
 
 	/** The status row's buttons. Every one that changes the licence ends in `update()`: the "(Pro)" names everywhere depend on it. */
