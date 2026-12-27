@@ -232,6 +232,34 @@
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a ticked task as done when its line is gone from the new reading"
 
+    - id: L6.10
+      scenario: "An event is ticked in the note as the Tasks plugin does it (- [x] … #event ✅ 2026-12-27), then a line is added on the tablet"
+      expect: The note is rewritten, not frozen, and the event is still [x] with its tag and its done date after the tag
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps the tick of an event, its done date after the tag"
+
+    - id: L6.11
+      scenario: "A task is cancelled in the note through Tasks' status menu (- [-] … ❌ 2027-01-08), then a line is added on the tablet"
+      expect: The cancel is no edit, so the note is rewritten; the status means nothing of its own, and the line comes back open as the tablet has it, without the cancelled date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not freeze a cancelled task, and gives it back what the tablet says"
+
+    - id: L6.12
+      scenario: The same task is on pages 1 and 2; page 1's line is ticked, then gone from page 1's new reading
+      expect: The tick stays on page 1 as a kept done line, and page 2's line stays open -- a tick goes only to the same words on the same page
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick only to the same words on the same page"
+
+    - id: L6.13
+      scenario: A ticked task was read with two spaces between its words, and the new reading has one
+      expect: The tick carries over, because runs of whitespace count as one space
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick to the same words read with other spacing"
+
     - id: L6.8
       scenario: A task open in the previous block is marked done on the tablet (X)
       expect: The rewritten line is ticked -- done wins, from the tablet as from Obsidian
