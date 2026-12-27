@@ -54,7 +54,7 @@ function write(dir, { version, minApp = "1.5.7", versions, frozen = "1.10.0", ni
 const ownEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 
 function run(dir, ...args) {
-	const r = spawnSync("node", [SCRIPT, ...args], { cwd: dir, encoding: "utf8" });
+	const r = spawnSync("node", [SCRIPT, ...args], { cwd: dir, encoding: "utf8", env: ownEnv() });
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
@@ -67,9 +67,9 @@ function repository({ main, branch, head = "main" }) {
 	roots.push(root);
 	const origin = join(root, "origin.git");
 	const dir = join(root, "clone");
-	execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
-	execFileSync("git", ["init", "--quiet", "--initial-branch=main", dir]);
-	const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+	execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin], { env: ownEnv() });
+	execFileSync("git", ["init", "--quiet", "--initial-branch=main", dir], { env: ownEnv() });
+	const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: ownEnv() }).trim();
 	git("config", "user.email", "fixture@example.invalid");
 	git("config", "user.name", "Fixture");
 	git("remote", "add", "origin", origin);
@@ -231,9 +231,9 @@ describe("nightly gate: a maintenance release reads main's verdict", () => {
 		git("commit", "--quiet", "--allow-empty", "-m", "More of main's history");
 		git("push", "--quiet", "origin", "main");
 		const checkout = join(root, "checkout");
-		execFileSync("git", ["clone", "--quiet", "--depth=1", "--branch=1.10.1", `file://${origin}`, checkout], { stdio: "ignore" });
+		execFileSync("git", ["clone", "--quiet", "--depth=1", "--branch=1.10.1", `file://${origin}`, checkout], { stdio: "ignore", env: ownEnv() });
 		expect(run(checkout, "nightly").status).toBe(0);
-		const fetched = execFileSync("git", ["rev-list", "--count", "FETCH_HEAD"], { cwd: checkout, encoding: "utf8" }).trim();
+		const fetched = execFileSync("git", ["rev-list", "--count", "FETCH_HEAD"], { cwd: checkout, encoding: "utf8", env: ownEnv() }).trim();
 		expect(fetched).toBe("1");
 	});
 
