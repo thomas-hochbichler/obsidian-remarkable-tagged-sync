@@ -2953,21 +2953,36 @@ describe("the sign table and the Actions heading", () => {
 		expect((full.plugin.data.signTable as unknown[]).length).toBe(9);
 		const typed = signRow(withRow, 10);
 		expect([typed.desc(), typed.up.disabled, typed.down.disabled]).toEqual(["Type a sign for the new row.", true, true]);
+		// Its kind and tag are kept while it has no sign, and go into the row once it has one.
 		typed.kind.pick("done");
-		expect([typed.setting.desc, typed.kind.value]).toEqual(["A sign cannot be empty.", "open"]);
+		typed.tag.type("plus");
+		expect(typed.setting.desc).toBe("A sign cannot be empty.");
 		typed.sign.type("@");
 		expect(typed.setting.desc).toBe("@ is already the sign of another row.");
+		typed.palette.pick("!");
+		expect([typed.setting.desc, typed.palette.value]).toEqual(["! is already the sign of another row.", "@"]);
+		expect((full.plugin.data.signTable as unknown[]).length).toBe(9);
 		typed.sign.type("+");
-		typed.tag.type("plus");
-		expect((full.plugin.data.signTable as unknown[]).slice(9)).toEqual([{ sign: "+", kind: "open", tag: "#plus" }]);
+		expect((full.plugin.data.signTable as unknown[]).slice(9)).toEqual([{ sign: "+", kind: "done", tag: "#plus" }]);
 
-		// A typed row removed before it holds a sign leaves the table as it was.
-		await buttons(draw(full.tab), "Sign table")[0].click();
-		await settle();
+		// A new row removed, left by closing the settings, or followed by Restore default leaves nothing.
+		const addRow = async () => {
+			await buttons(draw(full.tab), "Sign table")[0].click();
+			await settle();
+			expect(signRows(draw(full.tab))).toHaveLength(11);
+		};
+		await addRow();
 		await signRow(draw(full.tab), 11).remove.click();
 		await settle();
 		expect(signRows(draw(full.tab))).toHaveLength(10);
+		await addRow();
+		full.tab.hide();
+		expect(signRows(draw(full.tab))).toHaveLength(10);
 		expect((full.plugin.data.signTable as unknown[]).length).toBe(10);
+		await addRow();
+		await buttons(draw(full.tab), "Sign table")[1].click();
+		await settle();
+		expect(signRows(draw(full.tab))).toHaveLength(3);
 	});
 
 	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {

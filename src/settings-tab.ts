@@ -239,9 +239,10 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	/**
 	 * Whether the sign table shows a row to type a new sign into, after the table took every sign of the
 	 * palette. Nothing of it is stored until it holds a row the table takes: an empty sign would count
-	 * on every line.
+	 * on every line. Until then `newSignParts` holds what was typed and picked into it.
 	 */
 	private newSignRow = false;
+	private newSignParts: SignRow = NEW_SIGN_ROW;
 	/** `data.json` is not written on every keystroke; the in-memory value is current at once. */
 	private readonly persistTyped = debounce(() => void this.plugin.saveData(this.plugin.data), 500, true);
 	/** The Zotero *Connection* line's probe, while the line is on screen (spec §2.8). */
@@ -395,6 +396,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	/** Settings may close with their own window; what was typed is written before they go. */
 	hide(): void {
 		this.persistTyped.run();
+		// A new sign row that never held a sign the table takes goes with them: nothing of it was stored.
+		this.newSignRow = false;
 		super.hide();
 	}
 
@@ -813,17 +816,26 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 								const unused = unusedIn(current);
 								if (unused !== undefined) {
 									await replace([...current, { sign: unused, kind: "open", tag: null }]);
-								} else {
+								} else if (!this.newSignRow) {
 									// Every sign of the palette already in the table: a new one is typed into a row.
 									this.newSignRow = true;
+									this.newSignParts = NEW_SIGN_ROW;
 									this.update();
 								}
 							}),
 					)
-					.addButton((button) => button.setButtonText("Restore default").setDisabled(!unlocked).onClick(() => replace(DEFAULT_SIGN_TABLE)));
+					.addButton((button) =>
+						button
+							.setButtonText("Restore default")
+							.setDisabled(!unlocked)
+							.onClick(() => {
+								this.newSignRow = false;
+								return replace(DEFAULT_SIGN_TABLE);
+							}),
+					);
 			}),
 		};
-		const rows = [...table, ...(this.newSignRow ? [NEW_SIGN_ROW] : [])].map((row, index): SettingDefinition => {
+		const rows = [...table, ...(this.newSignRow ? [this.newSignParts] : [])].map((row, index): SettingDefinition => {
 			const name = `Sign ${index + 1}`;
 			return {
 				name,
@@ -838,25 +850,28 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	/** One sign of the table, or the row to type a new one into after its last: palette, sign, kind, tag, up, down, remove. */
 	private renderSignRow(setting: Setting, index: number, replace: (next: readonly SignRow[]) => Promise<void>, unlocked: boolean): void {
 		const table = this.plugin.data.signTable;
-		// The row as stored now; nothing yet for the new row.
-		const rowNow = (): SignRow => this.plugin.data.signTable[index] ?? NEW_SIGN_ROW;
+		// The row as stored now; for the new row, what was typed and picked into it so far.
+		const rowNow = (): SignRow => this.plugin.data.signTable[index] ?? this.newSignParts;
 		const row = rowNow();
-		// Set by the controls below, which are drawn before anything can change.
+		// Set by the first control below, which is drawn before anything can change.
 		let palette!: DropdownComponent;
-		let kinds!: DropdownComponent;
 		/** The palette showing `sign`, or Other for a sign outside it. */
 		const showInPalette = (sign: string): void => {
 			palette.setValue(sign in SIGN_PALETTE ? sign : "");
 		};
 		/**
 		 * Saves `next` in place of this row when the table takes it -- the new row after the last -- else says
-		 * why on the row; true when saved.
+		 * why on the row; true when saved. A refused row of the table keeps what it had; the new row keeps
+		 * what its fields hold, unless `keep` is false, so a tag typed before its sign is not lost.
 		 */
-		const offer = (next: SignRow): boolean => {
+		const offer = (next: SignRow, keep = true): boolean => {
 			const current = this.plugin.data.signTable;
 			const refusal = signRowRefusal(current, index, next);
 			if (refusal !== null) {
 				setting.setDesc(refusal);
+				if (keep && index >= current.length) {
+					this.newSignParts = next;
+				}
 				return false;
 			}
 			if (index < current.length) {
@@ -882,7 +897,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						if (sign === "") {
 							return;
 						}
-						if (offer({ ...rowNow(), sign })) {
+						// A refused pick is not kept even in the new row: the sign field still shows the sign before it.
+						if (offer({ ...rowNow(), sign }, false)) {
 							await replace(this.plugin.data.signTable);
 						} else {
 							// Refused: the row keeps its sign, so the palette shows it again; the reason stays.
@@ -901,20 +917,18 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						}
 					}),
 			)
-			.addDropdown((dropdown) => {
-				kinds = dropdown
+			.addDropdown((dropdown) =>
+				dropdown
 					.addOptions(SIGN_KINDS)
 					.setValue(row.kind)
 					.setDisabled(!unlocked)
 					.onChange(async (kind) => {
+						// Only the new row refuses a kind, while it has no sign the table takes; it keeps the kind.
 						if (offer({ ...rowNow(), kind: kind as ActionKind })) {
 							await this.plugin.saveData(this.plugin.data);
-						} else {
-							// Only the new row refuses a kind, while it has no sign.
-							kinds.setValue(rowNow().kind);
 						}
-					});
-			})
+					}),
+			)
 			.addText((text) =>
 				text
 					.setPlaceholder("Tag")
