@@ -665,7 +665,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
 		// only its language (ticket 07's build check), that the order is the language's.
 		const system = systemDateOrder(navigator.languages);
-		const found = `Automatic takes the order from your system: ${system.order === "day-first" ? "day first" : "month first"}.`;
+		const found = `Automatic takes the order from your system: ${DATE_ORDER_CHOICES[system.order].toLowerCase()}.`;
 		items.push({
 			name: actionsUnlocked ? "Date order" : "Date order (Pro)",
 			desc: `How to read a date like 5/1, when both numbers could be the month. ${found}${system.region ? "" : " Your system shows only its language here, not its region."}`,
