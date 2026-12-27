@@ -28,22 +28,27 @@ export type ActionKind = "open" | "done";
 /** One row of the sign table: a sign, the kind of item it makes, and the tag the item carries, if any. */
 export interface SignRow {
 	readonly sign: string;
+	/** What a model may write for the drawn sign besides the sign itself; none when it writes the sign alone. */
+	readonly readings?: readonly string[];
 	readonly kind: ActionKind;
 	readonly tag: string | null;
 }
 
 /**
  * The sign table every vault has until ticket 08 lets the user write their own: the user's
- * bullet-journal notation, with the event circle as an open task tagged `#event`.
+ * bullet-journal notation, with the event circle as an open task tagged `#event`. A drawn X comes
+ * back as x or × as often as X.
  */
 export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
 	{ sign: "•", kind: "open", tag: null },
-	{ sign: "X", kind: "done", tag: null },
+	{ sign: "X", readings: ["x", "×"], kind: "done", tag: null },
 	{ sign: "○", kind: "open", tag: "#event" },
 ];
 
-/** What a model writes for a drawn X, besides X itself. */
-const X_READINGS = new Set(["x", "×"]);
+/** Whether a line's first token is this row's sign, as drawn or as a model reads it. */
+function readsAs(row: SignRow, token: string): boolean {
+	return row.sign === token || (row.readings ?? []).includes(token);
+}
 
 /** One item of a page: what the line said after its sign, and where it was written. */
 export interface ActionItem {
@@ -78,7 +83,7 @@ export function actionItems(pages: readonly TranscriptPage[] | null): ActionItem
 		for (const line of page.text.split("\n")) {
 			const match = SIGNED_LINE.exec(line);
 			if (match === null) continue;
-			const row = DEFAULT_SIGN_TABLE.find((candidate) => candidate.sign === match[1] || (candidate.sign === "X" && X_READINGS.has(match[1])));
+			const row = DEFAULT_SIGN_TABLE.find((candidate) => readsAs(candidate, match[1]));
 			const text = match[2].trim();
 			if (row === undefined || text === "" || STRUCK.test(text)) continue;
 			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage });
