@@ -1,8 +1,8 @@
 # Actions from signs
 
-Status: agreed with the user on 2026-12-26 and 2026-12-27, reviewed by two models on 2026-12-27.
-Not built. The test-page measurement passed; the questions from the review were answered the same
-day.
+Status: agreed with the user on 2026-12-26 and 2026-12-27, reviewed by two models on 2026-12-27,
+cut to tasks with tags the same day. Not built. The test-page measurement passed; the questions
+from the review were answered the same day.
 
 ## Problem
 
@@ -27,21 +27,23 @@ Two facts shape the solution:
 
 ### Sign table
 
-A table of signs in the plugin settings, under the Actions switch. Each row pairs a sign the user
-draws (at most three characters) with a meaning from a fixed list: open task, done, moved, event,
-follow-up, note. Own meanings such as "idea" or "decision" are out of scope for now.
+A table of signs in the plugin settings, under the Actions switch. Each row has three parts: a
+sign the user draws (at most three characters), a kind (open task or done) and an optional tag.
+Every item is a task in the Tasks format; a tag is how a user adds a meaning of their own, for
+example "! → open task → #wichtig" or "@ → open task → #followup".
 
 The plugin ships a default that the user can change:
 
-| Sign | Meaning |
-|---|---|
-| • | open task |
-| X | done |
-| > | moved |
-| < | moved (scheduled elsewhere) |
-| ○ | event |
-| — | note |
-| @Name | follow-up (a task with a person) |
+| Sign | Kind | Tag |
+|---|---|---|
+| • | open task | — |
+| X | done | — |
+| ○ | open task | `#event` |
+
+A sign that is not in the table gives no item. Moved tasks (`>`, `<`), notes (`—`), struck-through
+lines and unsigned lines therefore need no meaning of their own. Follow-ups are no built-in meaning,
+because a follow-up and a task are not clearly apart for every user: "• @Ben …" is an open task,
+and `@Ben` stays in its text.
 
 The palette also offers an empty and a ticked box, so a user who draws checkboxes can set a box as
 the sign for an open task and a ticked box for done, instead of or beside •. With a box in the
@@ -49,8 +51,10 @@ table, the transcript shows such lines as `☐ text` and `☑ text` rather than 
 Tasks lists each task once, from the Actions section, where ticking is safe. Without a box in the
 table, drawn boxes stay Markdown checkboxes, exactly as today.
 
-While Actions is on, the table feeds the transcription prompt for handwritten pages, so the signs
-stay in the transcript in a fixed form (the sign in place of the list marker). While it is off,
+While Actions is on, the transcription prompt for handwritten pages names the measured list of
+common signs plus the table's own, so the signs stay in the transcript in a fixed form (the sign in
+place of the list marker). The prompt names the common signs even when they mean nothing: cut to the
+table's signs, it lost signs in the measurement. While it is off,
 pages are read with today's prompt word for word, so nobody's transcripts change unless they ask
 for the feature. Pages added to a PDF and margin notes never get the extended prompt. Free users
 see the table locked, with a sentence on what it does in Pro.
@@ -61,21 +65,19 @@ With one global Pro switch "Actions", off by default, every handwritten page not
 one marked item gets one section "Actions", before the transcript; each item links to its page,
 and the heading is the user's to set. The section is a self-contained block with its own markers,
 so a later note template can place it anywhere. It
-lists the open tasks, done tasks, follow-ups and events, read from the signs in the transcript.
+lists the open and done tasks, with their tags, read from the signs in the transcript.
 
 - Lines are written in the Tasks plugin's emoji format with a resolved due date (year, month and
-  day). What other plugins (Reminder, Obsidian to iCal) do with them is stated only as far as
+  day). What other plugins (Reminder, a calendar feed plugin) do with them is stated only as far as
   checked at build.
-- A follow-up carries the tag `#followup` and the person as written (`@Anna`), not a link. It can be
-  written as "• @Anna …" or as "@ Anna: …" with @ as the line's sign.
-- A check-back without a person needs no sign of its own: an open task with a date ("• Prüfe SEO
-  Ergebnisse am 31.12.") gets a due date, so Tasks shows it as due and Reminder alerts that day.
-- An event carries the tag `#event` and its date, so an ICS feed plugin can show it in a calendar.
-  A written time stays in the text. The README's overview query leaves events out, so past events
-  do not pile up as overdue.
+- A check-back needs no sign of its own: an open task with a date ("• Prüfe SEO Ergebnisse am
+  31.12.") gets a due date, so Tasks shows it as due and Reminder alerts that day.
+- An event is an open task with the tag `#event` and its date, so an ICS feed plugin can show it in
+  a calendar. A written time stays in the text. The README's overview query leaves events out, so
+  past events do not pile up as overdue.
 - The item keeps the words as written, date words included, so a wrongly resolved date stays
   visible next to the words it came from.
-- Moved tasks (`>` and `<`) are left out. Tasks counts an unknown checkbox status such as `[>]` as
+- Moved tasks (`>` and `<`) give no item. Tasks counts an unknown checkbox status such as `[>]` as
   open, and the moved task appears again where it was carried to.
 - A line without a sign gives no item. The plugin never guesses tasks from sentences. The reading
   itself can still miss or misread a sign; the settings and the README say so, with the measured
@@ -117,11 +119,14 @@ it stays safe. One rule for all three.
   (its ticket 43 design, already confirmed by the user on 2026-10-14) and the date resolution.
   Not taken: Profiles, own templates, the item merge with a hidden base, proposals and the review
   dialog.
-- Extraction is code over the transcript, not a second model call. A sign maps to a meaning by the
-  table; the rest of the line is the item text. A drawn X read as `x` or `×` counts as done.
+- Extraction is code over the transcript, not a second model call. A sign maps to a kind and a tag
+  by the table; the rest of the line is the item text. A sign counts only with a space after it,
+  except a sign without letters glued to a word (`@Ben`), which stays in the text; so "Xylophon"
+  is no done task. A drawn X read as `x` or `×` counts as done.
 - No global transcript version change: that would make users re-read whole notebooks behind their
-  back. Each stored page records the sign table it was read with, and Actions come only from pages
-  read with the current table. Each stored page also records the day the plugin first saw it.
+  back. Each stored page records the prompt it was read with, and Actions come only from pages
+  read with the current one. A change to a row's kind or tag needs no re-read. Each stored page
+  also records the day the plugin first saw it.
 - One function writes the Actions block, on every path that writes a note: the sync, re-transcribing
   one note, and the switch-on re-read. Reusing an unchanged page gives an identical note.
 - Dates count from a date written at the top of the page, else from the day the plugin first saw
@@ -171,9 +176,14 @@ them. So the measurement runs in two steps.
    own style, read on the managed 8B model and on Apple Vision. With the sign table and two extra
    prompt sentences (keep @ before a name; never add a Markdown list marker of the model's own, but
    still write a drawn checkbox as one), the 8B got the kind of item right on 58 of 61 lines; Apple
-   Vision on 36. Without the list-marker sentence, the page in the user's own style came out as a
-   plain Markdown list. Three invented pages with drawn checkboxes kept every box with that wording;
-   a first, blunter wording had wiped them.
+   Vision on 36. Counted with the kinds of the cut scope (open task, done, no item), the 8B got 61
+   of 61 and Apple Vision 48. Without the list-marker sentence, the page in the user's own style
+   came out as a plain Markdown list. Three invented pages with drawn checkboxes kept every box with
+   that wording; a first, blunter wording had wiped them.
+   A second run tried two changes on the same pages. A cropped line of handwriting given to the
+   model as an example (the user's idea for showing a notation instead of naming it) lost three
+   kinds and wiped the drawn checkboxes. A prompt naming only • and X lost five. So the prompt keeps
+   the full sign list, and the cropped example was dropped.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per
@@ -183,7 +193,10 @@ them. So the measurement runs in two steps.
 
 - Guessing tasks from lines without a sign.
 - Calendars or task apps outside the vault (Apple Calendar, Reminders, Outlook, Todoist) and email.
-- Own meanings in the sign table beyond the fixed list.
+- Kinds beyond open task and done: items that are not tasks (ideas, decisions), a cancelled status,
+  a priority drawn before the sign. Own meanings are tags on tasks.
+- Follow-ups as a built-in meaning (a user adds them as a tag).
+- Showing a notation by a cropped example line instead of naming the sign.
 - A per-tag switch; a central actions note; writing into daily notes or person notes.
 - Weekly or daily summaries.
 - Apple Vision as a reader for Actions.
@@ -208,12 +221,19 @@ After the review: one section per note, before the transcript; the user sets whi
 for which meaning, a box for tasks included; switching off keeps the sections; readers that are not
 measured are offered, marked so; the real-notebook check passes at one wrong kind in 20 lines;
 slash dates follow the system's region.
+Later the same day the user cut the scope: tasks only, because a follow-up and a task are not
+clearly apart for every user; due dates stay; events come back as a generic row, so a row is a
+sign, a kind (open task or done) and an optional tag, and own meanings are tags; the cropped
+example line was measured and dropped; the switch-on re-read skips notes edited by hand (today
+"Re-transcribe all synced notes" overwrites them).
 
-Decided by the agent: Tasks emoji format; `#followup` with the person as written; `#event` with the
-date, time kept in the text; moved tasks left out (changed during writing from a `[>]` status,
-because Tasks counts unknown statuses as open); the date chain; both follow-up forms; `x` and `×`
-as done; box lines shown as `☐`/`☑` when a box is in the table; exact tick matching; extraction as code without a
-second model call; Free sees the table locked.
+Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
+tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown
+statuses as open); the date chain; `x` and `×` as done; a sign counts only with a space after it,
+except a sign without letters glued to a word; struck-through lines give no item; the prompt names
+the measured sign list plus the table's own signs; box lines shown as `☐`/`☑` when a box is in the
+table; exact tick matching; extraction as code without a second model call; Free sees the table
+locked.
 
 Review of 2026-12-27: two models (Fable and Codex) read the spec, the code it touches and the
 website, then answered each other. Both found that Actions fits the product: local-first and
