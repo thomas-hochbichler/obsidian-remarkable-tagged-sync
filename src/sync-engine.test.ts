@@ -7719,6 +7719,31 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		]);
 	});
 
+	// A page-tag note is a page of its own, with its own row: it keeps its day the same way.
+	it("keeps the first-seen day of a page-tag note when the page is rewritten later", async () => {
+		const tagged = (rootHash: string, hash: string, pageHash: string) =>
+			fakeApi({
+				rootHash,
+				entries: [documentEntry({ hash, visibleName: "Notebook", tags: [] })],
+				contentById: { "doc-1": documentContent({ cPages: cPages(["page-a", "page-b"]), pageTags: [{ name: "sync", timestamp: 0, pageId: "page-b" }] }) },
+				pageHashesByDoc: { "doc-1": { "page-a": "h-a", "page-b": pageHash } },
+			});
+		const key = pageSyncKey("doc-1", "page-b", "sync");
+		const first = { ...depsFor("root-seen-page", ["• morgen Beton gießen"]), api: tagged("root-seen-page", "hash-1", "h-b") };
+		const synced = await runSync(first, EMPTY_SYNC_INDEX);
+		const lines = async () => {
+			const note = (await first.noteStore.read(synced.index.rows[key].notePath))!;
+			return note.split("\n").filter((line) => line.startsWith("- ["));
+		};
+		expect(await lines()).toEqual([expect.stringMatching(/^- \[ \] morgen Beton gießen .* 📅 2026-12-28$/)]);
+
+		const later = { ...first, api: tagged("root-seen-page2", "hash-2", "h-b2"), ocrBackend: scriptedPageBackend(["• morgen Beton gießen\n• Schalung abbauen"]), now: () => "2027-01-05T12:00:00.000Z" };
+		const result = await runSync(later, synced.index);
+
+		expect(result.index.rows[key].firstSeen).toEqual({ "page-b": "2026-12-27" });
+		expect(await lines()).toEqual([expect.stringMatching(/^- \[ \] morgen Beton gießen .* 📅 2026-12-28$/), expect.stringMatching(/^- \[ \] Schalung abbauen \[\[[^\]]+\]\]$/)]);
+	});
+
 	// A row written before first-seen days were recorded held its pages on a day nobody knows. A guess
 	// would invent a deadline, so relative words get none; an absolute date needs no anchor, and takes
 	// its year from the day of the sync. A page added since cannot be told from the old ones.
@@ -7833,6 +7858,8 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 			["Report due January 16th", "2027-01-16"],
 			["Audit 3 March 2027", "2027-03-03"],
 			["Meeting 2027-02-03", "2027-02-03"],
+			// A named weekday wins over the day words: "Morgen" after it is the morning, not tomorrow.
+			["Freitag Morgen Zahnarzt", "2027-01-15"],
 		];
 		const page = ["Fr 8.1.2027", ...table.map(([words]) => `• ${words}`)].join("\n");
 		const deps = depsFor("root-due-d", [page, "Nur Text"]);
@@ -7842,30 +7869,31 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		expect(await taskLines(deps)).toEqual(table.map(([words, due]) => `- [ ] ${words} ${link(1)}${due === null ? "" : ` 📅 ${due}`}`));
 	});
 
-	// "do" and "so" are words of their own, and a dotted pair without its closing dot is a version or a
-	// measure: a short weekday needs a dot, a word such as "bis" before it, or a time after it.
-	it("reads no date into a short weekday that is a word of its own, nor into a number with a dot", async () => {
-		const page = ["Fr 8.1.2027", "• Do the laundry", "• So geht das", "• Sat nav kaufen", "• Version 1.2 testen", "• 2.5 m Holz"].join("\n");
-		const deps = depsFor("root-due-e", [page, "Nur Text"]);
+	// "do" and "so" are words of their own, and a dotted or slashed pair with nothing that makes it a date
+	// is a version, a measure or a fraction: a short weekday needs a dot, a word such as "bis" before it,
+	// or a time after it; a slash pair needs a year, or such a word or a weekday before it.
+	it("reads no date into a short weekday that is a word of its own, nor into a number with a dot or a slash", async () => {
+		const lines = ["Do the laundry", "So geht das", "Sat nav kaufen", "Version 1.2 testen", "2.5 m Holz", "1/2 Liter Milch", "Support 24/7"];
+		const deps = depsFor("root-due-e", [["Fr 8.1.2027", ...lines.map((words) => `• ${words}`)].join("\n"), "Nur Text"]);
 
 		await runSync(deps, EMPTY_SYNC_INDEX);
 
-		expect(await taskLines(deps)).toEqual(["Do the laundry", "So geht das", "Sat nav kaufen", "Version 1.2 testen", "2.5 m Holz"].map((words) => `- [ ] ${words} ${link(1)}`));
+		expect(await taskLines(deps)).toEqual(lines.map((words) => `- [ ] ${words} ${link(1)}`));
 	});
 
 	// A number above 12 cannot be the month, so it decides the order; only when both could be does the
 	// setting. The page is dated 27.12.2026, so 5 January and May 1 both lie ahead.
 	it("reads a slash date by the date order when both numbers could be the month, and by the number above 12 otherwise", async () => {
-		const page = ["27.12.2026", "• Holz 5/1", "• Lieferung 2/3/2027", "• Silvester 31/12", "• Abgabe 1/13"].join("\n");
+		const page = ["27.12.2026", "• Holz bis 5/1", "• Lieferung 2/3/2027", "• Silvester am 31/12", "• Abgabe Fr 1/13"].join("\n");
 		const dayFirst = { ...depsFor("root-due-f", [page, "Nur Text"]), dateOrder: "day-first" as const };
 		const monthFirst = { ...depsFor("root-due-f2", [page, "Nur Text"]), dateOrder: "month-first" as const };
 
 		await runSync(dayFirst, EMPTY_SYNC_INDEX);
 		await runSync(monthFirst, EMPTY_SYNC_INDEX);
 
-		const decided = [`- [ ] Silvester 31/12 ${link(1)} 📅 2026-12-31`, `- [ ] Abgabe 1/13 ${link(1)} 📅 2027-01-13`];
-		expect(await taskLines(dayFirst)).toEqual([`- [ ] Holz 5/1 ${link(1)} 📅 2027-01-05`, `- [ ] Lieferung 2/3/2027 ${link(1)} 📅 2027-03-02`, ...decided]);
-		expect(await taskLines(monthFirst)).toEqual([`- [ ] Holz 5/1 ${link(1)} 📅 2027-05-01`, `- [ ] Lieferung 2/3/2027 ${link(1)} 📅 2027-02-03`, ...decided]);
+		const decided = [`- [ ] Silvester am 31/12 ${link(1)} 📅 2026-12-31`, `- [ ] Abgabe Fr 1/13 ${link(1)} 📅 2027-01-13`];
+		expect(await taskLines(dayFirst)).toEqual([`- [ ] Holz bis 5/1 ${link(1)} 📅 2027-01-05`, `- [ ] Lieferung 2/3/2027 ${link(1)} 📅 2027-03-02`, ...decided]);
+		expect(await taskLines(monthFirst)).toEqual([`- [ ] Holz bis 5/1 ${link(1)} 📅 2027-05-01`, `- [ ] Lieferung 2/3/2027 ${link(1)} 📅 2027-02-03`, ...decided]);
 	});
 });
 

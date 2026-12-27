@@ -294,6 +294,13 @@
       file: src/sync-engine.test.ts
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > counts a page's relative words from the day it was first seen, and keeps that day when the page is rewritten later"
 
+    - id: L7.13
+      scenario: "A page-tag note with \"morgen\" is synced on 27 December 2026, then its page changes and it is rewritten on 5 January 2027"
+      expect: "\"morgen\" is 2026-12-28 both times, and the page-tag row records the page under its own id as first seen on 2026-12-27"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > keeps the first-seen day of a page-tag note when the page is rewritten later"
+
     - id: L7.3
       scenario: An index row written before first-seen days existed, with no date on top, is rewritten with "bis Fr", "bis 16.1." and a page added since
       expect: "\"bis Fr\" and the added page's \"morgen\" get no due date, \"16.1.\" gets 2027-01-16 with its year from the day of the sync, and the row records every page as seen on an unknown day (null)"
@@ -323,21 +330,21 @@
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > keeps a time in the text and never reads it as a date"
 
     - id: L7.7
-      scenario: One line per kind of date word of the ported German and English tables (relative days, weekdays, weeks, months, "in N …", never-words, dotted, month-name and ISO dates)
-      expect: Each line gets the day counted by hand from Friday 8 January 2027, and the never-words get none
+      scenario: One line per kind of date word of the ported German and English tables (relative days, weekdays, weeks, months, "in N …", never-words, dotted, month-name and ISO dates), and "Freitag Morgen Zahnarzt"
+      expect: Each line gets the day counted by hand from Friday 8 January 2027, the never-words get none, and the named weekday wins over "Morgen" (Friday 15 January, not tomorrow)
       layer: engine
       file: src/sync-engine.test.ts
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads the German and English date words of its tables"
 
     - id: L7.8
-      scenario: "\"Do the laundry\", \"So geht das\", \"Sat nav kaufen\", \"Version 1.2 testen\" and \"2.5 m Holz\""
+      scenario: "\"Do the laundry\", \"So geht das\", \"Sat nav kaufen\", \"Version 1.2 testen\", \"2.5 m Holz\", \"1/2 Liter Milch\" and \"Support 24/7\""
       expect: No line gets a due date
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads no date into a short weekday that is a word of its own, nor into a number with a dot"
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads no date into a short weekday that is a word of its own, nor into a number with a dot or a slash"
 
     - id: L7.9
-      scenario: "\"5/1\", \"2/3/2027\", \"31/12\" and \"1/13\" under Day first and under Month first"
+      scenario: "\"bis 5/1\", \"2/3/2027\", \"am 31/12\" and \"Fr 1/13\" under Day first and under Month first"
       expect: "5/1 is 2027-01-05 or 2027-05-01 and 2/3/2027 is 2027-03-02 or 2027-02-03 by the order; 31/12 and 1/13 are 31 December and 13 January under both"
       layer: engine
       file: src/sync-engine.test.ts

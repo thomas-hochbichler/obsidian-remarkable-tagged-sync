@@ -7,7 +7,9 @@
 // The word tables are the Intelligence Engine's (`src/intelligence/dates.ts` on its branch), read and
 // ported rather than merged. That module read words a model had copied out; this one reads whole task
 // lines, so its patterns are tighter: a short weekday needs a dot, a word such as "bis" before it, or
-// a time after it, and a dotted date needs its closing dot or a year.
+// a time after it; a dotted date needs its closing dot, a year, or a word such as "bis" before it; a
+// slash date needs a year, or such a word or a weekday before it; and a named weekday wins over
+// "morgen".
 
 /** How a slash date with both numbers 12 or less is read: `5/1` is 5 January or May 1. */
 export type DateOrder = "day-first" | "month-first";
@@ -178,7 +180,11 @@ const DATE_LEAD = "bis|am|ab|vom|zum|by|on|until|till|due";
 function absolute(text: string, noYear: NoYear, order: DateOrder): Date | null | undefined {
 	const iso = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(text);
 	if (iso) return withYear(iso[1], Number(iso[2]) - 1, Number(iso[3]));
-	const slashed = /(?<![\d/.])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d/])/.exec(text);
+	// "5/1/2027" anywhere; "5/1" only after a word that leads a date or a weekday, so "1/2 Liter" and
+	// "24/7" are no dates.
+	const leads = [DATE_LEAD, ...DATE_WORDS.flatMap((words) => words.weekdays.flat())].join("|");
+	const slashed =
+		/(?<![\d/.])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\d/])/.exec(text) ?? new RegExp(`(?<![\\p{L}])(?:${leads})\\.?,?\\s+(\\d{1,2})\\/(\\d{1,2})()(?![\\d/])`, "u").exec(text);
 	if (slashed) {
 		const [first, second] = [Number(slashed[1]), Number(slashed[2])];
 		// A number above 12 cannot be the month, so it decides; only when both could be does the order.
@@ -241,6 +247,10 @@ function weekdayIn(text: string): number | null {
 /** The day the text names relative to `anchor`, null for a word that names none, undefined when it holds no such word. */
 function relative(text: string, anchor: Date): Date | null | undefined {
 	if (holdsAny(text, phrases("never"))) return null;
+	// A named weekday wins over the day words: "Freitag Morgen" is Friday morning, not tomorrow.
+	const weekday = weekdayIn(text);
+	// The next such day after the anchor: "bis Fr" written on a Friday is the Friday after.
+	if (weekday !== null) return addDays(anchor, (weekday - anchor.getUTCDay() + 7) % 7 || 7);
 	if (holdsAny(text, phrases("dayAfterTomorrow"))) return addDays(anchor, 2);
 	if (holdsAny(text, phrases("today"))) return anchor;
 	if (holdsAny(text, phrases("tomorrow"))) return addDays(anchor, 1);
@@ -257,10 +267,7 @@ function relative(text: string, anchor: Date): Date | null | undefined {
 			return addMonths(addDays(anchor, count * unit.days), count * unit.months);
 		}
 	}
-	const weekday = weekdayIn(text);
-	if (weekday === null) return undefined;
-	// The next such day after the anchor: "bis Fr" written on a Friday is the Friday after.
-	return addDays(anchor, (weekday - anchor.getUTCDay() + 7) % 7 || 7);
+	return undefined;
 }
 
 /**
