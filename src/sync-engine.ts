@@ -1400,12 +1400,11 @@ interface PromptRecord {
  * being read (`kept`) keeps the record it had; a page read now gets `actionsPrompt`, which is none with
  * Actions off. A page that could not be read has none: it is read again next time.
  */
-function promptRecords(ocrPages: readonly OcrPage[], previous: SyncIndexRow | undefined, ocr: UnitOcr, kept: ActionsWriteInput["kept"], actionsPrompt: string | undefined): PromptRecord[] {
-	const stored = previous?.pagePrompts ?? {};
-	const readNow = new Set(ocr.readPages.map((page) => page.id));
-	return ocrPages.flatMap((page) => {
+function promptRecords(input: ActionsWriteInput, actionsPrompt: string | undefined): PromptRecord[] {
+	const stored = input.previous?.pagePrompts ?? {};
+	return input.ocrPages.flatMap((page) => {
 		if (page.id === undefined) return [];
-		const record = kept(page.id, page.pageLabel) ? stored[page.id] : readNow.has(page.id) ? actionsPrompt : undefined;
+		const record = input.kept(page.id) ? stored[page.id] : input.readNow.has(page.id) ? actionsPrompt : undefined;
 		return [{ id: page.id, label: page.pageLabel, record }];
 	});
 }
@@ -1414,6 +1413,11 @@ function promptRecords(ocrPages: readonly OcrPage[], previous: SyncIndexRow | un
 function promptsOf(records: readonly PromptRecord[]): Record<string, string> | undefined {
 	const read = records.flatMap(({ id, record }) => (record === undefined ? [] : [[id, record] as const]));
 	return read.length === 0 ? undefined : Object.fromEntries(read);
+}
+
+/** The local day of an ISO time, `YYYY-MM-DD`: not the UTC one, as half past midnight in Vienna is still yesterday in UTC. */
+function localDay(iso: string): string {
+	return formatLocalDate(new Date(iso));
 }
 
 /** How one unit is read for Actions in this run: asked before its pages are read, by every path that writes a note. */
@@ -1449,11 +1453,12 @@ function actionsReading(actions: ActionsSettings | undefined, backend: OcrBacken
 /** What {@link actionsWrite} builds the note's Actions part from: a unit just read, and the note it replaces. */
 interface ActionsWriteInput {
 	readonly ocrPages: readonly OcrPage[];
-	readonly ocr: UnitOcr;
+	/** The pages the reader read now, by id (`UnitOcr.readPages`): each records this run's prompt. */
+	readonly readNow: ReadonlySet<string>;
 	/** The pages as they go into the transcript: the reader's answer, a failed page's earlier text put back. */
 	readonly pages: TranscriptPage[] | null;
 	/** A page that kept its text instead of being read now, so it keeps its prompt record. */
-	readonly kept: (pageId: string, pageLabel: number) => boolean;
+	readonly kept: (pageId: string) => boolean;
 	readonly previous: SyncIndexRow | undefined;
 	/** The note this write replaces, "" for none. */
 	readonly previousText: string;
@@ -1478,7 +1483,7 @@ interface ActionsWrite {
  */
 function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): ActionsWrite {
 	const { settings, prompt } = reading;
-	const records = promptRecords(input.ocrPages, input.previous, input.ocr, input.kept, prompt);
+	const records = promptRecords(input, prompt);
 	// Actions come only from pages read with the current prompt.
 	const recordOf = new Map(records.map((page) => [page.label, page.record]));
 	const readForActions = (page: TranscriptPage): boolean => recordOf.get(page.pageLabel) === prompt;
@@ -1645,8 +1650,7 @@ async function writeUnit(
 	const embedPath = await writeAttachment(deps.attachmentStore, deps.attachmentsFolder, params.docId, params.pageId, pdfBytes);
 
 	const synced = deps.now();
-	// The local day, not the UTC one: half past midnight in Vienna is still yesterday in UTC.
-	const today = formatLocalDate(new Date(synced));
+	const today = localDay(synced);
 	// The note this write replaces, as it stands now: the ticks made in Obsidian under its Actions block
 	// go into the new block, and a row whose note is gone tells write-back what the user deleted.
 	const previousNote = params.previous === undefined ? null : await deps.noteStore.read(params.previous.notePath);
@@ -1656,7 +1660,7 @@ async function writeUnit(
 	const transcriptHighlights = params.transcriptHighlights;
 	const { pages, actions, row: actionsRow } = actionsWrite(reading, {
 		ocrPages: params.ocrPages,
-		ocr,
+		readNow: new Set(ocr.readPages.map((page) => page.id)),
 		pages: ocr.pages,
 		// A page kept from the store, or with the note's whole transcript, keeps the record it had.
 		kept: (pageId) => params.keepTranscript !== undefined || params.reused?.has(pageId) === true,
@@ -3311,8 +3315,8 @@ export interface ReTranscribeDeps {
 	layerReader?: LayerReader;
 	/** The Actions settings, as the sync gets them (`SyncDeps.actions`): the note's block is written as a sync writes it. */
 	actions?: ActionsSettings;
-	/** The clock, as the sync's (`SyncDeps.now`): the day a page is first seen and Actions stops. The system's when left out. */
-	now?: () => string;
+	/** The clock, as the sync's (`SyncDeps.now`): the day a page is first seen and Actions stops. */
+	now: () => string;
 	/**
 	 * The re-read the question on switching Actions on starts: only the notes {@link readAgainForActions}
 	 * takes -- handwritten, and not edited by hand. Left out, every note, as "Re-transcribe all synced
@@ -3473,6 +3477,7 @@ type ReTranscribeRowOutcome =
  */
 async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: ReTranscribeDoc, noteContent: string, bar: ProgressTicker): Promise<ReTranscribeRowOutcome> {
 	const { api, noteStore, ocrBackend } = deps;
+	const attachmentsFolder = deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER;
 	const { entry, pdfBacked, docPages, pageHashes } = doc;
 	// `ocrPagesForRow` renders every page it returns, so this really is the rendering step and
 	// not, as it looks, a pure OCR path.
@@ -3532,17 +3537,19 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 			? collectHighlights(ocrPages.map((page) => ({ pageLabel: page.pageLabel, embedPage: page.embedPage, highlights: page.typed === true ? [] : (page.scene?.highlights ?? []) })))
 			: [];
 	const earlier = ocr.pages === null ? null : keepEarlierText(ocr.pages, noteContent, folded);
+	// The pages that kept their earlier text, by id: they keep the prompt they were read with.
+	const restored = new Set(transcribePages.filter((page) => earlier?.restored.has(page.pageLabel) === true).map((page) => page.id));
 	// The Actions block and its row fields, by the sync's own code (`actionsWrite`), so the note is what a
-	// sync of the same pages writes. A page that kept its earlier text keeps the prompt it was read with.
+	// sync of the same pages writes.
 	const { pages, actions, row: actionsRow } = actionsWrite(reading, {
 		ocrPages: transcribePages,
-		ocr,
+		readNow: new Set(ocr.readPages.map((page) => page.id)),
 		pages: earlier?.pages ?? null,
-		kept: (_pageId, pageLabel) => earlier?.restored.has(pageLabel) === true,
+		kept: (pageId) => restored.has(pageId),
 		previous: row,
 		previousText: noteContent,
-		embedPath: embedPath ?? attachmentPath(deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER, entry.id, row.pageId),
-		today: formatLocalDate(new Date(deps.now?.() ?? Date.now())),
+		embedPath: embedPath ?? attachmentPath(attachmentsFolder, entry.id, row.pageId),
+		today: localDay(deps.now()),
 		pdfBacked,
 	});
 	const transcript = embedPath === null ? ocr.text : renderTranscript(embedPath, pages, ocr.text, { highlights: folded, unitPages: ocrPages.length });
@@ -3563,7 +3570,7 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	if (render !== null) {
 		try {
 			const layer = await unitLayer(deps.layerReader, ocrBackend, render.scenes, { ...ocr, pages: earlier?.pages ?? null }, undefined);
-			await writeAttachment(deps.attachmentStore, deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER, entry.id, row.pageId, await withTextLayer(render.pdf, render.scenes, layer));
+			await writeAttachment(deps.attachmentStore, attachmentsFolder, entry.id, row.pageId, await withTextLayer(render.pdf, render.scenes, layer));
 		} catch (error) {
 			console.warn(`Tagged Sync: could not write the render of "${entry.visibleName}" again, the old one stays`, error);
 		}
