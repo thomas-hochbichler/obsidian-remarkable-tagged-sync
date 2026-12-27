@@ -118,6 +118,7 @@ function testBackend(id: string, extra: Partial<OcrBackendEntry> = {}): OcrBacke
 		metered: false,
 		requiresLicence: false,
 		needsBackgroundConsent: false,
+		keepsSigns: () => "none",
 		create: () => null,
 		...extra,
 	} as OcrBackendEntry;
@@ -153,6 +154,8 @@ registerOcrBackend(
 		},
 	}),
 );
+/** Keeps the signs Actions reads with one model of its blob and not with another, as the managed model does. */
+registerOcrBackend(testBackend("test-signs", { keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none") }));
 /** Declares the need and forgets the accessors -- the half-declared pair, from the tab's side. */
 registerOcrBackend(testBackend("test-half-consent", { needsBackgroundConsent: true }));
 /** Its rows cannot be drawn. */
@@ -2414,6 +2417,7 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Not active", kind: "render", shown: true },
 			{ name: "Licence key", kind: "render", shown: true },
 			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
+			{ name: "Not available with your backend", kind: "text", shown: true },
 			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
 			{ name: "Actions heading (Pro)", kind: "text", key: "actionsHeading", shown: true },
 			{ name: "Sign table (Pro)", kind: "render", shown: true },
@@ -2425,7 +2429,17 @@ describe("the Tagged Sync Pro section", () => {
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
 
 		const bought = await tabWith({ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS) } });
-		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active", "Actions", "Date order", "Actions heading", "Sign table", "Sign 1", "Sign 2", "Sign 3"]);
+		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual([
+			"Active",
+			"Actions",
+			"Not available with your backend",
+			"Date order",
+			"Actions heading",
+			"Sign table",
+			"Sign 1",
+			"Sign 2",
+			"Sign 3",
+		]);
 	});
 
 	// Under the switch and shut to a free vault like it. "Automatic" names the order it found: the region's
@@ -2477,6 +2491,42 @@ describe("the Tagged Sync Pro section", () => {
 		expect(row(trial, "Actions").desc).toBe(
 			"Lists the tasks you marked on a handwritten page at the top of its note, by the signs in the sign table below.",
 		);
+	});
+
+	// Actions spec ticket 10: one notice per value of the selected backend, asked with its own settings, and
+	// the same accuracy sentence under each. Shown to a free vault too: it says what Pro would do here.
+	it("says under the Actions switch how far Actions goes with the selected backend, with the accuracy sentence under each", async () => {
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } };
+		const accuracy =
+			"Handwriting recognition can misread a sign or a word, so check the items against the page. " +
+			"On invented test pages, the downloaded Qwen3-VL-8B model read 61 of 61 lines as the right kind (open task, done, no item).";
+		const under = async (saved: Record<string, unknown>, switchName = "Actions") => {
+			const items = itemsOf((await tabWith(saved)).tab, "Tagged Sync Pro");
+			const notice = items[items.findIndex((item) => item.name === switchName) + 1];
+			return { name: notice.name, kind: rowsIn([notice])[0].kind, desc: notice.desc };
+		};
+
+		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toEqual({
+			name: "Measured with your backend",
+			kind: "text",
+			desc: `Your backend is the downloaded Qwen3-VL-8B model, the one Actions was measured with. ${accuracy}`,
+		});
+		expect(await under({ ...trial, ocrBackend: "ollama" })).toEqual({
+			name: "Not measured with your backend",
+			kind: "text",
+			desc: `Actions works with your backend, but it was not measured: whether the signs are kept depends on the model you name. ${accuracy}`,
+		});
+		const none = {
+			name: "Not available with your backend",
+			kind: "text",
+			desc:
+				"Actions needs a backend that keeps the signs: the downloaded Qwen3-VL-8B model, your own server or a cloud provider. " +
+				`With this one, pages are read as before and no tasks are listed. ${accuracy}`,
+		};
+		expect(await under({ ...trial, ocrBackend: "vision" })).toEqual(none);
+		// The same backend with another model in its settings.
+		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "2b" } } })).toEqual(none);
+		expect(await under({ ocrBackend: "vision" }, "Actions (Pro)")).toEqual(none);
 	});
 
 	it("remembers Actions switched on", async () => {
@@ -2721,6 +2771,32 @@ describe("help at the bottom", () => {
 		expect(copied[0]).toContain("9.9.9");
 		expect(copied[0]).toContain("test-plain");
 		expect(takeNotices()).toEqual(["Diagnostics copied to the clipboard."]);
+	});
+
+	// Actions spec ticket 10: the switch and its gate, the default table's three rows, and the selected
+	// backend's answer asked with its own settings -- the same answer the notice under the switch gives.
+	it("copies whether Actions is on, its sign rows and what the backend means for it", async () => {
+		const copy = async (saved: Record<string, unknown>) => {
+			const drawn = draw((await tabWith({ deviceToken: "d", ...saved })).tab);
+			await buttons(drawn, "Report a problem")[0].click();
+			await settle();
+			return copied.at(-1);
+		};
+
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
+		expect(await copy({ ...trial, actions: true, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toContain(
+			"Actions: on\nSign rows: 3\nActions with this backend: measured",
+		);
+		expect(await copy({ actions: true, ocrBackend: "ollama" })).toContain("Actions: on, but Pro is not active\nSign rows: 3\nActions with this backend: not measured");
+		// The rows of the user's own table (ticket 08), not the default's.
+		const four = [
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "X", kind: "done", tag: null },
+			{ sign: "○", kind: "open", tag: "#event" },
+			{ sign: "!", kind: "open", tag: "#wichtig" },
+		];
+		expect(await copy({ actions: true, ocrBackend: "ollama", signTable: four })).toContain("Sign rows: 4");
+		takeNotices();
 	});
 });
 

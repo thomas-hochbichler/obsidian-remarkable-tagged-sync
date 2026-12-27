@@ -824,7 +824,7 @@
 
     - id: SR2.10
       scenario: Tagged Sync Pro is asked for its rows, free and then with an active licence
-      expect: Free -- the status row, Licence key, whose description is the paste sentence plus the money-back promise (alias license), and the Actions switch shown as "Actions (Pro)", the date order as "Date order (Pro)", the heading as "Actions heading (Pro)", the sign table's row as "Sign table (Pro)" and one row per sign, no loose note; Pro -- the status row, the Actions switch, the date order, the heading, the sign table's row and its three signs
+      expect: Free -- the status row, Licence key, whose description is the paste sentence plus the money-back promise (alias license), and the Actions switch shown as "Actions (Pro)", the backend notice under it, the date order as "Date order (Pro)", the heading as "Actions heading (Pro)", the sign table's row as "Sign table (Pro)" and one row per sign, no loose note; Pro -- the status row, the Actions switch, the backend notice, the date order, the heading, the sign table's row and its three signs
       layer: vault
       file: src/settings-tab.test.ts
       test: "the Tagged Sync Pro section > draws the status row and, until Pro is active, the key row with the money-back promise"

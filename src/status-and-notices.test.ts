@@ -64,6 +64,7 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
+	keepsSigns: () => "none",
 	create: () => new UnavailableOcrBackend("test-not-ready" as never, true),
 });
 
@@ -73,6 +74,7 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
+	keepsSigns: () => "none",
 	create: () => new UnavailableOcrBackend("test-never-here" as never),
 });
 

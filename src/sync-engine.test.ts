@@ -8,7 +8,7 @@ import { buildDigest } from "./digest-pipeline";
 import { blockHashOf, extractManagedBlock, type NoteStore, type OcrStatus } from "./note-builder";
 import { formatLocalMinute } from "./frontmatter";
 import { remapRows } from "./note-rename";
-import type { OcrBackend, OcrPageResult, OcrResult } from "./ocr-backend";
+import type { OcrBackend, OcrPageResult, OcrResult, SignKeeping } from "./ocr-backend";
 import { encodeGrayscalePng } from "./png-encoder";
 import { parseRmV6, type RmLayer, type RmPage } from "./rm-parser";
 import { isDocumentText } from "./scene-text";
@@ -294,6 +294,7 @@ function fakeOcrBackend(result: Omit<OcrResult, "pages"> & { pages?: OcrPageResu
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		// Honours the same empty-list contract every real backend has (`vision-ocr-backend.ts:90`):
 		// nothing in, `skipped` out, no work done. The sync engine leans on it to keep a PDF unit from
@@ -308,6 +309,7 @@ function perPageOcrBackend(text = "handwriting"): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(
 			async (pages: RmPage[]): Promise<OcrResult> => ({
@@ -325,6 +327,7 @@ function emptyPerPageOcrBackend(): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(
 			async (pages: RmPage[]): Promise<OcrResult> => ({
@@ -339,22 +342,24 @@ function emptyPerPageOcrBackend(): OcrBackend {
 
 /** Apple Vision on Windows: the backend never looked at a page, so it has nothing per page to say. */
 function unavailableOcrBackend(): OcrBackend {
-	return { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null })) };
+	return { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null })) };
 }
 
 /** A backend that is available and still produces nothing -- the case that used to vanish into console.warn. */
 function throwingOcrBackend(): OcrBackend {
-	return { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("vision blew up")) };
+	return { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("vision blew up")) };
 }
 
 /**
  * A backend that answers the pages it is handed in order: a string is that page read, `null` a page
- * that failed -- the shape a cut-off or refused answer leaves behind.
+ * that failed -- the shape a cut-off or refused answer leaves behind. It keeps the signs a model reader
+ * keeps (measured, the managed 8B's value) unless the test declares another value.
  */
-function scriptedPageBackend(answers: (string | null)[]): OcrBackend {
+function scriptedPageBackend(answers: (string | null)[], keepsSigns: SignKeeping = "measured"): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns,
 		fingerprint: "test-backend",
 		recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => {
 			const results = pages.map((_, index) => {
@@ -408,6 +413,7 @@ function overTickingOcrBackend(ticksPerPage: number): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(async (pages: RmPage[], onPage?: () => void): Promise<OcrResult> => {
 			for (const _page of pages) for (let i = 0; i < ticksPerPage; i++) onPage?.();
@@ -421,6 +427,7 @@ function tickingOcrBackend(): OcrBackend {
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: vi.fn(async (pages: RmPage[], onPage?: () => void): Promise<OcrResult> => {
 			for (const _page of pages) onPage?.();
@@ -1533,7 +1540,7 @@ describe("runSync", () => {
 			contentById: { "doc-1": content },
 			pageHashesByDoc: { "doc-1": { "page-a": "hash-a" } },
 		});
-		const throwingBackend: OcrBackend = { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("boom")) };
+		const throwingBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockRejectedValue(new Error("boom")) };
 		const deps = { ...baseDeps(api, { sync: "Target" }), ocrBackend: throwingBackend };
 
 		const result = await runSync(deps, EMPTY_SYNC_INDEX);
@@ -4806,7 +4813,7 @@ describe("reTranscribeAll", () => {
 		const noteStore = fakeNoteStore();
 		const first = await runSync({ ...baseDeps(api, { sync: "Target" }), noteStore }, EMPTY_SYNC_INDEX);
 
-		const newBackend: OcrBackend = { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh", confidence: null }) };
+		const newBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh", confidence: null }) };
 		const stopped = await reTranscribeAll({ attachmentStore: fakeAttachmentStore(), api, noteStore, ocrBackend: newBackend, shouldStop: () => true }, first.index);
 
 		expect(stopped.stopped).toBe(true);
@@ -4825,7 +4832,7 @@ describe("reTranscribeAll", () => {
 		const notePath = "Target/Notebook.md";
 		expect((await noteStore.read(notePath))!).toContain("old garbage");
 
-		const newBackend: OcrBackend = { id: "vision", metered: false, fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh vision text", confidence: null }) };
+		const newBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: vi.fn().mockResolvedValue({ status: "ok", text: "fresh vision text", confidence: null }) };
 		const { updated } = await reTranscribeAll({ attachmentStore: fakeAttachmentStore(), api, noteStore, ocrBackend: newBackend }, first.index);
 
 		expect(updated).toBe(1);
@@ -5944,6 +5951,7 @@ describe("failed transcription", () => {
 		const warning: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => ({
 				status: "ok",
@@ -5977,6 +5985,7 @@ describe("failed transcription", () => {
 		const repeating: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => ({
 				status: "ok",
@@ -6110,6 +6119,7 @@ describe("page-anchored transcripts", () => {
 		return {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (input: RmPage[]): Promise<OcrResult> => {
 				const given = pages.slice(0, input.length);
@@ -6174,6 +6184,7 @@ describe("page-anchored transcripts", () => {
 		const backend: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "ok", pages: [{ status: "ok", text: "only one" }], text: "only one", confidence: null })),
 		};
@@ -6570,6 +6581,7 @@ describe("transcribing only the pages that changed (issue #117)", () => {
 		const backend = {
 			id: "vision" as const,
 			metered: false,
+			keepsSigns: "none" as const,
 			fingerprint,
 			reads: 0,
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => {
@@ -6674,6 +6686,7 @@ describe("transcribing only the pages that changed (issue #117)", () => {
 		const warning: OcrBackend = {
 			id: "vision",
 			metered: false,
+			keepsSigns: "none",
 			fingerprint: "test-backend",
 			recognize: vi.fn(async (pages: RmPage[]): Promise<OcrResult> => ({
 				status: "ok",
@@ -7557,8 +7570,16 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		await runSync(unsigned, EMPTY_SYNC_INDEX);
 		expect(await unsigned.noteStore.read(NOTE)).not.toContain("Actions");
 
-		// A reader that cannot run here answers for no page at all: the note ships with its render alone.
-		const unavailable = { ...depsFor("root-actions-c2", [], actionsOn(true, PRO)), ocrBackend: new UnavailableOcrBackend("vision") };
+		// A reader that keeps the signs but cannot run answers for no page at all -- the managed model whose
+		// engine stopped (`LocalOcrBackend`): the note ships with its render alone.
+		const stopped: OcrBackend = {
+			id: "local",
+			metered: false,
+			keepsSigns: "measured",
+			fingerprint: "test-backend",
+			recognize: vi.fn(async (): Promise<OcrResult> => ({ status: "unavailable", pages: null, text: "", confidence: null, retryable: true })),
+		};
+		const unavailable = { ...depsFor("root-actions-c2", [], actionsOn(true, PRO)), ocrBackend: stopped };
 		await runSync(unavailable, EMPTY_SYNC_INDEX);
 		const note = (await unavailable.noteStore.read(NOTE))!;
 		expect(note).toContain(`![[${EMBED}]]`);
@@ -8438,6 +8459,25 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		expect(note).not.toContain("## Actions");
 	});
 
+	// Ticket 10's line goes under the heading, whatever the user named it; the block keeps the rest as
+	// last written, the line about other pages at its end included.
+	it("says under the user's heading that Actions stopped, and keeps the line about other pages at the end", async () => {
+		const three = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c" };
+		const off = { ...baseDeps(notebook("root-stopped-a", "hash-1", three), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Schalung bestellen", "Nur Text"]), actions: false };
+		const first = await runSync(off, EMPTY_SYNC_INDEX);
+		const on = { ...off, api: notebook("root-stopped-a2", "hash-2", { ...three, "page-c": "h-c2" }), ocrBackend: scriptedPageBackend(["• Holz bestellen"]), actions: actionsOn(true, PRO), actionsHeading: "Aufgaben" };
+		const second = await runSync(on, first.index);
+
+		await runSync(
+			{ ...on, api: notebook("root-stopped-a3", "hash-3", { ...three, "page-c": "h-c3" }), ocrBackend: scriptedPageBackend(["Holz bestellt"]), actions: false, now: () => "2027-01-08T12:00:00.000Z" },
+			second.index,
+		);
+
+		expect(await off.noteStore.read(NOTE)).toContain(
+			`<!-- tagged-sync:actions -->\n## Aufgaben\nActions stopped updating on 2027-01-08.\n- [ ] Holz bestellen ${link(3)}\n\nPages 1–2 were read before Actions was on. Run Re-transcribe this note.\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
 	// Re-transcribe reads with today's prompt until it learns the Actions one (ticket 11): what it read
 	// must not count as read for Actions.
 	it("forgets the prompt the pages were read with when Re-transcribe reads them again", async () => {
@@ -8451,5 +8491,187 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		);
 
 		expect(index.rows[KEY].pagePrompts).toBeUndefined();
+	});
+});
+
+describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
+	const NOTE = "Target/Notebook.md";
+	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+	const EMBED = "tagged-sync/attachments/doc-1.pdf";
+	const LINK = `[[${EMBED}#page=1|Page 1]]`;
+	const FIRST = { "page-a": "h-a", "page-b": "h-b" };
+	// Midday, so the local day is the same in every time zone a test machine runs in.
+	const DEC_27 = "2026-12-27T12:00:00.000Z";
+
+	/** A two-page notebook: a later sync changes the document and only the pages it names. */
+	function notebook(rootHash: string, hash: string, pages: Record<string, string>) {
+		return fakeApi({
+			rootHash,
+			entries: [documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ cPages: cPages(Object.keys(pages)) }) },
+			pageHashesByDoc: { "doc-1": pages },
+		});
+	}
+
+	const recognized = (backend: OcrBackend) => (backend.recognize as ReturnType<typeof vi.fn>).mock.calls.map((call) => call.slice(2));
+
+	// The switch can stay on with such a reader: pages are read exactly as they are without Actions. The
+	// reader not measured is the other leg: offered, so it reads for Actions like the measured one.
+	it("reads with today's prompt and writes no block for a reader that keeps no signs, with Actions on", async () => {
+		const none = { ...baseDeps(notebook("root-reader-a", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "Nur Text"], "none"), actions: actionsOn(true, PRO), now: () => DEC_27 };
+		await runSync(none, EMPTY_SYNC_INDEX);
+		expect(recognized(none.ocrBackend)).toEqual([["page", { actions: false }]]);
+		const note = (await none.noteStore.read(NOTE))!;
+		expect(note).toContain("• Fundament ausmessen");
+		expect(note).not.toContain("tagged-sync:actions");
+
+		const unmeasured = { ...none, noteStore: fakeNoteStore(), api: notebook("root-reader-b", "hash-1", FIRST), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "Nur Text"], "unmeasured") };
+		await runSync(unmeasured, EMPTY_SYNC_INDEX);
+		expect(recognized(unmeasured.ocrBackend)).toEqual([["page", { actions: true }]]);
+		expect(await unmeasured.noteStore.read(NOTE)).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	/** The tablet after a line was added on the first page: only that page is read again. */
+	const INKED = { "page-a": "h-a2", "page-b": "h-b" };
+	const JAN_08 = "2027-01-08T12:00:00.000Z";
+	const BLOCK = `<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n- [ ] Holz bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`;
+	/** The same block once Actions stopped for the note on 8 January: as last written, with the line under its heading. */
+	const STOPPED = `<!-- tagged-sync:actions -->\n## Actions\nActions stopped updating on 2027-01-08.\n- [ ] Fundament ausmessen ${LINK}\n- [ ] Holz bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`;
+
+	/** Syncs the notebook once on 27 December, with Actions on for a Pro vault and a measured reader. */
+	async function syncedOnce(rootHash: string) {
+		const deps = {
+			...baseDeps(notebook(rootHash, "hash-1", FIRST), { sync: "Target" }),
+			ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Holz bestellen", "Nur Text"]),
+			actions: actionsOn(true, PRO),
+			now: () => DEC_27,
+		};
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).toContain(BLOCK);
+		return { deps, index: synced.index };
+	}
+
+	/**
+	 * Syncs again on 8 January (or `now`) after a line was added on the first page, which the reader
+	 * returns as `page1`. A third sync passes the second's index and a page hash of its own.
+	 */
+	function inkedAgain(
+		first: Awaited<ReturnType<typeof syncedOnce>>,
+		rootHash: string,
+		page1: string,
+		over: { actions?: boolean; keepsSigns?: SignKeeping; now?: string; index?: SyncIndex; pageHash?: string } = {},
+	) {
+		return runSync(
+			{
+				...first.deps,
+				api: notebook(rootHash, `hash-${rootHash}`, { ...INKED, "page-a": over.pageHash ?? INKED["page-a"] }),
+				ocrBackend: scriptedPageBackend([page1], over.keepsSigns),
+				actions: over.actions ?? actionsOn(true, PRO),
+				now: () => over.now ?? JAN_08,
+			},
+			over.index ?? first.index,
+		);
+	}
+
+	// Switching to Apple Vision or a smaller managed model keeps what the note had: the transcript goes
+	// on updating, the block stays as it was and says since when it no longer does.
+	it("keeps the block as last written, saying since when, once the reader keeps no signs; the transcript updates", async () => {
+		const first = await syncedOnce("root-stop-a");
+
+		const result = await inkedAgain(first, "root-stop-a2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { keepsSigns: "none" });
+
+		expect(result.notesWritten).toBe(1);
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(STOPPED);
+		expect(note).toContain("• Schalung bauen");
+		expect(note).not.toContain("- [ ] Schalung bauen");
+	});
+
+	/** Ticks a line of the note's block the way the Tasks plugin does, as Obsidian saves it. */
+	async function tick(store: NoteStore, text: string): Promise<void> {
+		const note = (await store.read(NOTE))!;
+		const line = `- [ ] ${text} ${LINK}\n`;
+		expect(note).toContain(line);
+		await store.write(NOTE, note.replace(line, `- [x] ${text} ${LINK} ✅ 2027-01-10\n`));
+	}
+
+	// The same rule when Pro ends: the block is the user's, and the edit check still finds it by its
+	// markers, so a tick in it is no edit and the next rewrite keeps it as ticked.
+	it("keeps the block the same way when Pro ends, and a tick in it does not freeze the note", async () => {
+		const first = await syncedOnce("root-stop-b");
+		const ended = actionsOn(true, { tier: "free", reason: "trial-ended" });
+		const second = await inkedAgain(first, "root-stop-b2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { actions: ended });
+		expect(await first.deps.noteStore.read(NOTE)).toContain(STOPPED);
+
+		await tick(first.deps.noteStore, "Holz bestellen");
+		const third = await inkedAgain(first, "root-stop-b3", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen\n• Dach decken", {
+			actions: ended,
+			index: second.index,
+			pageHash: "h-a3",
+			now: "2027-01-15T12:00:00.000Z",
+		});
+
+		expect(third.editedNotesSkipped).toBe(0);
+		expect(third.notesWritten).toBe(1);
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain("• Dach decken");
+		expect(note).toContain(`## Actions\nActions stopped updating on 2027-01-08.\n- [ ] Fundament ausmessen ${LINK}\n- [x] Holz bestellen ${LINK} ✅ 2027-01-10\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	it("keeps the block the same way when the switch is turned off", async () => {
+		const first = await syncedOnce("root-stop-c");
+
+		await inkedAgain(first, "root-stop-c2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { actions: actionsOn(false, PRO) });
+
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(STOPPED);
+		expect(note).toContain("• Schalung bauen");
+	});
+
+	// The line says since when, not when the note was last synced. Once Actions runs for the note again,
+	// the line goes and the block is rebuilt from the pages, the tick made meanwhile carried over.
+	it("keeps the first date on a later rewrite, and rebuilds the block without the line once Actions runs again", async () => {
+		const first = await syncedOnce("root-stop-d");
+		const second = await inkedAgain(first, "root-stop-d2", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen", { keepsSigns: "none" });
+		const third = await inkedAgain(first, "root-stop-d3", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen\n• Dach decken", {
+			keepsSigns: "none",
+			index: second.index,
+			pageHash: "h-a3",
+			now: "2027-01-15T12:00:00.000Z",
+		});
+		expect(await first.deps.noteStore.read(NOTE)).toContain(STOPPED);
+		await tick(first.deps.noteStore, "Holz bestellen");
+
+		await inkedAgain(first, "root-stop-d4", "• Fundament ausmessen\n• Holz bestellen\n• Schalung bauen\n• Dach decken", {
+			index: third.index,
+			pageHash: "h-a4",
+			now: "2027-01-22T12:00:00.000Z",
+		});
+
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).not.toContain("Actions stopped updating");
+		expect(note).toContain(
+			`<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament ausmessen ${LINK}\n- [x] Holz bestellen ${LINK} ✅ 2027-01-10\n- [ ] Schalung bauen ${LINK}\n- [ ] Dach decken ${LINK}\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// Found in ticket 04: a rebuild for the renderer alone (`keepTranscript`) is a rewrite too. It reads no
+	// page and keeps the transcript; with the switch off it keeps the block under the same rule.
+	it("keeps the block with the line on a rebuild for the renderer alone, with the switch off", async () => {
+		const api = notebook("root-stop-e", "hash-1", FIRST);
+		api.raw.getHash = vi.fn(async () => UNANCHORED_PAGE_BYTES);
+		const first = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Holz bestellen", "Nur Text"]), actions: actionsOn(true, PRO), now: () => DEC_27 };
+		const synced = await runSync(first, EMPTY_SYNC_INDEX);
+		const before = (await first.noteStore.read(NOTE))!;
+		expect(before).toContain(BLOCK);
+		const key = notebookSyncKey("doc-1", "sync");
+		const stale: SyncIndex = { ...synced.index, rows: { [key]: { ...synced.index.rows[key], renderVersion: RENDER_VERSION - 1 } } };
+
+		const rebuild = { ...first, ocrBackend: scriptedPageBackend(["read again"]), actions: actionsOn(false, PRO), now: () => JAN_08 };
+		const result = await runSync(rebuild, stale);
+
+		expect(result.notesWritten).toBe(1);
+		expect(rebuild.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await first.noteStore.read(NOTE)).toBe(before.replace(BLOCK, STOPPED));
 	});
 });

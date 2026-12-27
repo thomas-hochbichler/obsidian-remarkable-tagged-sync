@@ -42,7 +42,8 @@ import { withoutLicence } from "./licence-state";
 import type TaggedSyncPlugin from "./main";
 import { startTrial, TrialStartError } from "./trial-ticket";
 import { backendPromise, defaultOcrBackend, hasAlternativeBackends } from "./ocr-resolution";
-import { BACKGROUND_CONSENT_NAME, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
+import type { SignKeeping } from "./ocr-backend";
+import { BACKGROUND_CONSENT_NAME, ocrBackendEntries, ocrBackendEntry, selectedKeepsSigns } from "./ocr-registry";
 import { DeviceUnreachableError, USB_HOST } from "./ssh-connection";
 import { pairDevice, PairingRefusedError, pairingGuidance } from "./ssh-pairing";
 import { SSH_SEND_RESTART_NOTE } from "./ssh-send";
@@ -114,6 +115,33 @@ const PRO_PORTAL_URL = "https://polar.sh/hochbichler-com/portal";
 
 /** Settings-redesign spec §2.2: what a row that threw says instead, and what the tab says if it cannot be built. */
 const ROW_FAILED = "This row could not be drawn. Copy diagnostics under Help and report it.";
+
+/**
+ * Under every notice about the backend and Actions (Actions spec ticket 10): the reading can go wrong
+ * with any backend, and the one rate measured, on ticket 01's invented test pages.
+ */
+const ACTIONS_ACCURACY =
+	"Handwriting recognition can misread a sign or a word, so check the items against the page. " +
+	"On invented test pages, the downloaded Qwen3-VL-8B model read 61 of 61 lines as the right kind (open task, done, no item).";
+
+/** The notice under the Actions switch, one per answer of the selected backend (`OcrBackendEntry.keepsSigns`). */
+const SIGN_KEEPING_NOTICE: Record<SignKeeping, { name: string; desc: string }> = {
+	measured: {
+		name: "Measured with your backend",
+		desc: `Your backend is the downloaded Qwen3-VL-8B model, the one Actions was measured with. ${ACTIONS_ACCURACY}`,
+	},
+	// Offered, marked so (the user's decision, Actions spec O4).
+	unmeasured: {
+		name: "Not measured with your backend",
+		desc: `Actions works with your backend, but it was not measured: whether the signs are kept depends on the model you name. ${ACTIONS_ACCURACY}`,
+	},
+	none: {
+		name: "Not available with your backend",
+		desc:
+			"Actions needs a backend that keeps the signs: the downloaded Qwen3-VL-8B model, your own server or a cloud provider. " +
+			`With this one, pages are read as before and no tasks are listed. ${ACTIONS_ACCURACY}`,
+	},
+};
 
 /** The text keys: saved through one debounce, as their fields always were (spec §2.3). */
 const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder", "zotero.sendTag", "vaultSend.folder", "actionsHeading"]);
@@ -702,6 +730,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				: "Lists the tasks you marked on a handwritten page at the top of its note, by signs you choose.",
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
 		});
+		// Right under the switch, to a free vault too: how far Actions goes with the selected backend.
+		items.push({ ...SIGN_KEEPING_NOTICE[this.keepsSigns()] });
 		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
 		// only its language (ticket 07's build check), that the order is the language's.
 		const system = systemDateOrder(navigator.languages);
@@ -851,6 +881,11 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 					.setDisabled(!unlocked)
 					.onClick(() => replace(this.plugin.data.signTable.filter((_, at) => at !== index))),
 			);
+	}
+
+	/** What the selected backend says about keeping the signs; the sync asks the adapter that runs, which may be a fallback. */
+	private keepsSigns(): SignKeeping {
+		return selectedKeepsSigns(this.plugin.data.ocrBackend, this.plugin.data.llmProviders);
 	}
 
 	/** The status row's buttons. Every one that changes the licence ends in `update()`: the "(Pro)" names everywhere depend on it. */
@@ -1452,6 +1487,12 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				mappedTagCount: Object.keys(this.plugin.data.tagFolderMap).length,
 				zotero: zoteroDiagnosticsLine(this.plugin.data.zotero, this.plugin.entitlement(), linkedDocumentIds(this.plugin.data.zoteroLinks).length),
 				readwise: readwiseDiagnosticsLine(this.plugin.data, this.plugin.entitlement(), this.plugin.readwiseLastCheck, () => this.plugin.readwiseToken()),
+				actions: {
+					switchOn: this.plugin.data.actions,
+					allowed: actionsAllowed(this.plugin.entitlement()),
+					signRows: this.plugin.data.signTable.length,
+					keepsSigns: this.keepsSigns(),
+				},
 				lastSyncAt: this.plugin.data.lastSyncAt,
 				lastSyncError: this.plugin.lastSyncError,
 			}),

@@ -16,6 +16,7 @@ const BASE = {
 	mappedTagCount: 1,
 	zotero: "Not set up",
 	readwise: "Off",
+	actions: { switchOn: false, allowed: false, signRows: 3, keepsSigns: "none" as const },
 	lastSyncAt: "2026-07-24T09:00:00.000Z",
 	lastSyncError: null,
 };
@@ -96,6 +97,21 @@ describe("buildDiagnostics", () => {
 		const text = buildDiagnostics({ ...BASE, zotero: "zotero.org, write text on", readwise: "Pushing, 3 books" });
 		expect(text).toContain("Zotero: zotero.org, write text on");
 		expect(text).toContain("Readwise: Pushing, 3 books");
+	});
+
+	// Actions spec ticket 10: whether the switch is on and lets anything through, how many sign rows the
+	// table has, and what the current backend means for Actions -- so support can tell a misread sign from
+	// a backend that reads none.
+	it("says whether Actions is on, how many sign rows it reads, and what the backend means for it", () => {
+		const on = buildDiagnostics({ ...BASE, actions: { switchOn: true, allowed: true, signRows: 3, keepsSigns: "measured" } });
+		expect(on).toContain("Actions: on\nSign rows: 3\nActions with this backend: measured");
+
+		expect(buildDiagnostics({ ...BASE, actions: { switchOn: true, allowed: false, signRows: 3, keepsSigns: "unmeasured" } })).toContain(
+			"Actions: on, but Pro is not active\nSign rows: 3\nActions with this backend: not measured",
+		);
+		expect(buildDiagnostics({ ...BASE, actions: { switchOn: false, allowed: true, signRows: 4, keepsSigns: "none" } })).toContain(
+			"Actions: off\nSign rows: 4\nActions with this backend: none",
+		);
 	});
 
 	it("includes the raw last error, which is often the whole diagnosis", () => {

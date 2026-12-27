@@ -2,8 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type ButtonComponent, type DropdownComponent, FakeEl, Platform, type Setting, takeNotices, takeSettings } from "../tests/stubs/fake-obsidian";
 import { MODEL_GENERATIONS } from "./local-model-artefacts";
 import type { LocalModelPaths, LocalModelSnapshot } from "./local-model-store";
-import { type BackendSettings, ocrBackendEntry } from "./ocr-registry";
+import { LocalOcrBackend } from "./local-ocr-backend";
+import { type BackendSettings, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
+import { UnavailableOcrBackend, VisionOcrBackend } from "./vision-ocr-backend";
+// Every backend the plugin registers, in `entry.ts`'s order: the sign-keeping table below lists them all.
+import "./vision-register";
 import "./local-register";
+import "./localhost-register";
+import "../pro/llm-register";
 
 // `local-register.ts` is the wiring between the machine gate, the disk state, the card's copy and the
 // download, and each of those is tested on its own. What had nothing was that they are *joined up*:
@@ -563,5 +569,68 @@ describe("a model an earlier release left behind", () => {
 		render();
 
 		expect(machine.removed).toEqual([LEGACY.name]);
+	});
+});
+
+/**
+ * Actions needs a reader that keeps the signs (Actions spec ticket 10). Each adapter and each entry says
+ * so itself, as it says `metered`: the managed model by the model it runs, never by its id. Measured
+ * means ticket 01's test pages; not measured is whatever model the user names on their own server or a
+ * cloud provider; none is a reader that measured badly or reads no sign at all.
+ */
+describe("which readers keep the signs Actions reads", () => {
+	it("declares measured for the managed Qwen3-VL-8B alone, not measured for own servers and cloud providers, and none for the rest", () => {
+		const entry = (id: string) => ocrBackendEntry(id)!;
+		const entries = Object.fromEntries(ocrBackendEntries().map((candidate) => [candidate.id, candidate.keepsSigns({})]));
+		expect(entries).toEqual({
+			vision: "none",
+			off: "none",
+			// Nothing picked on a 64 GB Mac with nothing on disk: the rule's answer is the 8B.
+			local: "measured",
+			ollama: "unmeasured",
+			lmstudio: "unmeasured",
+			custom: "unmeasured",
+			anthropic: "unmeasured",
+			openai: "unmeasured",
+			gemini: "unmeasured",
+			openrouter: "unmeasured",
+		});
+		// The managed entry follows the model this install runs.
+		expect(entry("local").keepsSigns({ preferredModelDir: OLDER.dir })).toBe("none");
+		expect(entry("local").keepsSigns({ preferredModelDir: SMALL.dir })).toBe("none");
+		machine.directories = [complete(OLDER)];
+		expect(entry("local").keepsSigns({})).toBe("none");
+
+		const local = (generation: (typeof MODEL_GENERATIONS)[number]) => new LocalOcrBackend({ runPage: vi.fn(), generation, settings: {} }).keepsSigns;
+		expect({
+			vision: new VisionOcrBackend({ runBatch: vi.fn(), probe: async () => true }).keepsSigns,
+			off: entry("off").create({})?.keepsSigns,
+			unavailable: new UnavailableOcrBackend("local", true).keepsSigns,
+			[BEST.label]: local(BEST),
+			[OLDER.label]: local(OLDER),
+			[SMALL.label]: local(SMALL),
+			ollama: entry("ollama").create({ baseURL: "http://h/v1" })?.keepsSigns,
+			lmstudio: entry("lmstudio").create({ baseURL: "http://h/v1" })?.keepsSigns,
+			custom: entry("custom").create({ baseURL: "http://h/v1" })?.keepsSigns,
+			anthropic: entry("anthropic").create({ apiKey: "k" })?.keepsSigns,
+			openai: entry("openai").create({ apiKey: "k" })?.keepsSigns,
+			gemini: entry("gemini").create({ apiKey: "k" })?.keepsSigns,
+			openrouter: entry("openrouter").create({ apiKey: "k" })?.keepsSigns,
+		}).toEqual({
+			vision: "none",
+			off: "none",
+			// A reader that reads nothing keeps no sign: a block it would rebuild could only lose lines.
+			unavailable: "none",
+			"Qwen3-VL-8B-Instruct": "measured",
+			"Qwen2.5-VL-7B-Instruct": "none",
+			"Qwen3-VL-2B-Instruct": "none",
+			ollama: "unmeasured",
+			lmstudio: "unmeasured",
+			custom: "unmeasured",
+			anthropic: "unmeasured",
+			openai: "unmeasured",
+			gemini: "unmeasured",
+			openrouter: "unmeasured",
+		});
 	});
 });

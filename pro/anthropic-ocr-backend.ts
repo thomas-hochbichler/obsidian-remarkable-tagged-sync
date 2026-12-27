@@ -77,6 +77,8 @@ interface AnthropicResponse {
 export class AnthropicOcrBackend implements OcrBackend {
 	readonly id = "anthropic" as const;
 	readonly metered = true;
+	/** It depends on the model the user names: never measured for Actions. */
+	readonly keepsSigns = "unmeasured";
 	/** Provider and model. Not the API key: it identifies the user, not the reading (see `OcrBackend`). */
 	readonly fingerprint: string;
 	private readonly apiKey: string;

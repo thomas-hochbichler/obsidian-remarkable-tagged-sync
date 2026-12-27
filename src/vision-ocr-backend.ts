@@ -253,6 +253,8 @@ function pageLayer(result: VisionBatchResult): LayerLine[] {
 export class VisionOcrBackend implements OcrBackend {
 	readonly id = "vision" as const;
 	readonly metered = false;
+	/** Flat text: Actions spec ticket 01 measured 36 of 61 lines read as the right kind. */
+	readonly keepsSigns = "none";
 	/**
 	 * A constant, because there is nothing else honest to put here: the model belongs to the OS and is
 	 * not addressable from the plugin -- `visionRevision` is chosen per request and deliberately never
@@ -386,6 +388,11 @@ export class VisionOcrBackend implements OcrBackend {
 export class UnavailableOcrBackend implements OcrBackend {
 	/** Transcribes nothing, so it can never spend — even when `id` names a metered cloud provider. */
 	readonly metered = false;
+	/**
+	 * Reads no page, so it keeps no sign, whichever backend `id` names: a block rebuilt from no page could
+	 * only lose its open lines, and with none the note keeps its block as last written.
+	 */
+	readonly keepsSigns = "none";
 	/** Transcribes nothing, so it stores nothing; the string only has to be stable. */
 	readonly fingerprint = "unavailable";
 

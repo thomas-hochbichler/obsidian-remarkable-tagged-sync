@@ -238,6 +238,9 @@ for (const meta of Object.values(PROVIDERS)) {
 		// correct, closing it would be a change to this build's behaviour that its own spec did not ask
 		// for.
 		needsBackgroundConsent: meta.kind === "cloud",
+		// Own server or cloud provider alike, it depends on the model the user names: offered for
+		// Actions, marked not measured.
+		keepsSigns: () => "unmeasured",
 		create: (settings: BackendSettings) => createAdapter(meta, settings),
 		renderSettings: (containerEl, ctx) => renderProviderSettings(meta, containerEl, ctx),
 	});

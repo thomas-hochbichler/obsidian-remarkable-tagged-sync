@@ -40,6 +40,7 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: true,
+	keepsSigns: () => "none",
 	create: () => new UnavailableOcrBackend(HUNGRY),
 	backgroundConsent: {
 		get: (settings) => settings.backgroundConsent === true,
@@ -66,6 +67,7 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
+	keepsSigns: () => "none",
 	create: () => new UnavailableOcrBackend(LINGERING),
 	onPluginUnload: () => {
 		lingering.released++;

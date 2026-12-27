@@ -11,6 +11,7 @@ function backendAnswering(...answers: (OcrResult | Error)[]): OcrBackend {
 	return {
 		id: "ollama",
 		metered: false,
+		keepsSigns: "unmeasured",
 		fingerprint: "ollama|http://localhost:11434/v1|qwen2.5vl:7b",
 		model: "qwen2.5vl:7b",
 		async recognize() {

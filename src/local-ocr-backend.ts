@@ -7,7 +7,7 @@ import { splitAtTypedText, transcriptionPrompt } from "./llm-transcript";
 import type { ModelGeneration } from "./local-model-artefacts";
 import { recordPageDuration, startTimingsFor } from "./local-model-settings";
 import type { BackendSettings } from "./ocr-registry";
-import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
+import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, type RecognizeOptions, type SignKeeping, unitStatus } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
 
 /**
@@ -103,6 +103,8 @@ export class LocalOcrBackend implements OcrBackend {
 	 * newer model -- a constant would have gone on claiming the old model's transcripts were current.
 	 */
 	readonly fingerprint: string;
+	/** The chosen generation's own answer: only the 8B was measured to keep the signs. */
+	readonly keepsSigns: SignKeeping;
 	/** The generation's own name, as the settings card shows it. */
 	readonly model: string;
 	/** Read for one thing only: whether this model wants a very tall page cut before it sees it. */
@@ -121,6 +123,7 @@ export class LocalOcrBackend implements OcrBackend {
 		this.generation = options.generation;
 		this.fingerprint = `local:${options.generation.artefacts[0].sha256}`;
 		this.model = options.generation.label;
+		this.keepsSigns = options.generation.keepsSigns;
 		this.runPage = options.runPage;
 		this.settings = options.settings;
 		this.onRuntimeFailure = options.onRuntimeFailure ?? (() => undefined);

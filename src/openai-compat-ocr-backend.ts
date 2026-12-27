@@ -150,6 +150,8 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 	readonly id: OcrBackendId;
 	/** Only the cloud providers bill per page; Ollama, LM Studio and a self-hosted `custom` are free. */
 	readonly metered: boolean;
+	/** Own server or cloud provider, it depends on the model the user names: never measured for Actions. */
+	readonly keepsSigns = "unmeasured";
 	/**
 	 * Provider, endpoint and model -- the three things that change what comes back. The API key is
 	 * deliberately absent: it says who is asking, not what is read, and this ends up in `data.json`.

@@ -142,6 +142,15 @@ export interface RecognizeOptions {
 }
 
 /**
+ * Whether a reader keeps the bullet-journal signs Actions reads (Actions spec ticket 10).
+ *
+ * `measured`: kept on ticket 01's invented test pages -- the managed Qwen3-VL-8B. `unmeasured`: it
+ * depends on the model the user names, on their own server or at a cloud provider. `none`: measured to
+ * lose them (Apple Vision, the smaller managed models) or reads nothing at all; Actions does not run.
+ */
+export type SignKeeping = "measured" | "unmeasured" | "none";
+
+/**
  * Quiet space around a margin note sent to a model. Qwen2.5-VL-7B read the reference set's line crops
  * at 18.0 % median CER tight and 8.4 % with it.
  *
@@ -171,6 +180,11 @@ export interface OcrBackend {
 	 * provider that fell back to a free backend, or one that can't run here at all, reports honestly.
 	 */
 	readonly metered: boolean;
+	/**
+	 * Whether this adapter keeps the signs Actions reads. Declared per adapter for the same reason
+	 * `metered` is, never derived from `id`: the managed model's answer is the model it runs.
+	 */
+	readonly keepsSigns: SignKeeping;
 	/**
 	 * Everything about this adapter that changes how a page reads, as one opaque string: the backend,
 	 * the model, and the endpoint it reaches them at. The per-page transcript store keys on it, so a

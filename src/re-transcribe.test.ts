@@ -134,7 +134,8 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
-	create: () => ({ id: "test-free", metered: false, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-free", metered: false, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 });
 // One that is registered but not configured enough to run: `create` returns null, which is what
 // makes `resolveOcrBackend` fall back -- and say so, unless it was asked silently.
@@ -144,6 +145,7 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
+	keepsSigns: () => "unmeasured",
 	create: () => null,
 });
 // One only a licence unlocks, so a run over it re-reads the licence before it starts.
@@ -153,7 +155,8 @@ registerOcrBackend({
 	metered: true,
 	requiresLicence: true,
 	needsBackgroundConsent: false,
-	create: () => ({ id: "test-licenced", metered: true, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-licenced", metered: true, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 });
 // One that spends money per page, and says how long it takes.
 registerOcrBackend({
@@ -162,7 +165,8 @@ registerOcrBackend({
 	metered: true,
 	requiresLicence: false,
 	needsBackgroundConsent: true,
-	create: () => ({ id: "test-paid", metered: true, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-paid", metered: true, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 	reTranscribeCaveat: (_settings, unitCount) => ` and takes about ${unitCount} minutes`,
 });
 

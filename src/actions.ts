@@ -278,6 +278,25 @@ export function readActions(content: string): string {
 	return ACTIONS_BLOCK_RE.exec(content)?.[0] ?? "";
 }
 
+// The line a block left in a note carries once Actions no longer runs for it. Not a task line, so the edit
+// check hashes it as written and a rebuilt block, which reads only task lines, leaves it behind.
+const STOPPED_LINE = /^Actions stopped updating on \d{4}-\d{2}-\d{2}\.$/mu;
+
+/**
+ * The Actions block of a note rewritten while Actions does not run for it -- the reader keeps no signs,
+ * Pro ended, or the switch is off; one rule for all three: the block as last written, ticks included,
+ * with a line under its heading saying since when it no longer updates. The first such rewrite writes
+ * the line with its day (`today`, `YYYY-MM-DD`); a later one finds it and keeps it, so the date stays the
+ * day Actions stopped. A note without a block gets none.
+ */
+export function stoppedActions(previous: string, today: string): string {
+	if (previous === "" || STOPPED_LINE.test(previous)) return previous;
+	const lines = previous.split("\n");
+	// Every block the plugin writes opens with its marker and its heading (`renderActions`).
+	lines.splice(2, 0, `Actions stopped updating on ${today}.`);
+	return lines.join("\n");
+}
+
 // A task line of the block, up to its text: the status character is the one thing between the brackets.
 const TASK_LINE = /^- \[.\] /u;
 // What the Tasks plugin appends at the very end of a line when it ticks it (` ✅ <today>`, Tasks 8.8.0,

@@ -17,6 +17,8 @@ registerOcrBackend({
 	requiresLicence: false,
 	// Costs nothing and runs in a few hundred ms per page: nothing to ask the user about.
 	needsBackgroundConsent: false,
+	// Flat text: ticket 01 measured 36 of 61 lines read as the right kind.
+	keepsSigns: () => "none",
 	// Shown everywhere, disabled where it can't run, so the gap explains itself in place (spec §4.2).
 	unavailableLabel() {
 		const reason = visionUnavailableReason();
@@ -34,5 +36,6 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
+	keepsSigns: () => "none",
 	create: () => new OffOcrBackend(),
 });

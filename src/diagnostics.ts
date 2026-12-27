@@ -1,5 +1,9 @@
+import type { SignKeeping } from "./ocr-backend";
 import { describeOcrTally, type OcrTally } from "./ocr-tally";
 import type { TextLayerTally } from "./text-layer";
+
+/** A backend's answer about keeping signs, in the words the settings notice uses. */
+const SIGN_KEEPING_WORDS: Record<SignKeeping, string> = { measured: "measured", unmeasured: "not measured", none: "none" };
 
 export interface DiagnosticsInput {
 	pluginVersion: string;
@@ -50,6 +54,11 @@ export interface DiagnosticsInput {
 	zotero: string;
 	/** How the Readwise push stands (`readwiseDiagnosticsLine`), for the same reason. */
 	readwise: string;
+	/**
+	 * Actions (Actions spec ticket 10): the switch, whether the gate lets it through, the rows of the sign
+	 * table the sync reads (`signTable`), and what the selected backend says about keeping signs.
+	 */
+	actions: { switchOn: boolean; allowed: boolean; signRows: number; keepsSigns: SignKeeping };
 	lastSyncAt: string | null;
 	/** Raw text of the last failure, or null. Two error messages end with "see the developer console", which most users have never opened. */
 	lastSyncError: string | null;
@@ -82,6 +91,9 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
 		`Mapped tags: ${input.mappedTagCount}`,
 		`Zotero: ${input.zotero}`,
 		`Readwise: ${input.readwise}`,
+		`Actions: ${input.actions.switchOn ? (input.actions.allowed ? "on" : "on, but Pro is not active") : "off"}`,
+		`Sign rows: ${input.actions.signRows}`,
+		`Actions with this backend: ${SIGN_KEEPING_WORDS[input.actions.keepsSigns]}`,
 		`Last sync: ${input.lastSyncAt ?? "never"}`,
 		`Last error: ${input.lastSyncError ?? "none"}`,
 	].join("\n");

@@ -32,7 +32,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, addedSigns, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, otherPagesLine, type PageMoves, readActions, renderActions, type SignRow, withBoxes, withoutBoxes } from "./actions";
+import { actionItems, addedSigns, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, otherPagesLine, type PageMoves, readActions, renderActions, type SignRow, stoppedActions, withBoxes, withoutBoxes } from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
 import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
@@ -381,6 +381,8 @@ export interface SyncDeps {
 	 * Actions (Pro), default **off**: a handwritten page is read with the sign-keeping prompt, and its
 	 * note gets an Actions block listing the page's tasks. The caller has already asked the licence gate
 	 * (`actionsOn`) -- the engine only hears the outcome, once per run, so the prompt and the block agree.
+	 * The engine adds the one leg only it can see: a reader whose `keepsSigns` is none reads with today's
+	 * prompt and writes no new block, with the switch left on.
 	 */
 	actions?: boolean;
 	/**
@@ -1523,8 +1525,9 @@ async function writeUnit(
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
-	// Actions are a notebook's alone (`pdfBacked`).
-	const actions = deps.actions === true && !params.pdfBacked;
+	// Actions are a notebook's alone (`pdfBacked`), and need a reader that keeps the signs: asked of the
+	// adapter that runs, so a cloud provider that fell back to Apple Vision gets none.
+	const actions = deps.actions === true && !params.pdfBacked && deps.ocrBackend.keepsSigns !== "none";
 	const signTable = deps.signTable ?? DEFAULT_SIGN_TABLE;
 	// The table's own signs go into the prompt after the measured ones; the default table adds none.
 	const signs = actions ? addedSigns(signTable) : [];
@@ -1593,7 +1596,9 @@ async function writeUnit(
 		...(params.sent === undefined ? {} : { sent: params.sent }),
 		// From the pages as read this run or kept from the store, so an unchanged page gives the same
 		// block, with the ticks the note's block has. A render-only rebuild (`keepTranscript`) has no
-		// per-page answer to read, and keeps the block the note already has.
+		// per-page answer to read, and keeps the block the note already has. Without Actions -- a reader
+		// that keeps no signs, Pro ended, the switch off -- the block stays as last written and says since
+		// when it no longer updates, the render-only rebuild included.
 		actions: actions
 			? (params.keepActions ??
 				renderActions(
@@ -1608,7 +1613,7 @@ async function writeUnit(
 					otherPagesLine(before, earlier),
 					deps.actionsHeading ?? DEFAULT_ACTIONS_HEADING,
 				))
-			: "",
+			: stoppedActions(readActions(previousText), today),
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it

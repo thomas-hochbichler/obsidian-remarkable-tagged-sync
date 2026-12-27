@@ -413,6 +413,14 @@ if (offeredOnThisPlatform()) {
 		 */
 		needsBackgroundConsent: true,
 
+		/**
+		 * The answer of the model this install runs, resolved with the user's pick as `create` resolves it,
+		 * without building the adapter. A machine that cannot resolve one runs no model and keeps no sign.
+		 */
+		keepsSigns(settings) {
+			return resolveLocalModel(PLUGIN_ID, readLocalModelSettings(settings).preferredModelDir)?.generation.keepsSigns ?? "none";
+		},
+
 		unavailableLabel() {
 			const block = blockForThisMachine();
 			if (block) {

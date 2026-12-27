@@ -4,8 +4,8 @@
 # prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
-# (L4), the switch with its gate (L5), ticking in Obsidian (L6), and the due dates of the block's
-# lines (L7).
+# (L4), the switch with its gate (L5), ticking in Obsidian (L6), the due dates of the block's
+# lines (L7), and which readers can do Actions and what a note keeps when Actions stops (L8).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -100,7 +100,7 @@
       test: "Actions (Pro, Actions spec ticket 04) > keeps a line struck only in parts as an open task, its text as written"
 
     - id: L3.3
-      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or the reader cannot run here and answers for no page"
+      scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read), or a reader that keeps the signs cannot run and answers for no page"
       expect: The note gets no block and no Actions heading; the unread notebook still ships with its render
       layer: engine
       file: src/sync-engine.test.ts
@@ -434,6 +434,95 @@
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine the system's date order under Automatic, and the one the user set otherwise"
 
+- feature: L8
+  name: Which readers can do Actions, and when Actions stops for a note
+  code: src/actions.ts
+  tier: pro
+  scenarios:
+    - id: L8.1
+      scenario: Every registered backend entry and every adapter is asked whether it keeps signs; the managed entry is asked with the 7B and the 2B picked, and with only the 7B on disk
+      expect: "Apple Vision, Off and an unavailable reader none; the managed model measured with Qwen3-VL-8B and none with Qwen2.5-VL-7B or Qwen3-VL-2B; Ollama, LM Studio, custom and each cloud provider not measured"
+      layer: unit
+      file: src/local-register.test.ts
+      test: "which readers keep the signs Actions reads > declares measured for the managed Qwen3-VL-8B alone, not measured for own servers and cloud providers, and none for the rest"
+
+    - id: L8.2
+      scenario: The free build's own Ollama, LM Studio and custom entries, which Pro's replace under the same ids, are asked whether they keep signs
+      expect: Each says not measured, the same answer Pro's entries give
+      layer: unit
+      file: src/localhost-register.test.ts
+      test: "the localhost backends' registration > offers Actions on every server, marked not measured"
+
+    - id: L8.3
+      scenario: A Pro vault with Actions on syncs a page holding "• Fundament ausmessen" with a scripted reader declaring none, and again with one declaring not measured
+      expect: "The reader declaring none is asked with { actions: false }, today's prompt, and the note has the line in its transcript but no Actions block; the one not measured is asked with { actions: true } and the note gets the block"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > reads with today's prompt and writes no block for a reader that keeps no signs, with Actions on"
+
+    - id: L8.4
+      scenario: A note has an Actions block from 27 December; on 8 January the reader is one declaring none, and a line is added on the tablet
+      expect: "The note is rewritten: the transcript has the new line, the block is as last written with \"Actions stopped updating on 2027-01-08.\" under its heading, and the new line gives no task"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block as last written, saying since when, once the reader keeps no signs; the transcript updates"
+
+    - id: L8.5
+      scenario: Pro ends (trial ended) between two syncs of a note with a block; a task in the leftover block is ticked as Tasks does it, then the tablet adds another line and a third sync runs on 15 January
+      expect: The second sync keeps the block with the stopped line; the third does not count the tick as an edit, rewrites the note with the new transcript line and keeps the block with the tick, its done date and the line dated 2027-01-08
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block the same way when Pro ends, and a tick in it does not freeze the note"
+
+    - id: L8.6
+      scenario: The user switches Actions off between two syncs of a note with a block, and the tablet adds a line
+      expect: The block stays as last written with the stopped line; the transcript has the new line
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block the same way when the switch is turned off"
+
+    - id: L8.7
+      scenario: "Actions stops for a note on 8 January (reader declaring none), a later rewrite follows on 15 January, a task is ticked, and on 22 January a measured reader reads a changed page again"
+      expect: The 15 January rewrite keeps the line dated 2027-01-08; the 22 January rewrite drops the line and rebuilds the block from the page, with the tick and its done date carried over
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the first date on a later rewrite, and rebuilds the block without the line once Actions runs again"
+
+    - id: L8.8
+      scenario: A note with a block is rebuilt for the renderer alone (stale render version, no page changed) with the switch off
+      expect: No page is read; the note is the one before, its block now carrying the stopped line dated the day of the rebuild
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps the block with the line on a rebuild for the renderer alone, with the switch off"
+
+    - id: L8.9
+      scenario: The Tagged Sync Pro group is drawn for a trial with a backend that answers measured, with Ollama, with Apple Vision, with the measured backend's settings naming another model, and for a free vault with Apple Vision
+      expect: "Right under the Actions switch a text row: \"Measured with your backend\", \"Not measured with your backend\" (it depends on the model you name) or \"Not available with your backend\" (naming the downloaded Qwen3-VL-8B, your own server and a cloud provider); the other model and the free vault get \"Not available\"; every one ends with the accuracy sentence and the 61 of 61 rate"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > says under the Actions switch how far Actions goes with the selected backend, with the accuracy sentence under each"
+
+    - id: L8.10
+      scenario: The selected backend's answer is asked for Apple Vision with no stored blob and with one, and for a stored id no build registers (a downgrade)
+      expect: None each time, and no throw for the unregistered id
+      layer: unit
+      file: src/ocr-registry.test.ts
+      test: "selectedKeepsSigns > asks the selected entry, with or without a stored blob, and says none for an id no build registers"
+
+    - id: L8.11
+      scenario: The diagnostics block is built with Actions on and allowed (3 rows, measured), on but not allowed (not measured), and off (4 rows, none)
+      expect: "Three lines after Readwise: \"Actions: on\", \"Actions: on, but Pro is not active\" or \"Actions: off\"; \"Sign rows: N\"; \"Actions with this backend: measured\", \"not measured\" or \"none\""
+      layer: unit
+      file: src/diagnostics.test.ts
+      test: "buildDiagnostics > says whether Actions is on, how many sign rows it reads, and what the backend means for it"
+
+    - id: L8.12
+      scenario: "Copy diagnostics is pressed in a trial vault with Actions on and a backend whose settings name the measured model, then in a free vault with Actions on and Ollama, then with a sign table of four rows"
+      expect: "The copied text says \"Actions: on\", \"Sign rows: 3\" (the default table) and \"measured\", then \"Actions: on, but Pro is not active\", 3 rows and \"not measured\", then \"Sign rows: 4\" (the user's own table, ticket 08)"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "help at the bottom > copies whether Actions is on, its sign rows and what the backend means for it"
+
 - feature: L9
   name: The user's own sign table, boxes and the Actions heading
   code: src/actions.ts
@@ -508,6 +597,13 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > renames the section after the heading changes, and keeps every tick"
+
+    - id: L9.15
+      scenario: A three-page notebook read without Actions gets Actions on with the heading "Aufgaben" and a changed third page; then Actions goes off and the third page changes again on 2027-01-08
+      expect: "The block keeps \"## Aufgaben\" with \"Actions stopped updating on 2027-01-08.\" right under it, its task as last written, and the line \"Pages 1–2 were read before Actions was on. Run Re-transcribe this note.\" still at its end"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > says under the user's heading that Actions stopped, and keeps the line about other pages at the end"
 
     - id: L9.10
       scenario: A notebook synced under Actions is read again by Re-transcribe this note, which still reads with today's prompt
