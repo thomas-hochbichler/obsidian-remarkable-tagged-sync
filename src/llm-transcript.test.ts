@@ -19,7 +19,7 @@ import {
 	splitTallInk,
 	upperFirst,
 } from "./llm-transcript";
-import { actionsOn } from "./actions";
+import { actionsOn, addedSigns, DEFAULT_SIGN_TABLE, type SignRow } from "./actions";
 import type { Entitlement } from "./licence-state";
 import { NOTE_PADDING_PX } from "./ocr-backend";
 import type { RmPage, RmStroke } from "./rm-parser";
@@ -125,6 +125,26 @@ describe("what a handwritten page is sent with when Actions is on", () => {
 				expect(transcriptionPrompt("note", { actions }), `${entitlement.tier}, switch ${on}`).toBe(NOTE_TRANSCRIPTION_PROMPT);
 			}
 		}
+	});
+
+	// Ticket 08: the user's own sign table. The measured list stays whole and the table's other signs
+	// follow it in table order; a box adds nothing, because the measured prompt already writes a drawn
+	// box as - [ ] or - [x].
+	it("names the measured signs and then the sign table's own, the default table giving the measured prompt", () => {
+		const prompt = (table: readonly SignRow[]) => transcriptionPrompt("page", { actions: true, signs: addedSigns(table) });
+		const bang: SignRow = { sign: "!", kind: "open", tag: "#wichtig" };
+		const boxes: SignRow[] = [
+			{ sign: "☐", kind: "open", tag: null },
+			{ sign: "☑", kind: "done", tag: null },
+		];
+
+		expect(prompt(DEFAULT_SIGN_TABLE)).toBe(MEASURED);
+		expect(prompt([...DEFAULT_SIGN_TABLE, bang])).toBe(MEASURED.replace("•, X, >, <, ○, —, @.", "•, X, >, <, ○, —, @, !."));
+		expect(prompt([...DEFAULT_SIGN_TABLE, ...boxes])).toBe(MEASURED);
+		// A sign the measured list already names is not named twice; the table's order decides the rest.
+		expect(prompt([{ sign: "?", kind: "open", tag: null }, { sign: "@", kind: "open", tag: "#followup" }, bang])).toBe(
+			MEASURED.replace("•, X, >, <, ○, —, @.", "•, X, >, <, ○, —, @, ?, !."),
+		);
 	});
 });
 

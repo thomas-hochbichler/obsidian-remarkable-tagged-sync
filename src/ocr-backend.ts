@@ -134,6 +134,11 @@ export type OcrFraming = "page" | "note" | "added-page";
 export interface RecognizeOptions {
 	/** Actions is on and allowed: a `page` is read with the sign-keeping prompt (`transcriptionPrompt`). */
 	actions?: boolean;
+	/**
+	 * The signs of the user's sign table that the measured list does not name (`addedSigns`), in table
+	 * order: the Actions prompt names them after it. Absent for the default table.
+	 */
+	signs?: readonly string[];
 }
 
 /**

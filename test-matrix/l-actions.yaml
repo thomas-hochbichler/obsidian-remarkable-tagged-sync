@@ -33,6 +33,13 @@
       file: src/llm-transcript.test.ts
       test: "what a handwritten page is sent with when Actions is on > never sends it for a page added to a PDF or a margin note"
 
+    - id: L1.4
+      scenario: The prompt is built from a sign table -- the default one, one with "!" added, one with box rows added, one naming a measured sign again
+      expect: The default table gives the measured string byte for byte (a literal copied from ticket 04); "!" makes the list "•, X, >, <, ○, —, @, !"; box rows change nothing; a measured sign is not named twice and the other added signs follow in table order
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "what a handwritten page is sent with when Actions is on > names the measured signs and then the sign table's own, the default table giving the measured prompt"
+
 - feature: L2
   name: The Actions prompt reaches the model readers
   code: src/ocr-tally.ts

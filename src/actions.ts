@@ -5,6 +5,7 @@
 
 import { type DateOrder, dayOf, dueDate, writtenDate } from "./due-dates";
 import type { Entitlement } from "./licence-state";
+import { MEASURED_SIGNS } from "./llm-transcript";
 import type { TranscriptPage } from "./note-builder";
 
 /**
@@ -45,6 +46,23 @@ export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
 	{ sign: "X", readings: ["x", "×"], kind: "done", tag: null },
 	{ sign: "○", kind: "open", tag: "#event" },
 ];
+
+/**
+ * The two box signs of the palette: a drawn empty box and a ticked one. The model writes a drawn box as
+ * a Markdown checkbox, so a box row adds nothing to the prompt; the transcript shows its lines with
+ * these instead.
+ */
+export const EMPTY_BOX = "☐";
+export const TICKED_BOX = "☑";
+const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
+
+/**
+ * The signs of a sign table the Actions prompt names after the measured list, in table order: every
+ * sign the list does not name already, boxes left out. None for the default table.
+ */
+export function addedSigns(table: readonly SignRow[]): string[] {
+	return table.map((row) => row.sign).filter((sign) => !MEASURED_SIGNS.includes(sign) && !BOXES.includes(sign));
+}
 
 /** Whether a line's first token is this row's sign, as drawn or as a model reads it. */
 function readsAs(row: SignRow, token: string): boolean {

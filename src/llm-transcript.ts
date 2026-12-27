@@ -43,6 +43,9 @@ export const NOTE_TRANSCRIPTION_PROMPT =
 	"preamble, quotation marks, code fences or Markdown. If the image holds no words at all, only a " +
 	"line, an arrow or a bracket, output nothing.";
 
+/** The signs ticket 01 measured the Actions prompt with, in the order it names them. A sign outside it is "not measured". */
+export const MEASURED_SIGNS: readonly string[] = ["•", "X", ">", "<", "○", "—", "@"];
+
 /**
  * The page prompt with Actions on (Actions spec, ticket 04): the page prompt, then sentences that keep
  * the signs a line starts with, so the sync can list the page's tasks from the transcript.
@@ -52,16 +55,25 @@ export const NOTE_TRANSCRIPTION_PROMPT =
  * signs the sign table uses: a list cut to "•, X" lost signs (ticket 13, 45 of 50 against 50 of 50).
  * The last two sentences stop the model from turning the page into a Markdown list of its own, which
  * it did on a page in the user's own style, without wiping the checkboxes a blunter wording wiped.
+ *
+ * `added` are the signs of the user's sign table the list does not name yet (ticket 08), appended in
+ * table order; none for the default table, which then gives the measured string byte for byte.
  */
-export const ACTIONS_TRANSCRIPTION_PROMPT =
-	TRANSCRIPTION_PROMPT +
-	" Keep what the writer marked. Write struck-through text as ~~text~~. Write a drawn checkbox as - [ ] when it is empty " +
-	"and as - [x] when it holds a tick or a cross. Copy the sign a line starts with exactly as drawn: •, X, >, <, ○, —, @. " +
-	"The sign stands in place of the list marker: write • text, never - • text; a list line without a sign starts with - as usual. " +
-	"Keep @ before a name exactly as written, as in @Anna. " +
-	"Transcribe exactly what is written; do not correct spelling or wording." +
-	" Never add a Markdown list marker of your own: a line that starts with a drawn sign starts with that sign." +
-	" A drawn checkbox is still written as - [ ] or - [x].";
+function actionsTranscriptionPrompt(added: readonly string[]): string {
+	return (
+		TRANSCRIPTION_PROMPT +
+		" Keep what the writer marked. Write struck-through text as ~~text~~. Write a drawn checkbox as - [ ] when it is empty " +
+		`and as - [x] when it holds a tick or a cross. Copy the sign a line starts with exactly as drawn: ${[...MEASURED_SIGNS, ...added].join(", ")}. ` +
+		"The sign stands in place of the list marker: write • text, never - • text; a list line without a sign starts with - as usual. " +
+		"Keep @ before a name exactly as written, as in @Anna. " +
+		"Transcribe exactly what is written; do not correct spelling or wording." +
+		" Never add a Markdown list marker of your own: a line that starts with a drawn sign starts with that sign." +
+		" A drawn checkbox is still written as - [ ] or - [x]."
+	);
+}
+
+/** The page prompt with Actions on and the default sign table: the measured one. */
+export const ACTIONS_TRANSCRIPTION_PROMPT = actionsTranscriptionPrompt([]);
 
 /**
  * The prompt for what is being read; see `OcrFraming`.
@@ -72,7 +84,7 @@ export const ACTIONS_TRANSCRIPTION_PROMPT =
  */
 export function transcriptionPrompt(framing: OcrFraming = "page", options: RecognizeOptions = {}): string {
 	if (framing === "note") return NOTE_TRANSCRIPTION_PROMPT;
-	return framing === "page" && options.actions === true ? ACTIONS_TRANSCRIPTION_PROMPT : TRANSCRIPTION_PROMPT;
+	return framing === "page" && options.actions === true ? actionsTranscriptionPrompt(options.signs ?? []) : TRANSCRIPTION_PROMPT;
 }
 
 /**
