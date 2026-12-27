@@ -545,6 +545,27 @@
       file: src/settings-tab.test.ts
       test: "help at the bottom > copies whether Actions is on, its sign rows and what the backend means for it"
 
+    - id: L8.16
+      scenario: "A trial vault on a backend that keeps the signs with one model of its settings opens the tab; in the backend's own rows the model is changed to one that keeps none, then back, with the tab left open"
+      expect: "The row right under the Actions switch says \"Measured with your backend\", then \"Not available with your backend\", then \"Measured with your backend\" again, without the tab being opened again"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > says it again under the Actions switch when the backend's own rows pick another model, without reopening the tab"
+
+    - id: L8.17
+      scenario: "The managed model's card, with Qwen3-VL-8B and Qwen3-VL-2B complete on disk, has the 2B picked in its Model dropdown"
+      expect: "The card tells the tab once that it drew itself again, with the 2B pick already stored"
+      layer: unit
+      file: src/local-register.test.ts
+      test: "the tab, told the card drew again > is told after a pick, with the pick stored"
+
+    - id: L8.18
+      scenario: "The same card, with no pick stored, has Delete the model pressed for the 8B"
+      expect: "The card tells the tab once that it drew itself again, with the 8B directory already removed"
+      layer: unit
+      file: src/local-register.test.ts
+      test: "the tab, told the card drew again > is told after a delete, with the model gone from the disk"
+
 - feature: L9
   name: The user's own sign table, boxes and the Actions heading
   code: src/actions.ts

@@ -146,7 +146,7 @@ function allOf(el: FakeEl, tag: string): FakeEl[] {
 }
 
 /** Renders the backend's settings into a fresh page, as the settings tab does. */
-function render(blob: BackendSettings = {}): Rendered {
+function render(blob: BackendSettings = {}, redrawn?: () => void): Rendered {
 	const page = new FakeEl();
 	const counts = { saves: 0, defaultSelected: 0 };
 	takeSettings();
@@ -158,6 +158,7 @@ function render(blob: BackendSettings = {}): Rendered {
 		selectDefaultBackend: async () => {
 			counts.defaultSelected++;
 		},
+		redrawn,
 	});
 	const rows = takeSettings();
 	return {
@@ -461,6 +462,36 @@ describe("the choice of model", () => {
 		render(page.blob).dropdown()?.pick(BEST.dir);
 		await settle();
 		expect(preferred(page.blob)).toBeUndefined();
+	});
+});
+
+// Which model runs decides the notice under the Actions switch, and it turns on the pick and on the
+// disk. The card tells the tab each time it drew itself again, once both say what runs now.
+describe("the tab, told the card drew again", () => {
+	beforeEach(() => {
+		machine.directories = [complete(BEST), complete(SMALL)];
+		machine.snapshot = readySnapshot(BEST);
+	});
+
+	it("is told after a pick, with the pick stored", async () => {
+		const told: unknown[] = [];
+		const page = render({}, () => told.push(preferred(page.blob)));
+
+		page.dropdown()?.pick(SMALL.dir);
+		await settle();
+
+		expect(told).toEqual([SMALL.dir]);
+	});
+
+	// No pick was stored, so nothing is saved: only the directory going changes which model runs.
+	it("is told after a delete, with the model gone from the disk", async () => {
+		const told: string[][] = [];
+		const page = render({}, () => told.push([...machine.removed]));
+
+		await page.button("Delete the model")?.click();
+		await settle();
+
+		expect(told).toEqual([[BEST.dir]]);
 	});
 });
 

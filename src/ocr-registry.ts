@@ -20,6 +20,11 @@ export interface BackendSettingsContext {
 	 * then on writes notes without a transcript until they work out what to change it to.
 	 */
 	selectDefaultBackend(): Promise<void>;
+	/**
+	 * Tells the tab that these rows drew themselves again after a change of their own, so a row elsewhere
+	 * that reads this backend's settings and the disk -- the notice under the Actions switch -- can catch up.
+	 */
+	redrawn?(): void;
 }
 
 /** Context for building an adapter, for the rare backend whose refusal has something to say. */

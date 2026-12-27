@@ -159,6 +159,30 @@ registerOcrBackend(
 );
 /** Keeps the signs Actions reads with one model of its blob and not with another, as the managed model does. */
 registerOcrBackend(testBackend("test-signs", { keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none") }));
+/** The same, with the model picked in its own rows, as the managed model's card does: saved, then drawn again. */
+registerOcrBackend(
+	testBackend("test-signs-card", {
+		keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none"),
+		renderSettings: (containerEl, ctx) => {
+			const host = (containerEl as unknown as FakeEl).createDiv();
+			const drawCard = (): void => {
+				host.empty();
+				new Setting(host).setName("Model").addDropdown((dropdown) =>
+					dropdown
+						.addOptions({ "8b": "8B", "2b": "2B" })
+						.setValue(String(ctx.settings.model))
+						.onChange(async (value) => {
+							ctx.settings.model = value;
+							await ctx.save();
+							drawCard();
+							ctx.redrawn?.();
+						}),
+				);
+			};
+			drawCard();
+		},
+	}),
+);
 /** Runs here and reads pages, keeping the signs or not, as the adapter a run would get. */
 function readingBackend(id: string, keepsSigns: SignKeeping): OcrBackendEntry {
 	const adapter = { id, metered: false, keepsSigns, fingerprint: id, recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) };
@@ -2537,6 +2561,39 @@ describe("the Tagged Sync Pro section", () => {
 		// The same backend with another model in its settings.
 		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "2b" } } })).toEqual(none);
 		expect(await under({ ocrBackend: "vision" }, "Actions (Pro)")).toEqual(none);
+	});
+
+	// Found by reading: the managed model's card saved a new pick and drew only itself, so the notice kept
+	// the old model's answer until the settings were opened again.
+	it("says it again under the Actions switch when the backend's own rows pick another model, without reopening the tab", async () => {
+		const { tab } = await tabWith({
+			licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) },
+			ocrBackend: "test-signs-card",
+			llmProviders: { "test-signs-card": { model: "8b" } },
+		});
+		const drawn = draw(tab);
+		// Read off the screen as it stands: the row right after the switch, whatever drew it last.
+		const seen = new Map(drawn.flatMap((item) => (item.kind === "row" ? [[item.setting.settingEl, item.setting] as const] : [])));
+		const actions = row(drawn, "Actions").setting.settingEl;
+		// The card draws itself again on a pick, so the dropdown to pick next is the newest one.
+		let model = dropdown(drawn, "Model");
+		const notice = (): string => {
+			for (const setting of takeSettings()) {
+				seen.set(setting.settingEl, setting);
+				if (setting.name === "Model") model = setting.dropdowns[0];
+			}
+			const group = actions.parentEl?.children ?? [];
+			return seen.get(group[group.indexOf(actions) + 1])?.name ?? "";
+		};
+		expect(notice()).toBe("Measured with your backend");
+
+		model.pick("2b");
+		await settle();
+		expect(notice()).toBe("Not available with your backend");
+
+		model.pick("8b");
+		await settle();
+		expect(notice()).toBe("Measured with your backend");
 	});
 
 	it("remembers Actions switched on", async () => {
