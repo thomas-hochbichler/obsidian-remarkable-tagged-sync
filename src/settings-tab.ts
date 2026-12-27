@@ -657,8 +657,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		items.push({
 			name: actionsUnlocked ? "Actions" : "Actions (Pro)",
 			desc: actionsUnlocked
-				? "Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event. " +
-					"Applies to pages read from now on."
+				? "Lists the tasks you marked on a handwritten page at the top of its note: • for an open task, X for a done one, ○ for an event."
 				: "Lists the tasks you marked on a handwritten page (• open, X done, ○ event) at the top of its note.",
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
 		});
