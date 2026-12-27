@@ -1039,6 +1039,12 @@ interface UnitParams {
 	renderScenes?: RmPage[];
 	/** The pages the transcript is responsible for -- see `splitForTranscript`. Empty for a PDF-backed doc, whose source is embedded rather than transcribed. */
 	ocrPages: OcrPage[];
+	/**
+	 * True for a PDF or EPUB unit. Such a unit is never read for Actions, not even when a failed digest
+	 * sends its pages through the transcript pass: its added pages and margin notes must not get the
+	 * sign-keeping prompt, and no sign may reach Zotero or Readwise from them.
+	 */
+	pdfBacked: boolean;
 	/** How many pages the whole *unit* has, which a digest can make more than `ocrPages.length`. Decides whether the transcript prints page headings. */
 	unitPages: number;
 	/**
@@ -1387,13 +1393,15 @@ async function writeUnit(
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
+	// Actions are a notebook's alone (`pdfBacked`).
+	const actions = deps.actions === true && !params.pdfBacked;
 	const ocr: UnitOcr =
 		params.keepTranscript !== undefined
 			? // No OCR ran, so there is no fingerprint to stamp and nothing to store. A render-bump-only
 				// rebuild therefore leaves the store as it was, and the notebook's next real change does
 				// its one catch-up round (ticket 03).
 				{ status: "ok", warnings: [], pages: null, text: params.keepTranscript, readPages: [] }
-			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, { actions: deps.actions === true });
+			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, { actions });
 	// Once, after the transcript and before the empty-block check below: the transcript is what the
 	// render carries as its text layer.
 	let pdfBytes = params.pdfBytes;
@@ -1430,7 +1438,7 @@ async function writeUnit(
 		// From the pages as read this run or kept from the store, so an unchanged page gives the same
 		// block. A render-only rebuild (`keepTranscript`) has no per-page answer to read, and keeps the
 		// block the note already has.
-		actions: deps.actions === true ? (params.keepActions ?? renderActions(embedPath, actionItems(ocr.pages))) : "",
+		actions: actions ? (params.keepActions ?? renderActions(embedPath, actionItems(ocr.pages))) : "",
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
@@ -2812,6 +2820,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					// A sent document has no page units (`promotePageTags`), so only this branch carries it.
 					sent: await sentNote(tag),
 					ocrPages: split.transcribe,
+					pdfBacked,
 					unitPages: ocrPages.length,
 					blank: isBlankUnit(ocrPages),
 					reused: store.reused,
@@ -2954,6 +2963,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 				writeDeps,
 				{
 					ocrPages: split.transcribe,
+					pdfBacked,
 					unitPages: ocrPages.length,
 					blank: isBlankUnit(ocrPages),
 					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.pageHash === pageHash, ocrPages)),
