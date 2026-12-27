@@ -24,6 +24,21 @@ export function actionsOn(switchOn: boolean, entitlement: Entitlement): boolean 
 	return switchOn && actionsAllowed(entitlement);
 }
 
+/**
+ * The Actions settings one run reads with, read by the caller once per run: the prompt and the block
+ * agree for the whole run, and an edit in the settings reaches the next run without a reload.
+ */
+export interface ActionsSettings {
+	/** Whether the run reads for Actions: the switch on and the gate letting it through (`actionsOn`). */
+	readonly on: boolean;
+	/** How a slash date whose two numbers could both be the month is read, "Automatic" already turned into the system's order (`dateOrderFor`). */
+	readonly dateOrder: DateOrder;
+	/** The user's sign table (`TaggedSyncData.signTable`): its own signs reach the prompt, its rows the extraction. */
+	readonly signTable: readonly SignRow[];
+	/** The heading of the Actions block (`TaggedSyncData.actionsHeading`). */
+	readonly heading: string;
+}
+
 /** What a sign makes of a line: a task still to do, or one already done. */
 export type ActionKind = "open" | "done";
 
@@ -336,6 +351,24 @@ export function withoutTicks(block: string): string {
  */
 export type PageMoves = (page: number) => number | null;
 
+/** What {@link renderActions} builds a block from. */
+export interface ActionsBlockInput {
+	/** The note's embed, which each task line links into. */
+	readonly embedPath: string;
+	/** The items of the pages read for Actions now (`actionItems`). */
+	readonly items: readonly ActionItem[];
+	/** The note's block as it stands (`readActions`), "" for a note without one. */
+	readonly previous: string;
+	/** Where each page the previous block links to is now. */
+	readonly moves: PageMoves;
+	/** Whether the page at a `#page=` number was read for Actions now. */
+	readonly reread: (page: number) => boolean;
+	/** The line naming the pages the block does not cover (`otherPagesLine`), "" for none. */
+	readonly others: string;
+	/** The user's heading (`TaggedSyncData.actionsHeading`). */
+	readonly heading: string;
+}
+
 /**
  * The Actions block of a note, or "" when its pages hold no item: no empty heading ever ships.
  *
@@ -347,19 +380,10 @@ export type PageMoves = (page: number) => number | null;
  * `previous` block carry over to the same page, wherever `moves` says it is now. A page still in the
  * note but not read for Actions now -- read while Actions was off, with an earlier sign table, or not
  * read at all this time -- keeps its lines of the previous block as last written, open ones too: its
- * signs were not read again, so nothing says its tasks changed. The block is headed `heading`, the
- * user's (`TaggedSyncData.actionsHeading`); the previous one is found by its markers, so a new heading
- * keeps the ticks.
+ * signs were not read again, so nothing says its tasks changed. The block is headed `heading`; the
+ * previous one is found by its markers, so a new heading keeps the ticks.
  */
-export function renderActions(
-	embedPath: string,
-	items: readonly ActionItem[],
-	previous: string,
-	moves: PageMoves,
-	reread: (page: number) => boolean,
-	others: string,
-	heading: string,
-): string {
+export function renderActions({ embedPath, items, previous, moves, reread, others, heading }: ActionsBlockInput): string {
 	const lines = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;

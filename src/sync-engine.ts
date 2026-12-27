@@ -32,9 +32,8 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, addedSigns, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, otherPagesLine, type PageMoves, readActions, renderActions, type SignRow, stoppedActions, withBoxes, withoutBoxes } from "./actions";
+import { actionItems, type ActionsSettings, addedSigns, otherPagesLine, type PageMoves, readActions, renderActions, stoppedActions, withBoxes, withoutBoxes } from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
-import type { DateOrder } from "./due-dates";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
 import { readEpubBook, type EpubBook } from "./epub-text";
@@ -378,25 +377,12 @@ export interface SyncDeps {
 	 */
 	frontmatter?: boolean;
 	/**
-	 * Actions (Pro), default **off**: a handwritten page is read with the sign-keeping prompt, and its
-	 * note gets an Actions block listing the page's tasks. The caller has already asked the licence gate
-	 * (`actionsOn`) -- the engine only hears the outcome, once per run, so the prompt and the block agree.
-	 * The engine adds the one leg only it can see: a reader whose `keepsSigns` is none reads with today's
-	 * prompt and writes no new block, with the switch left on.
+	 * Actions (Pro), **off** when absent: with `on`, a handwritten page is read with the sign-keeping
+	 * prompt, and its note gets an Actions block listing the page's tasks. The caller has already asked
+	 * the licence gate (`ActionsSettings.on`). The engine adds the one leg only it can see: a reader whose
+	 * `keepsSigns` is none reads with today's prompt and writes no new block, with the switch left on.
 	 */
-	actions?: boolean;
-	/**
-	 * How the Actions block reads a slash date whose two numbers could both be the month. The caller has
-	 * already turned "Automatic" into the system's order (`dateOrderFor`). Day first when absent.
-	 */
-	dateOrder?: DateOrder;
-	/**
-	 * The user's sign table (`TaggedSyncData.signTable`), read by the caller once per run: its own signs
-	 * reach the prompt, its rows the extraction. The default table when absent.
-	 */
-	signTable?: readonly SignRow[];
-	/** The heading of the Actions block (`TaggedSyncData.actionsHeading`). "Actions" when absent. */
-	actionsHeading?: string;
+	actions?: ActionsSettings;
 	/** Injectable clock -- returns the current time as an ISO string. */
 	now: () => string;
 	/**
@@ -1411,16 +1397,16 @@ interface PromptRecord {
 
 /**
  * The prompt each page of the unit was read with after this write: a page kept from the store, or with
- * the note's whole transcript, keeps the record it had; a page read now gets `current`, which is none
- * with Actions off. A page that could not be read has none: it is read again next time.
+ * the note's whole transcript, keeps the record it had; a page read now gets `actionsPrompt`, which is
+ * none with Actions off. A page that could not be read has none: it is read again next time.
  */
-function promptRecords(params: UnitParams, ocr: UnitOcr, current: string | undefined): PromptRecord[] {
-	const before = params.previous?.pagePrompts ?? {};
+function promptRecords(params: UnitParams, ocr: UnitOcr, actionsPrompt: string | undefined): PromptRecord[] {
+	const stored = params.previous?.pagePrompts ?? {};
 	const readNow = new Set(ocr.readPages.map((page) => page.id));
 	return params.ocrPages.flatMap((page) => {
 		if (page.id === undefined) return [];
 		const kept = params.keepTranscript !== undefined || params.reused?.has(page.id) === true;
-		const record = kept ? before[page.id] : readNow.has(page.id) ? current : undefined;
+		const record = kept ? stored[page.id] : readNow.has(page.id) ? actionsPrompt : undefined;
 		return [{ id: page.id, label: page.pageLabel, record }];
 	});
 }
@@ -1521,34 +1507,34 @@ async function recordForReadwise(
 
 /** Reads the unit, then writes the attachment + note (via `write`) and builds the index row for one produced note (notebook- or page-granularity). Rendering is the caller's job -- see the fileType branch in `runSync`. */
 async function writeUnit(
-	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions" | "dateOrder" | "signTable" | "actionsHeading"> & { attachmentsFolder: string; newNoteId: () => string },
+	deps: Pick<SyncDeps, "attachmentStore" | "noteStore" | "now" | "ocrBackend" | "layerReader" | "zotero" | "readwise" | "actions"> & { attachmentsFolder: string; newNoteId: () => string },
 	params: UnitParams,
 	write: (fields: NoteFields) => Promise<string>,
 ): Promise<WriteUnitResult> {
 	// Actions are a notebook's alone (`pdfBacked`), and need a reader that keeps the signs: asked of the
 	// adapter that runs, so a cloud provider that fell back to Apple Vision gets none.
-	const wanted = deps.actions === true && !params.pdfBacked;
-	const actions = wanted && deps.ocrBackend.keepsSigns !== "none";
+	const wanted = deps.actions?.on === true && !params.pdfBacked ? deps.actions : null;
+	const settings = wanted !== null && deps.ocrBackend.keepsSigns !== "none" ? wanted : null;
+	const actions = settings !== null;
 	// A reader that cannot run here, or not yet, declares none as it reads no page; but that is an outage,
 	// not a reader the user chose, so Actions has not stopped for the note (`stoppedActions`).
-	const readerDown = wanted && deps.ocrBackend instanceof UnavailableOcrBackend;
-	const signTable = deps.signTable ?? DEFAULT_SIGN_TABLE;
+	const readerDown = wanted !== null && deps.ocrBackend instanceof UnavailableOcrBackend;
 	// The table's own signs go into the prompt after the measured ones; the default table adds none.
-	const signs = actions ? addedSigns(signTable) : [];
-	const prompt: RecognizeOptions = signs.length === 0 ? { actions } : { actions, signs };
+	const signs = settings === null ? [] : addedSigns(settings.signTable);
+	const recognizeOptions: RecognizeOptions = signs.length === 0 ? { actions } : { actions, signs };
 	// What each page read now records as its prompt: the Actions prompt's text, hashed; none for today's.
-	const current = actions ? hashString(transcriptionPrompt("page", prompt)) : undefined;
+	const actionsPrompt = actions ? hashString(transcriptionPrompt("page", recognizeOptions)) : undefined;
 	const ocr: UnitOcr =
 		params.keepTranscript !== undefined
 			? // No OCR ran, so there is no fingerprint to stamp and nothing to store. A render-bump-only
 				// rebuild therefore leaves the store as it was, and the notebook's next real change does
 				// its one catch-up round (ticket 03).
 				{ status: "ok", warnings: [], pages: null, text: params.keepTranscript, readPages: [] }
-			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, prompt);
-	const records = promptRecords(params, ocr, current);
+			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, recognizeOptions);
+	const records = promptRecords(params, ocr, actionsPrompt);
 	// Actions come only from pages read with the current prompt.
 	const recordOf = new Map(records.map((page) => [page.label, page.record]));
-	const readForActions = (page: TranscriptPage): boolean => recordOf.get(page.pageLabel) === current;
+	const readForActions = (page: TranscriptPage): boolean => recordOf.get(page.pageLabel) === actionsPrompt;
 	// Once, after the transcript and before the empty-block check below: the transcript is what the
 	// render carries as its text layer.
 	let pdfBytes = params.pdfBytes;
@@ -1579,14 +1565,14 @@ async function writeUnit(
 	const transcriptHighlights = params.transcriptHighlights;
 	// The pages as the note shows them: on a page read for Actions, a drawn box the sign table holds is
 	// written as that box. Elsewhere it stays a checkbox, as no task in the block stands for it.
-	const pages = actions ? (ocr.pages?.map((page) => (readForActions(page) ? { ...page, text: withBoxes(page.text, signTable) } : page)) ?? null) : ocr.pages;
+	const pages = settings === null ? ocr.pages : (ocr.pages?.map((page) => (readForActions(page) ? { ...page, text: withBoxes(page.text, settings.signTable) } : page)) ?? null);
 	// The pages the block lists anew; every other page keeps what the block last listed for it.
 	const reread = (pages ?? []).filter(readForActions);
 	const rereadPages = new Set(reread.map((page) => page.embedPage));
 	// The pages read, but not for Actions: the block names them.
 	const others = (pages ?? []).filter((page) => page.status === "ok" && !readForActions(page));
-	const before = others.filter((page) => recordOf.get(page.pageLabel) === undefined).map((page) => page.pageLabel);
-	const earlier = others.filter((page) => recordOf.get(page.pageLabel) !== undefined).map((page) => page.pageLabel);
+	const readWhileOff = others.filter((page) => recordOf.get(page.pageLabel) === undefined).map((page) => page.pageLabel);
+	const readWithEarlierTable = others.filter((page) => recordOf.get(page.pageLabel) !== undefined).map((page) => page.pageLabel);
 	const fields: NoteFields = {
 		docId: params.docId,
 		pageId: params.pageId,
@@ -1608,24 +1594,21 @@ async function writeUnit(
 		// keeps the block exactly as it is. Without Actions otherwise -- a reader that keeps no signs, Pro
 		// ended, the switch off -- the block stays as last written and says since when it no longer
 		// updates, the render-only rebuild included.
-		actions: actions
-			? (params.keepActions ??
-				renderActions(
-					embedPath,
-					actionItems(
-						reread,
-						{ yearAnchor, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) },
-						signTable,
-					),
-					readActions(previousText),
-					pageMoves(params.previous, params.ocrPages),
-					(page) => rereadPages.has(page),
-					otherPagesLine(before, earlier),
-					deps.actionsHeading ?? DEFAULT_ACTIONS_HEADING,
-				))
-			: readerDown
-				? readActions(previousText)
-				: stoppedActions(readActions(previousText), today),
+		actions:
+			settings !== null
+				? (params.keepActions ??
+					renderActions({
+						embedPath,
+						items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable),
+						previous: readActions(previousText),
+						moves: pageMoves(params.previous, params.ocrPages),
+						reread: (page) => rereadPages.has(page),
+						others: otherPagesLine(readWhileOff, readWithEarlierTable),
+						heading: settings.heading,
+					}))
+				: readerDown
+					? readActions(previousText)
+					: stoppedActions(readActions(previousText), today),
 	};
 
 	// Between building the block and writing it, the only moment both the finished note and the one it
@@ -2467,7 +2450,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const { api, tagRouter, now, ocrBackend } = deps;
 	const attachmentsFolder = deps.attachmentsFolder ?? DEFAULT_ATTACHMENTS_FOLDER;
 	const newNoteId = deps.newNoteId ?? (() => crypto.randomUUID());
-	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions, dateOrder: deps.dateOrder, signTable: deps.signTable, actionsHeading: deps.actionsHeading };
+	const writeDeps = { attachmentStore: deps.attachmentStore, noteStore: deps.noteStore, now, attachmentsFolder, ocrBackend, layerReader: deps.layerReader, newNoteId, zotero: deps.zotero, readwise: deps.readwise, actions: deps.actions };
 	const report = deps.onProgress ?? (() => {});
 	const shouldStop = deps.shouldStop ?? (() => false);
 

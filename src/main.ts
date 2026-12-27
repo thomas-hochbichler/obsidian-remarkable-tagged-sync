@@ -783,12 +783,14 @@ export default class TaggedSyncPlugin extends Plugin {
 					// Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and
 					// a lapsed licence reads pages with today's prompt and writes no new block: a note that has one
 					// keeps it as last written, with a line saying since when it no longer updates.
-					actions: actionsOn(this.data.actions, this.entitlement()),
-					// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
-					dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
-					// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
-					signTable: this.data.signTable,
-					actionsHeading: this.data.actionsHeading,
+					actions: {
+						on: actionsOn(this.data.actions, this.entitlement()),
+						// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
+						dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
+						// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
+						signTable: this.data.signTable,
+						heading: this.data.actionsHeading,
+					},
 					// Absent for a vault with no Zotero connection it may use, and that absence means the
 					// sync runs exactly as it did before this feature existed. Present for a free vault with
 					// a zotero.org key: it links and names the paper, and the pass itself skips the write
