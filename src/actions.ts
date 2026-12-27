@@ -27,25 +27,76 @@ export function actionsOn(switchOn: boolean, entitlement: Entitlement): boolean 
 /** What a sign makes of a line: a task still to do, or one already done. */
 export type ActionKind = "open" | "done";
 
-/** One row of the sign table: a sign, the kind of item it makes, and the tag the item carries, if any. */
+/**
+ * One row of the sign table: a sign, the kind of item it makes, and the tag the item carries, if any --
+ * `#` and all, as the task line writes it.
+ */
 export interface SignRow {
 	readonly sign: string;
-	/** What a model may write for the drawn sign besides the sign itself; none when it writes the sign alone. */
-	readonly readings?: readonly string[];
 	readonly kind: ActionKind;
 	readonly tag: string | null;
 }
 
 /**
- * The sign table every vault has until ticket 08 lets the user write their own: the user's
- * bullet-journal notation, with the event circle as an open task tagged `#event`. A drawn X comes
- * back as x or × as often as X.
+ * The sign table a vault has until the user writes their own (`TaggedSyncData.signTable`): the user's
+ * bullet-journal notation, with the event circle as an open task tagged `#event`.
  */
 export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
 	{ sign: "•", kind: "open", tag: null },
-	{ sign: "X", readings: ["x", "×"], kind: "done", tag: null },
+	{ sign: "X", kind: "done", tag: null },
 	{ sign: "○", kind: "open", tag: "#event" },
 ];
+
+/**
+ * What a model may write for a drawn sign besides the sign itself. A drawn X comes back as x or × as
+ * often as X. Kept by sign rather than stored in the row, so an X row the user removes and adds again
+ * reads the same.
+ */
+const READINGS: Readonly<Record<string, readonly string[]>> = { X: ["x", "×"] };
+
+/** A sign has at most this many characters (spec: "at most three characters"). */
+const MAX_SIGN_LENGTH = 3;
+// A tag Obsidian reads as one: letters, digits, `_`, `-` and `/`, the `#` before it.
+const TAG = /^#[\p{L}\p{N}_/-]+$/u;
+const DIGITS_ONLY = /^#\d+$/u;
+
+/**
+ * Why the sign table cannot take `row` in place `index`, or null when it can: one sign in two rows, an
+ * empty sign, a sign over three characters, a tag Obsidian would not read as one. Two rows with the
+ * same kind and tag are fine.
+ */
+export function signRowRefusal(table: readonly SignRow[], index: number, row: SignRow): string | null {
+	if (row.sign === "") return "A sign cannot be empty.";
+	if ([...row.sign].length > MAX_SIGN_LENGTH) return "A sign has three characters at most.";
+	if (table.some((other, at) => at !== index && other.sign === row.sign)) return `${row.sign} is already the sign of another row.`;
+	if (row.tag !== null && (!TAG.test(row.tag) || DIGITS_ONLY.test(row.tag))) return "A tag is one word of letters, digits, _, - or /, and not only digits.";
+	return null;
+}
+
+/** Whether a stored value is a sign table the settings would have taken, row by row. */
+export function isSignTable(value: unknown): value is SignRow[] {
+	if (!Array.isArray(value)) return false;
+	const rows = value as unknown[];
+	return rows.every((row, index) => {
+		if (typeof row !== "object" || row === null) return false;
+		const { sign, kind, tag } = row as Record<string, unknown>;
+		const shaped = typeof sign === "string" && (kind === "open" || kind === "done") && (tag === null || typeof tag === "string");
+		return shaped && signRowRefusal(rows as SignRow[], index, { sign, kind, tag }) === null;
+	});
+}
+
+/** The Actions block's heading until the user sets their own. */
+export const DEFAULT_ACTIONS_HEADING = "Actions";
+// The headings the note's own sections use: the read-back patterns find a section by its heading, and a
+// block above it headed the same would be read as that section.
+const SECTION_HEADINGS: readonly string[] = ["transcript", "digest", "highlights"];
+
+/** The heading a typed or stored one stands for: itself trimmed, or the default for a blank one, one over two lines, or a section's own. */
+export function actionsHeading(value: unknown): string {
+	const heading = typeof value === "string" ? value.trim() : "";
+	if (heading === "" || heading.includes("\n") || SECTION_HEADINGS.includes(heading.toLowerCase())) return DEFAULT_ACTIONS_HEADING;
+	return heading;
+}
 
 /**
  * The two box signs of the palette: a drawn empty box and a ticked one. The model writes a drawn box as
@@ -66,7 +117,7 @@ export function addedSigns(table: readonly SignRow[]): string[] {
 
 /** Whether a line's first token is this row's sign, as drawn or as a model reads it. */
 function readsAs(row: SignRow, token: string): boolean {
-	return row.sign === token || (row.readings ?? []).includes(token);
+	return row.sign === token || (READINGS[row.sign] ?? []).includes(token);
 }
 
 /** One item of a page: what the line said after its sign, and where it was written. */

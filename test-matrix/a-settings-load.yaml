@@ -232,6 +232,13 @@
       file: src/settings-store.test.ts
       test: "migrateSettings > reads a date order it does not offer, or none, as Automatic"
 
+    - id: A8.49
+      scenario: "data.json holds no sign table, one the settings would refuse (two rows with one sign, an empty or four-character sign, an unknown kind, a tag with a space or without its #, no list), two open signs without a tag, or an empty table; and no Actions heading, a blank one, a section's own (Transcript, Digest, Highlights), one over two lines, a number, or \"Aufgaben\""
+      expect: Every refused or missing table reads as the default (• open, X done, ○ open #event); the two open signs and the empty table are kept. Every refused or missing heading reads as "Actions"; "Aufgaben" is kept
+      layer: unit
+      file: src/settings-store.test.ts
+      test: "migrateSettings > reads a sign table or an Actions heading the settings would refuse, or none, as the default"
+
 - feature: E12
   name: Unknown or retired backend id migrates
   code: src/settings-store.ts

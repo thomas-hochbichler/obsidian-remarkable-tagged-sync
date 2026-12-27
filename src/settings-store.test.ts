@@ -129,6 +129,12 @@ describe("migrateSettings", () => {
 			frontmatter: true,
 			actions: true,
 			dateOrder: "month-first",
+			signTable: [
+				{ sign: "•", kind: "open", tag: null },
+				{ sign: "!", kind: "open", tag: "#wichtig" },
+				{ sign: "☑", kind: "done", tag: null },
+			],
+			actionsHeading: "Aufgaben",
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
 			readwise: { push: true, tokenSecret: "readwise-token" },
 			readwiseBooks: { "576dc0a6-323b-468e-bd69-a2ae6c25dbb9": { title: "Cape Marrow", bookId: 64836623, highlights: { "p:1a2b": { pushed: { text: "A.", location: 1 }, id: 901 } } } },
@@ -164,6 +170,42 @@ describe("migrateSettings", () => {
 		expect(migrateSettings({ dateOrder: "sideways" }, ENV).dateOrder).toBe("automatic");
 		expect(migrateSettings({}, ENV).dateOrder).toBe("automatic");
 		expect(migrateSettings({ dateOrder: "day-first" }, ENV).dateOrder).toBe("day-first");
+	});
+
+	// Ticket 08. The table reaches the prompt and the heading reaches every note, so a value the editor
+	// would refuse -- from a hand edit or a later version -- is read as the default, never handed on.
+	it("reads a sign table or an Actions heading the settings would refuse, or none, as the default", () => {
+		const DEFAULT_TABLE = [
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "X", kind: "done", tag: null },
+			{ sign: "○", kind: "open", tag: "#event" },
+		];
+		expect(migrateSettings({}, ENV).signTable).toEqual(DEFAULT_TABLE);
+		for (const signTable of [
+			"• open",
+			[{ sign: "!", kind: "open", tag: null }, { sign: "!", kind: "done", tag: null }],
+			[{ sign: "", kind: "open", tag: null }],
+			[{ sign: "!!!!", kind: "open", tag: null }],
+			[{ sign: "!", kind: "later", tag: null }],
+			[{ sign: "!", kind: "open", tag: "#my tag" }],
+			[{ sign: "!", kind: "open", tag: "wichtig" }],
+			[null],
+		]) {
+			expect(migrateSettings({ signTable }, ENV).signTable, JSON.stringify(signTable)).toEqual(DEFAULT_TABLE);
+		}
+		// Two signs with the same kind and tag are fine, and so is a table emptied on purpose.
+		const twoOpen = [
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "*", kind: "open", tag: null },
+		];
+		expect(migrateSettings({ signTable: twoOpen }, ENV).signTable).toEqual(twoOpen);
+		expect(migrateSettings({ signTable: [] }, ENV).signTable).toEqual([]);
+
+		expect(migrateSettings({}, ENV).actionsHeading).toBe("Actions");
+		for (const actionsHeading of ["", "   ", "Transcript", "Digest", "Highlights", "Two\nlines", 7]) {
+			expect(migrateSettings({ actionsHeading }, ENV).actionsHeading, JSON.stringify(actionsHeading)).toBe("Actions");
+		}
+		expect(migrateSettings({ actionsHeading: "Aufgaben" }, ENV).actionsHeading).toBe("Aufgaben");
 	});
 
 	it("honours a marginNotes: true written by a 1.1.0 beta", () => {
