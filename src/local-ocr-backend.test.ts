@@ -9,7 +9,7 @@ import { writeLock } from "./local-model-runtime";
 import type { LocalModelPaths } from "./local-model-store";
 import { classifyRun, type FinishedRun, LocalOcrBackend, type LocalPageOutcome } from "./local-ocr-backend";
 import { ENOUGH_PAGES_TO_MEASURE, readLocalModelSettings } from "./local-model-settings";
-import { NOTE_TRANSCRIPTION_PROMPT, TRANSCRIPTION_PROMPT } from "./llm-transcript";
+import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, TRANSCRIPTION_PROMPT } from "./llm-transcript";
 import { ocrImage } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
 
@@ -66,6 +66,12 @@ describe("LocalOcrBackend", () => {
 		const { backend, runPage } = backendOver([textOutcome("text")]);
 		await backend.recognize([page()]);
 		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), TRANSCRIPTION_PROMPT);
+	});
+
+	it("reads a page with the Actions prompt when the run asks for it", async () => {
+		const { backend, runPage } = backendOver([textOutcome("• Fundament ausmessen")]);
+		await backend.recognize([page()], undefined, "page", { actions: true });
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT);
 	});
 
 	it("names the model generation it runs for the diagnostics", () => {

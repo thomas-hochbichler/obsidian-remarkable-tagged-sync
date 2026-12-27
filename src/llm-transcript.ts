@@ -1,4 +1,4 @@
-import { type OcrFraming, type OcrPageResult, type OcrResult, unitStatus } from "./ocr-backend";
+import { type OcrFraming, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
 import { inkBounds } from "./page-rasterizer";
 import type { RmPage, RmStroke } from "./rm-parser";
 import { layoutText } from "./text-layout";
@@ -43,9 +43,36 @@ export const NOTE_TRANSCRIPTION_PROMPT =
 	"preamble, quotation marks, code fences or Markdown. If the image holds no words at all, only a " +
 	"line, an arrow or a bracket, output nothing.";
 
-/** The prompt for what is being read; see `OcrFraming`. */
-export function transcriptionPrompt(framing: OcrFraming = "page"): string {
-	return framing === "note" ? NOTE_TRANSCRIPTION_PROMPT : TRANSCRIPTION_PROMPT;
+/**
+ * The page prompt with Actions on (Actions spec, ticket 04): the page prompt, then sentences that keep
+ * the signs a line starts with, so the sync can list the page's tasks from the transcript.
+ *
+ * Measured, not written: ticket 01's arm `8b-table-v2` read 61 of 61 task kinds right on the managed
+ * Qwen3-VL-8B and kept every drawn checkbox. The sign list is the full measured list, not only the
+ * signs the sign table uses: a list cut to "•, X" lost signs (ticket 13, 45 of 50 against 50 of 50).
+ * The last two sentences stop the model from turning the page into a Markdown list of its own, which
+ * it did on a page in the user's own style, without wiping the checkboxes a blunter wording wiped.
+ */
+export const ACTIONS_TRANSCRIPTION_PROMPT =
+	TRANSCRIPTION_PROMPT +
+	" Keep what the writer marked. Write struck-through text as ~~text~~. Write a drawn checkbox as - [ ] when it is empty " +
+	"and as - [x] when it holds a tick or a cross. Copy the sign a line starts with exactly as drawn: •, X, >, <, ○, —, @. " +
+	"The sign stands in place of the list marker: write • text, never - • text; a list line without a sign starts with - as usual. " +
+	"Keep @ before a name exactly as written, as in @Anna. " +
+	"Transcribe exactly what is written; do not correct spelling or wording." +
+	" Never add a Markdown list marker of your own: a line that starts with a drawn sign starts with that sign." +
+	" A drawn checkbox is still written as - [ ] or - [x].";
+
+/**
+ * The prompt for what is being read; see `OcrFraming`.
+ *
+ * Only a `page` gets the Actions prompt: `added-page` reads like a page but belongs to a PDF's digest,
+ * which goes on to Zotero and Readwise, and no sign may reach either. So the branch names `page`
+ * rather than "not a note".
+ */
+export function transcriptionPrompt(framing: OcrFraming = "page", options: RecognizeOptions = {}): string {
+	if (framing === "note") return NOTE_TRANSCRIPTION_PROMPT;
+	return framing === "page" && options.actions === true ? ACTIONS_TRANSCRIPTION_PROMPT : TRANSCRIPTION_PROMPT;
 }
 
 /**

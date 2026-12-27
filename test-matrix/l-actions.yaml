@@ -1,0 +1,58 @@
+# Actions (Pro) -- spec in docs/specs/actions-from-signs.md, built from ticket 04 on.
+#
+# A Pro user switches Actions on; a handwritten page is then read with the measured sign-keeping
+# prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
+# each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
+# carry it to a reader (L2).
+
+- feature: L1
+  name: The prompt a handwritten page is read with when Actions is on
+  code: src/llm-transcript.ts
+  tier: pro
+  scenarios:
+    - id: L1.1
+      scenario: A page is read with Actions on, for a bought licence and for a running trial
+      expect: The prompt is the measured one of ticket 01 (arm 8b-table-v2), compared with a literal copied from the ticket rather than with the production constant
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "what a handwritten page is sent with when Actions is on > sends the measured sign-keeping prompt for a page, with Actions on and allowed"
+
+    - id: L1.2
+      scenario: A page is read with Actions off, or with Actions on and no licence
+      expect: The page prompt is today's TRANSCRIPTION_PROMPT, word for word
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "what a handwritten page is sent with when Actions is on > sends today's page prompt word for word with Actions off, or on but not allowed"
+
+    - id: L1.3
+      scenario: A page added to a PDF or a margin note is read, in every switch and licence state
+      expect: Each gets today's prompt for its framing, so no sign reaches Zotero or Readwise
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "what a handwritten page is sent with when Actions is on > never sends it for a page added to a PDF or a margin note"
+
+- feature: L2
+  name: The Actions prompt reaches the model readers
+  code: src/ocr-tally.ts
+  tier: pro
+  scenarios:
+    - id: L2.1
+      scenario: A run asks an OpenAI-compatible reader (Ollama, LM Studio, custom, OpenAI, Gemini, OpenRouter) for Actions, through the diagnostics tally main.ts wraps every reader in
+      expect: The request carries the Actions prompt, so the option survives the tally on its way to the reader
+      layer: unit
+      file: src/openai-compat-ocr-backend.test.ts
+      test: "OpenAiCompatOcrBackend > sends a page with the Actions prompt when the run asks for it, through the diagnostics tally"
+
+    - id: L2.2
+      scenario: A run asks the Anthropic reader for Actions
+      expect: The request carries the Actions prompt
+      layer: unit
+      file: pro/anthropic-ocr-backend.test.ts
+      test: "AnthropicOcrBackend > sends a page with the Actions prompt when the run asks for it"
+
+    - id: L2.3
+      scenario: A run asks the managed local model for Actions
+      expect: The model runs with the Actions prompt
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > reads a page with the Actions prompt when the run asks for it"

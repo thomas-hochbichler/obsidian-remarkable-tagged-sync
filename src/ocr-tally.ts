@@ -79,13 +79,13 @@ export function tallyOcr<T extends OcrBackend>(backend: T, onFirstSend: (tally: 
 	const tally: OcrTally = { backend: backend.id, model: backend.model ?? null, pages: zero(), notes: zero(), warnings: [], cutOffs: [] };
 	let sent = false;
 	const counted = Object.create(backend) as T;
-	counted.recognize = async (pages, onPage, framing) => {
+	counted.recognize = async (pages, onPage, framing, options) => {
 		if (!sent && pages.length > 0) {
 			sent = true;
 			onFirstSend(tally);
 		}
 		try {
-			const result = await backend.recognize(pages, onPage, framing);
+			const result = await backend.recognize(pages, onPage, framing, options);
 			count(tally, framing ?? "page", pages.length, result);
 			return result;
 		} catch (error) {

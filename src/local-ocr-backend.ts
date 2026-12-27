@@ -7,7 +7,7 @@ import { splitAtTypedText, transcriptionPrompt } from "./llm-transcript";
 import type { ModelGeneration } from "./local-model-artefacts";
 import { recordPageDuration, startTimingsFor } from "./local-model-settings";
 import type { BackendSettings } from "./ocr-registry";
-import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, unitStatus } from "./ocr-backend";
+import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
 
 /**
@@ -126,7 +126,7 @@ export class LocalOcrBackend implements OcrBackend {
 		this.onRuntimeFailure = options.onRuntimeFailure ?? (() => undefined);
 	}
 
-	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page"): Promise<OcrResult> {
+	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page", options?: RecognizeOptions): Promise<OcrResult> {
 		if (pages.length === 0) return SKIPPED;
 		// Case 1, remembered: without this it is 39 more pages of fans for 39 identical failures.
 		// `retryable` here too: every digest after the first one in the run gets this answer, and
@@ -150,7 +150,7 @@ export class LocalOcrBackend implements OcrBackend {
 					read.push(part.text);
 					continue;
 				}
-				const outcome = await this.runPage(ocrImage(part.scene, framing), transcriptionPrompt(framing));
+				const outcome = await this.runPage(ocrImage(part.scene, framing), transcriptionPrompt(framing, options));
 
 				if (outcome.kind === "runtime-broken") {
 					this.runtimeBroken = true;

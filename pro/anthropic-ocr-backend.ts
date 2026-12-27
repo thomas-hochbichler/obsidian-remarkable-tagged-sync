@@ -1,4 +1,4 @@
-import { type OcrBackend, type OcrFraming, ocrImage, type OcrResult } from "../src/ocr-backend";
+import { type OcrBackend, type OcrFraming, ocrImage, type OcrResult, type RecognizeOptions } from "../src/ocr-backend";
 import {
 	fetchWithRetry,
 	isUnreachable,
@@ -113,7 +113,7 @@ export class AnthropicOcrBackend implements OcrBackend {
 		this.sleepFn = options.sleepFn;
 	}
 
-	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page"): Promise<OcrResult> {
+	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page", options?: RecognizeOptions): Promise<OcrResult> {
 		if (pages.length === 0) return { status: "skipped", pages: [], text: "", confidence: null };
 		this.unreachable = false;
 		this.serverError = false;
@@ -137,7 +137,7 @@ export class AnthropicOcrBackend implements OcrBackend {
 
 		const result = await transcribePages(
 			pages,
-			(page) => this.transcribePage(page, framing),
+			(page) => this.transcribePage(page, framing, options),
 			// This backend reported nothing at all until #116 -- not truncation, not a dead host, not a bad
 			// key. A unit where every page failed still raised the generic notice; a unit where only some
 			// did was completely silent, because `unitStatus` calls a unit `ok` as soon as one page reads.
@@ -160,10 +160,10 @@ export class AnthropicOcrBackend implements OcrBackend {
 	}
 
 	/** One page, one request. Every outcome that isn't usable text is `failed` for that page alone. */
-	private async transcribePage(page: RmPage, framing: OcrFraming): Promise<LlmPageOutcome> {
+	private async transcribePage(page: RmPage, framing: OcrFraming, options: RecognizeOptions | undefined): Promise<LlmPageOutcome> {
 		try {
 			const content = [
-				{ type: "text", text: transcriptionPrompt(framing) },
+				{ type: "text", text: transcriptionPrompt(framing, options) },
 				{
 					type: "image",
 					source: {

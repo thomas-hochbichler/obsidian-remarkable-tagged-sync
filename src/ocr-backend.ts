@@ -126,6 +126,17 @@ export function unitStatus(pages: OcrPageResult[]): OcrStatus {
 export type OcrFraming = "page" | "note" | "added-page";
 
 /**
+ * What a run asks of a reading beyond its framing.
+ *
+ * Not part of an adapter's `fingerprint`, on purpose: turning Actions on must not make any stored page
+ * count as changed (Actions spec, ticket 04), so a page read before keeps its text.
+ */
+export interface RecognizeOptions {
+	/** Actions is on and allowed: a `page` is read with the sign-keeping prompt (`transcriptionPrompt`). */
+	actions?: boolean;
+}
+
+/**
  * Quiet space around a margin note sent to a model. Qwen2.5-VL-7B read the reference set's line crops
  * at 18.0 % median CER tight and 8.4 % with it.
  *
@@ -184,7 +195,8 @@ export interface OcrBackend {
 	 * when a single page is done simply never calls it, leaving the caller to count the whole unit at
 	 * its end.
 	 *
-	 * `framing` says what the scenes are; see {@link OcrFraming}. Omitted, they are pages.
+	 * `framing` says what the scenes are; see {@link OcrFraming}. Omitted, they are pages. `options` is
+	 * what the run asks beyond that; see {@link RecognizeOptions}. A reader with no prompt ignores it.
 	 */
-	recognize(pages: RmPage[], onPage?: () => void, framing?: OcrFraming): Promise<OcrResult>;
+	recognize(pages: RmPage[], onPage?: () => void, framing?: OcrFraming, options?: RecognizeOptions): Promise<OcrResult>;
 }

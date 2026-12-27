@@ -51,7 +51,8 @@ describe("the list the walk walks", () => {
 		expect(ids).toContain("tag-mappings-beyond-the-first");
 		expect(ids).toContain("zotero-integration");
 		expect(ids).toContain("readwise-push");
-		expect(ids.length).toBeGreaterThanOrEqual(7);
+		expect(ids).toContain("actions");
+		expect(ids.length).toBeGreaterThanOrEqual(8);
 	});
 
 	it("takes its membership from the declaration, never from the flag under test", () => {
