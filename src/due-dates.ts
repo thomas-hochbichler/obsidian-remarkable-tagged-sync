@@ -186,8 +186,11 @@ function writtenBefore(month: number, day: number, seen: Date): Date | null {
 /** How a date written without a year gets its year: the full date, or null when that day does not exist. */
 type YearFor = (month: number, day: number) => Date | null;
 
-// A word that says a date follows, so "bis 20.1" counts without its closing dot.
-const DATE_LEAD = "bis|am|ab|vom|zum|by|on|until|till|due";
+// A word that says a day follows, so "bis Fr" counts as Friday.
+const BEFORE_DAY = ["bis", "ab", "am", "by", "on", "until", "till"];
+// A word that says a date follows, so "bis 20.1" counts without its closing dot: those before a day,
+// and a few that lead only a date ("vom 3.2.").
+const DATE_LEAD = [...BEFORE_DAY, "vom", "zum", "due"].join("|");
 
 /**
  * The absolute date in the text: ISO, a slash date, a dotted date, or a day with a month name. Null
@@ -227,7 +230,6 @@ function absolute(text: string, yearFor: YearFor, order: DateOrder): Date | null
 
 // A time: hours and minutes with a colon or a dot ("9.30" for "9:30", as ticket 01 saw).
 const TIME = "\\d{1,2}[.:]\\d{2}";
-const BEFORE_DAY = ["bis", "ab", "am", "by", "on", "until", "till"].join("|");
 
 const weekdayNames = (day: number): { full: string[]; short: string[] } => ({
 	full: DATE_WORDS.map((words) => words.weekdays[day][0]),
@@ -252,7 +254,7 @@ function weekdayIn(text: string): number | null {
 	for (let day = 0; day < 7; day++) {
 		for (const short of weekdayNames(day).short) {
 			const dotted = new RegExp(`(?<![\\p{L}])${short}\\.`, "u");
-			const led = new RegExp(`(?<![\\p{L}])(?:${BEFORE_DAY})\\s+${short}(?![\\p{L}])`, "u");
+			const led = new RegExp(`(?<![\\p{L}])(?:${BEFORE_DAY.join("|")})\\s+${short}(?![\\p{L}])`, "u");
 			const timed = new RegExp(`(?<![\\p{L}])${short},?\\s+(?:${TIME}|\\d{1,2}\\s*(?:uhr|h)(?![\\p{L}]))`, "u");
 			if (dotted.test(text) || led.test(text) || timed.test(text)) return day;
 		}
