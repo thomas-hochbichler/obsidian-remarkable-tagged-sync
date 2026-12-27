@@ -1460,6 +1460,9 @@ async function writeUnit(
 	const today = formatLocalDate(new Date(synced));
 	// Recorded whether or not Actions is on, so a page synced now keeps its day for when it is.
 	const seen = params.pdfBacked ? [] : firstSeenDays(params.ocrPages, params.previous, today);
+	// The note this write replaces, as it stands now: the ticks made in Obsidian under its Actions block
+	// go into the new block, and a row whose note is gone tells write-back what the user deleted.
+	const previousNote = params.previous === undefined ? null : await deps.noteStore.read(params.previous.notePath);
 	// The quotes folded into the transcript: the note is rendered from them, and the store records how
 	// many of them sat above each page so the next parse can drop exactly those.
 	const transcriptHighlights = params.transcriptHighlights;
@@ -1478,11 +1481,15 @@ async function writeUnit(
 		zoteroLine: null,
 		...(params.sent === undefined ? {} : { sent: params.sent }),
 		// From the pages as read this run or kept from the store, so an unchanged page gives the same
-		// block. A render-only rebuild (`keepTranscript`) has no per-page answer to read, and keeps the
-		// block the note already has.
+		// block, with the ticks the note's block has. A render-only rebuild (`keepTranscript`) has no
+		// per-page answer to read, and keeps the block the note already has.
 		actions: actions
 			? (params.keepActions ??
-				renderActions(embedPath, actionItems(ocr.pages, { today, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) })))
+				renderActions(
+					embedPath,
+					actionItems(ocr.pages, { today, order: deps.dateOrder ?? "day-first", firstSeen: new Map(seen.map((page) => [page.label, page.day])) }),
+					readActions(previousNote ?? ""),
+				))
 			: "",
 	};
 
@@ -1495,7 +1502,7 @@ async function writeUnit(
 	// Asked before the write puts the note back: a row whose note is not on disk is one the user
 	// deleted by hand (the self-heal is what brought the document here), and write-back reads that
 	// as "start over" for what they deleted in Zotero too -- see `WriteBackInput.noteWasDeleted`.
-	const noteWasDeleted = params.previous !== undefined && (await deps.noteStore.read(params.previous.notePath)) === null;
+	const noteWasDeleted = params.previous !== undefined && previousNote === null;
 	const notePath = await write(fields);
 
 	// ⚠️ Everything Zotero happens **after** that line and nowhere else (spec §3.4.1). The note above

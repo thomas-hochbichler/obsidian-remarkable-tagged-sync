@@ -4,7 +4,8 @@
 # prompt, and its note gets an Actions block listing the page's open tasks, done tasks and events,
 # each linked to its page. The rows split the way the code does: the prompt (L1), the wires that
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
-# (L4), the switch with its gate (L5), and the due dates of the block's lines (L7).
+# (L4), the switch with its gate (L5), ticking in Obsidian (L6), and the due dates of the block's
+# lines (L7).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -177,6 +178,102 @@
       layer: vault
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine Actions only while the switch is on and the licence allows it"
+
+- feature: L6
+  name: Ticking a task under Actions in Obsidian
+  code: src/actions.ts
+  tier: pro
+  scenarios:
+    - id: L6.1
+      scenario: A Pro vault with Actions off writes the note of a page holding a signed line, so the note has no Actions block
+      expect: Its stored block hash is the literal the build stored before ticket 05, so no existing note counts as edited once the edit check leaves out ticks inside a block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > stores the same block hash as before for a note without an Actions block"
+
+    - id: L6.2
+      scenario: "A task under Actions is ticked in the note as the Tasks plugin does it ([x] and a done date at the end of the line), then a line is added on the tablet"
+      expect: The next sync rewrites the note rather than leaving it as hand-edited, and the new line is in the block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a tick with the Tasks done date as an edit of the note"
+
+    - id: L6.3
+      scenario: "A task's words are changed in the block, or a word of the transcript outside it, then a line is added on the tablet"
+      expect: The note is frozen as today -- the next sync counts it as edited and leaves it byte for byte
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > still freezes the note when a task's words or any text outside the block change"
+
+    - id: L6.4
+      scenario: A task is ticked in a note whose block was written under Pro, and the next sync runs after the trial ended
+      expect: The tick is no edit there either, because the edit check follows the block's markers and not the switch or the licence; the note is rewritten
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a tick as an edit in a block left after Pro ended"
+
+    - id: L6.5
+      scenario: "A task is ticked in the note as the Tasks plugin does it (- [x] … ✅ 2027-01-08), then a line is added on the tablet"
+      expect: The rewritten block has the item still [x] with its done date at the end of the line, and the new line after it
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a tick made in Obsidian, with its done date, when the tablet adds a line"
+
+    - id: L6.6
+      scenario: A page holds two equal open lines; the second is ticked in Obsidian, then the page is rewritten
+      expect: Equal lines pair up in page order, so the second is ticked after the rewrite and the first is not
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > gives the tick of the second of two equal lines to the second after a rewrite"
+
+    - id: L6.7
+      scenario: A ticked task's line is gone from the new reading of its page, with another item left on the page and with none
+      expect: The ticked line stays in the block as it was, done with its date, after the new lines of its page; a page without any item left still gets the block
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a ticked task as done when its line is gone from the new reading"
+
+    - id: L6.10
+      scenario: "An event is ticked in the note as the Tasks plugin does it (- [x] … #event ✅ 2026-12-27), then a line is added on the tablet"
+      expect: The note is rewritten, not frozen, and the event is still [x] with its tag, then its due date, then its done date at the very end, in the order Tasks writes them
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps the tick of an event, its done date after the tag"
+
+    - id: L6.11
+      scenario: "A task is cancelled in the note through Tasks' status menu (- [-] … ❌ 2027-01-08), then a line is added on the tablet"
+      expect: The cancel is no edit, so the note is rewritten; the status means nothing of its own, and the line comes back open as the tablet has it, without the cancelled date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not freeze a cancelled task, and gives it back what the tablet says"
+
+    - id: L6.12
+      scenario: The same task is on pages 1 and 2; page 1's line is ticked, then gone from page 1's new reading
+      expect: The tick stays on page 1 as a kept done line, and page 2's line stays open -- a tick goes only to the same words on the same page
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick only to the same words on the same page"
+
+    - id: L6.13
+      scenario: A ticked task was read with two spaces between its words, and the new reading has one
+      expect: The tick carries over, because runs of whitespace count as one space
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick to the same words read with other spacing"
+
+    - id: L6.8
+      scenario: A task open in the previous block is marked done on the tablet (X)
+      expect: The rewritten line is ticked -- done wins, from the tablet as from Obsidian
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > ticks a task marked done on the tablet though the previous block had it open"
+
+    - id: L6.9
+      scenario: A Pro sync with Actions on writes a note whose page has a task, and one whose page has none
+      expect: "The first note's callout ends with the line \"Ticking a task under Actions is safe. Any other edit stops updates.\" right above the block; the second keeps today's callout byte for byte"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > says in the callout that ticking is safe, only in a note with an Actions block"
 
 - feature: L7
   name: Due dates of the Actions block
