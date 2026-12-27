@@ -84,6 +84,13 @@
       file: src/sync-engine.test.ts
       test: "Actions (Pro, Actions spec ticket 04) > reads × as done, and gives no task for a line struck after its sign"
 
+    - id: L3.10
+      scenario: "A page holds a task with two struck words and plain text between them (• ~~Schrauben~~ und ~~Dübel~~)"
+      expect: "It is an open task with its text as written, struck words included; only a line whose whole text after the sign is one struck span gives no item"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions (Pro, Actions spec ticket 04) > keeps a line struck only in parts as an open task, its text as written"
+
     - id: L3.3
       scenario: "Actions is on, but no line is signed (blank lines, a single word, a sign with nothing after it, a page that could not be read)"
       expect: The note gets no block and no Actions heading

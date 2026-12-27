@@ -7537,6 +7537,17 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(note).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [x] Rechnung bezahlt [[${EMBED}#page=1|Page 1]]\n<!-- tagged-sync:actions-end -->`);
 	});
 
+	// Only a task struck whole was given up. Two struck words with plain text between them are a task
+	// the writer still has, with its words crossed out as written.
+	it("keeps a line struck only in parts as an open task, its text as written", async () => {
+		const deps = depsFor("root-actions-b3", ["• ~~Schrauben~~ und ~~Dübel~~", "Nur Text"], actionsOn(true, PRO));
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`<!-- tagged-sync:actions -->\n## Actions\n- [ ] ~~Schrauben~~ und ~~Dübel~~ [[${EMBED}#page=1|Page 1]]\n<!-- tagged-sync:actions-end -->`);
+	});
+
 	it("writes no block when no line is signed", async () => {
 		// A blank line, a single word and a sign with nothing after it are no task either; a page that
 		// could not be read has no lines at all.
