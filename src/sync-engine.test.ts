@@ -8162,6 +8162,25 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Angebot einholen ${page2}\n- [x] Angebot einholen ${page2} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`);
 	});
 
+	// The store names only the pages read in the last write. A page that could not be read then is missing
+	// from it, though it is still there: its kept ticked line goes by the page's place, and finds its task
+	// again once the page is read.
+	it("keeps a tick on a page that could not be read in the sync before", async () => {
+		const deps = { ...baseDeps(notebook("root-move-e", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Angebot einholen"]), actions: actionsOn(true, PRO) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		const page = (n: number) => `[[${EMBED}#page=${n}|Page ${n}]]`;
+		await edit(deps.noteStore, `- [ ] Angebot einholen ${page(2)}\n`, `- [x] Angebot einholen ${page(2)} ✅ 2027-01-08\n`);
+
+		const unread = { ...deps, api: notebook("root-move-e2", "hash-2", { "page-a": "h-a", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend([null]) };
+		const missed = await runSync(unread, synced.index);
+		expect(missed.index.rows[KEY].transcribedPages?.map((stored) => stored.id)).toEqual(["page-a"]);
+
+		const read = { ...deps, api: notebook("root-move-e3", "hash-3", { "page-a": "h-a", "page-b": "h-b3" }), ocrBackend: scriptedPageBackend(["• Angebot einholen"]) };
+		await runSync(read, missed.index);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Fundament ausmessen ${page(1)}\n- [x] Angebot einholen ${page(2)} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`);
+	});
+
 	// A one-page notebook stores no page transcripts, so nothing names the page behind a link: a tick goes
 	// by the page's place, which is all such a note has.
 	it("keeps a tick in a one-page notebook, whose row names no page", async () => {

@@ -1365,17 +1365,18 @@ function unrecordedDays(previous: SyncIndexRow, previousNote: string, ids: reado
  * Where each page the note's previous Actions block links to is in this render, found by page id. The
  * row's store of read pages names the page behind each `#page=` number of the last write -- in a
  * notebook that number is the page's ordinal, the store's label -- and every line of the block came from
- * a page read then. This run's pages say where that page is now; a page they do not hold is gone. A row
- * with no store (a one-page notebook, a page-tag note) names no page, and the numbers stay as they are.
+ * a page read then -- or is a ticked line kept from an earlier one. This run's pages say where that page
+ * is now; a page they do not hold is gone. A number the store does not name stays as it is: a row with no
+ * store (a one-page notebook, a page-tag note) names no page, and a page that could not be read in the
+ * last write is missing from it, though still there.
  */
 function pageMoves(previous: SyncIndexRow | undefined, pages: readonly OcrPage[]): PageMoves {
-	const stored = previous?.transcribedPages ?? [];
-	if (stored.length === 0) {
-		return (page) => page;
-	}
 	const now = new Map(pages.map((page) => [page.id, page.embedPage]));
-	const moves = new Map(stored.map((page) => [page.label, now.get(page.id) ?? null]));
-	return (page) => moves.get(page) ?? null;
+	const moves = new Map((previous?.transcribedPages ?? []).map((page) => [page.label, now.get(page.id) ?? null]));
+	return (page) => {
+		const moved = moves.get(page);
+		return moved === undefined ? page : moved;
+	};
 }
 
 /**

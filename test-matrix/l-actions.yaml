@@ -282,6 +282,13 @@
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > gives the tick of a page deleted on the tablet to no task of the page now in its place"
 
+    - id: L6.18
+      scenario: A task on page 2 is ticked; the next sync cannot read the changed page 2, so the row's store holds page 1 alone; the sync after reads page 2 again
+      expect: The tick is back on page 2's task and no ticked line is left over -- a page the store does not name keeps its place, it is not taken for deleted
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a tick on a page that could not be read in the sync before"
+
     - id: L6.17
       scenario: A task in a one-page notebook, whose row stores no page transcripts, is ticked, then a line is added on the tablet
       expect: The tick carries over by the page's place, the one thing such a row has to go by
