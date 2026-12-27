@@ -566,6 +566,13 @@
       file: src/local-register.test.ts
       test: "the tab, told the card drew again > is told after a delete, with the model gone from the disk"
 
+    - id: L8.19
+      scenario: "The same trial vault as L8.16 opens the tab, and the backend's own rows draw themselves again with the model unchanged, as the managed model's card does on a download tick"
+      expect: "Only the backend's own Model row is drawn again; no other row of the page is"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > draws only the backend's own rows again when they redraw and the notice still holds"
+
 - feature: L9
   name: The user's own sign table, boxes and the Actions heading
   code: src/actions.ts

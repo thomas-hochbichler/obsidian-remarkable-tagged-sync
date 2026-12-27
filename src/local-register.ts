@@ -481,6 +481,8 @@ if (offeredOnThisPlatform()) {
 					const redraw = (): void => {
 						host.empty();
 						renderCard(host, ctx, () => redrawCard());
+						// A pick, a delete or a finished download can change which model runs, and with it the Actions notice.
+						ctx.redrawn?.();
 					};
 					redrawCard = redraw;
 					renderCard(host, ctx, () => redrawCard());

@@ -2596,6 +2596,22 @@ describe("the Tagged Sync Pro section", () => {
 		expect(notice()).toBe("Measured with your backend");
 	});
 
+	// The managed model's card draws itself again on every download tick; the page must not follow it
+	// while the notice still holds, or the reader's place and focus would go with each tick.
+	it("draws only the backend's own rows again when they redraw and the notice still holds", async () => {
+		const { tab } = await tabWith({
+			licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) },
+			ocrBackend: "test-signs-card",
+			llmProviders: { "test-signs-card": { model: "8b" } },
+		});
+		const model = dropdown(draw(tab), "Model");
+
+		model.pick("8b");
+		await settle();
+
+		expect(takeSettings().map((setting) => setting.name)).toEqual(["Model"]);
+	});
+
 	it("remembers Actions switched on", async () => {
 		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } });
 

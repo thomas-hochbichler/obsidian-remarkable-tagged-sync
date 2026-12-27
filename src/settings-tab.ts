@@ -251,6 +251,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	private readonly recheckZotero = debounce(() => this.refreshZoteroLine?.(), 600, true);
 	/** The Readwise *Connection* line's probe, while the line is on screen (spec §2.8). */
 	private refreshReadwiseLine: (() => void) | null = null;
+	/** The answer the notice under the Actions switch was last built with. */
+	private shownSignKeeping: SignKeeping | null = null;
 
 	constructor(
 		app: App,
@@ -746,7 +748,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
 		});
 		// Right under the switch, to a free vault too: how far Actions goes with the selected backend.
-		items.push({ ...SIGN_KEEPING_NOTICE[this.keepsSigns()] });
+		this.shownSignKeeping = this.keepsSigns();
+		items.push({ ...SIGN_KEEPING_NOTICE[this.shownSignKeeping] });
 		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
 		// only its language (ticket 07's build check), that the order is the language's.
 		const system = systemDateOrder(navigator.languages);
@@ -1667,6 +1670,10 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 							this.plugin.data.ocrBackend = defaultOcrBackend(visionPlatformSupported());
 							await this.plugin.saveData(this.plugin.data);
 							this.update();
+						},
+						// The page is drawn again only when the notice is out of date: a download tick redraws the card often.
+						redrawn: () => {
+							if (this.keepsSigns() !== this.shownSignKeeping) this.update();
 						},
 					});
 				}),
