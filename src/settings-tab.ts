@@ -20,7 +20,7 @@ import { isMeteredProvider } from "./auto-sync";
 import { buildDiagnostics } from "./diagnostics";
 import { confirmDialog } from "./confirm-modal";
 import { explainError } from "./explain-error";
-import { actionsAllowed } from "./actions";
+import { actionsAllowed, signTable } from "./actions";
 import { DATE_ORDER_CHOICES, systemDateOrder } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import { activateKey, deactivateHere } from "./licence-check";
@@ -1308,6 +1308,12 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				mappedTagCount: Object.keys(this.plugin.data.tagFolderMap).length,
 				zotero: zoteroDiagnosticsLine(this.plugin.data.zotero, this.plugin.entitlement(), linkedDocumentIds(this.plugin.data.zoteroLinks).length),
 				readwise: readwiseDiagnosticsLine(this.plugin.data, this.plugin.entitlement(), this.plugin.readwiseLastCheck, () => this.plugin.readwiseToken()),
+				actions: {
+					switchOn: this.plugin.data.actions,
+					allowed: actionsAllowed(this.plugin.entitlement()),
+					signRows: signTable().length,
+					keepsSigns: this.keepsSigns(),
+				},
 				lastSyncAt: this.plugin.data.lastSyncAt,
 				lastSyncError: this.plugin.lastSyncError,
 			}),

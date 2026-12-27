@@ -2757,6 +2757,24 @@ describe("help at the bottom", () => {
 		expect(copied[0]).toContain("test-plain");
 		expect(takeNotices()).toEqual(["Diagnostics copied to the clipboard."]);
 	});
+
+	// Actions spec ticket 10: the switch and its gate, the default table's three rows, and the selected
+	// backend's answer asked with its own settings -- the same answer the notice under the switch gives.
+	it("copies whether Actions is on, its sign rows and what the backend means for it", async () => {
+		const copy = async (saved: Record<string, unknown>) => {
+			const drawn = draw((await tabWith({ deviceToken: "d", ...saved })).tab);
+			await buttons(drawn, "Report a problem")[0].click();
+			await settle();
+			return copied.at(-1);
+		};
+
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
+		expect(await copy({ ...trial, actions: true, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toContain(
+			"Actions: on\nSign rows: 3\nActions with this backend: measured",
+		);
+		expect(await copy({ actions: true, ocrBackend: "ollama" })).toContain("Actions: on, but Pro is not active\nSign rows: 3\nActions with this backend: not measured");
+		takeNotices();
+	});
 });
 
 // Gap G37. The four sentences exist, are argued for at length in `licence-messages.ts`, and appear

@@ -501,3 +501,17 @@
       layer: unit
       file: src/ocr-registry.test.ts
       test: "selectedKeepsSigns > asks the selected entry, with or without a stored blob, and says none for an id no build registers"
+
+    - id: L8.11
+      scenario: The diagnostics block is built with Actions on and allowed (3 rows, measured), on but not allowed (not measured), and off (4 rows, none)
+      expect: "Three lines after Readwise: \"Actions: on\", \"Actions: on, but Pro is not active\" or \"Actions: off\"; \"Sign rows: N\"; \"Actions with this backend: measured\", \"not measured\" or \"none\""
+      layer: unit
+      file: src/diagnostics.test.ts
+      test: "buildDiagnostics > says whether Actions is on, how many sign rows it reads, and what the backend means for it"
+
+    - id: L8.12
+      scenario: "Copy diagnostics is pressed in a trial vault with Actions on and a backend whose settings name the measured model, then in a free vault with Actions on and Ollama"
+      expect: "The copied text says \"Actions: on\", \"Sign rows: 3\" (the default table) and \"measured\", then \"Actions: on, but Pro is not active\", 3 rows and \"not measured\""
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "help at the bottom > copies whether Actions is on, its sign rows and what the backend means for it"

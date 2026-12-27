@@ -46,6 +46,14 @@ export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
 	{ sign: "○", kind: "open", tag: "#event" },
 ];
 
+/**
+ * The sign table the sync reads with, for what reports on it ("Copy diagnostics"). The default table
+ * until ticket 08 lets the user write their own; then this is the one place to read the setting from.
+ */
+export function signTable(): readonly SignRow[] {
+	return DEFAULT_SIGN_TABLE;
+}
+
 /** Whether a line's first token is this row's sign, as drawn or as a model reads it. */
 function readsAs(row: SignRow, token: string): boolean {
 	return row.sign === token || (row.readings ?? []).includes(token);
