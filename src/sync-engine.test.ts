@@ -866,13 +866,38 @@ describe("runSync", () => {
 		expect(cut.notesWritten).toBe(0);
 		expect(cut.skipErrors.join("\n")).toContain("ERR_TIMED_OUT");
 
+		// Nothing has changed on the tablet since: the root hash is the same.
 		line = "";
-		api.raw.getRootHash.mockResolvedValue(["root-3", 1, 4]);
 		expect((await runSync(deps, cut.index)).notesWritten).toBe(1);
 
 		// One the cloud answers for, and does not have, is still drawn without: it will not come later either.
 		line = "failed reMarkable request: 404";
 		expect((await runSync(baseDeps(api, { sync: "Target" }), EMPTY_SYNC_INDEX)).notesWritten).toBe(1);
+	});
+
+	it("reads a document again on the next sync when nobody answered for it, and one that is broken only when the tablet changes", async () => {
+		// The connection drops after the listing. With the new root hash saved, the next sync said
+		// "up to date" and the documents stayed out of the vault until something changed on the tablet.
+		const api = fakeApi({
+			rootHash: "root-2",
+			entries: [documentEntry({ tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ cPages: cPages(["page-a"]) }) },
+			pageHashesByDoc: { "doc-1": { "page-a": "hash-a" } },
+		});
+		const read = api.getContent.getMockImplementation()!;
+		const deps = baseDeps(api, { sync: "Target" });
+
+		api.getContent.mockRejectedValue(new Error("net::ERR_INTERNET_DISCONNECTED"));
+		const cut = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(cut.documentsSkipped).toBe(1);
+		api.getContent.mockImplementation(read);
+		expect((await runSync(deps, cut.index)).notesWritten).toBe(1);
+
+		api.getContent.mockRejectedValue(new Error("not a document"));
+		const broken = await runSync(baseDeps(api, { sync: "Target" }), EMPTY_SYNC_INDEX);
+		api.listItems.mockClear();
+		await runSync(deps, broken.index);
+		expect(api.listItems).not.toHaveBeenCalled();
 	});
 
 	it("creates one notebook-level note embedding all live pages in order", async () => {

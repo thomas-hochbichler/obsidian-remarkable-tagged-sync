@@ -246,6 +246,13 @@
       file: src/sync-engine.test.ts
       test: "runSync > leaves a document for the next sync when nobody answers for its picture"
 
+    - id: A6.34
+      scenario: The connection drops after the listing, and the next sync finds the tablet unchanged
+      expect: The previous root hash is kept, so the next sync reads the document. With the new one saved it said "up to date" and the document stayed out of the vault. A document broken for a reason of its own waits for a change, or every sync would list the whole account for it
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "runSync > reads a document again on the next sync when nobody answered for it, and one that is broken only when the tablet changes"
+
 - feature: A1
   name: Connect with one-time code -- when the cloud says no
   code: src/remarkable-auth.ts
