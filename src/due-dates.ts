@@ -187,7 +187,7 @@ function writtenBefore(month: number, day: number, seen: Date): Date | null {
 type YearFor = (month: number, day: number) => Date | null;
 
 // A word that says a day follows, so "bis Fr" counts as Friday.
-const BEFORE_DAY = ["bis", "ab", "am", "by", "on", "until", "till"];
+const BEFORE_DAY = ["bis", "ab", "am", "by", "on", "until", "till", "til"];
 // A word that says a date follows, so "bis 20.1" counts without its closing dot: those before a day,
 // and a few that lead only a date ("vom 3.2.").
 const DATE_LEAD = [...BEFORE_DAY, "vom", "zum", "due"].join("|");
