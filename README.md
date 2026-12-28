@@ -441,7 +441,8 @@ Settings shows which of the three applies to your backend, right under the switc
 ### The sign table
 
 Settings has a table of signs under the switch. Each row is a sign you draw (up to three
-characters), a kind (open task or done) and an optional tag. The default:
+characters), a kind (open task or done) and an optional tag. Type the sign, or pick one from the
+list that opens under its field. The default:
 
 | Sign | Kind | Tag |
 |---|---|---|
@@ -457,7 +458,7 @@ characters), a kind (open task or done) and an optional tag. The default:
   sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open
   task → `#followup`, and query the tag in Tasks.
-- **Drawn checkboxes** can be signs too: the palette offers an empty and a ticked box.
+- **Drawn checkboxes** can be signs too: the list offers an empty and a ticked box.
 - A sign settings calls *not measured* may not survive the reading as reliably as the defaults.
 
 ### Due dates

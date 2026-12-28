@@ -10,6 +10,7 @@
 // Adding a name here means a non-test file now imports it. Anything absent stays absent.
 
 export {
+	AbstractInputSuggest,
 	apiVersion,
 	Component,
 	debounce,

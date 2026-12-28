@@ -1,8 +1,8 @@
 import {
+	AbstractInputSuggest,
 	type App,
 	apiVersion,
 	debounce,
-	type DropdownComponent,
 	type ExtraButtonComponent,
 	FuzzySuggestModal,
 	Notice,
@@ -161,22 +161,70 @@ const SET_RULES: Record<string, (typed: string) => unknown> = {
 };
 
 /**
- * The sign table's palette (Actions spec, ticket 08): sign -> what the dropdown shows. Not numeric keys,
- * so the order holds. Any other sign is typed into the row's field.
+ * The sign table's palette (Actions spec, ticket 08): sign -> its name in the sign field's list. Not
+ * numeric keys, so the order holds. Any other sign is typed into the field.
  */
 const SIGN_PALETTE: Record<string, string> = {
-	"•": "•",
-	X: "X",
-	"○": "○",
-	"*": "*",
-	"!": "!",
-	"?": "?",
-	"@": "@",
+	"•": "Bullet",
+	X: "Cross",
+	"○": "Circle",
+	"*": "Star",
+	"!": "Exclamation mark",
+	"?": "Question mark",
+	"@": "At sign",
 	[EMPTY_BOX]: "Empty box",
 	[TICKED_BOX]: "Ticked box",
 };
 const SIGN_PALETTE_ORDER = Object.keys(SIGN_PALETTE);
-const SIGN_KINDS: Record<ActionKind, string> = { open: "Open task", done: "Done" };
+const SIGN_KINDS: Record<ActionKind, string> = { open: "Open task", done: "Done task" };
+
+/**
+ * The sign field's list, which makes the field a combobox: the palette's signs no other row has, each
+ * with its name. On focus it offers all of them, whatever the field holds; once the field is typed
+ * into, only the signs that start with what it holds, so a sign of your own typed and confirmed with
+ * Enter is not swapped for the first of the list. A pick goes to `picked`.
+ */
+class SignSuggest extends AbstractInputSuggest<string> {
+	/** What the field held when it last took the focus: the list is filtered only once that changes. */
+	private atRest: string;
+
+	constructor(
+		app: App,
+		private readonly field: HTMLInputElement,
+		private readonly free: () => string[],
+		private readonly picked: (sign: string) => void,
+	) {
+		super(app, field);
+		this.atRest = field.value;
+		field.addEventListener("blur", () => {
+			this.atRest = field.value;
+		});
+	}
+
+	protected getSuggestions(query: string): string[] {
+		const free = this.free();
+		if (query === this.atRest || query.trim() === "") {
+			return free;
+		}
+		const typed = query.trim().toLowerCase();
+		return free.filter((sign) => sign.toLowerCase().startsWith(typed));
+	}
+
+	renderSuggestion(sign: string, el: HTMLElement): void {
+		el.addClass("tagged-sync-sign-suggestion");
+		el.createSpan({ cls: "tagged-sync-sign-glyph", text: sign });
+		el.createSpan({ text: SIGN_PALETTE[sign] });
+		if (!measuredSign(sign)) {
+			el.createSpan({ cls: "tagged-sync-sign-unmeasured", text: "Not measured" });
+		}
+	}
+
+	selectSuggestion(sign: string): void {
+		this.picked(sign);
+		this.atRest = this.field.value;
+		this.close();
+	}
+}
 /** The row to type a new sign into holds this until the table takes what is typed (`newSignRow`). */
 const NEW_SIGN_ROW: SignRow = { sign: "", kind: "open", tag: null };
 
@@ -237,12 +285,16 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	private deviceHost = "";
 	private devicePassword = "";
 	/**
-	 * Whether the sign table shows a row to type a new sign into, after the table took every sign of the
-	 * palette. Nothing of it is stored until it holds a row the table takes: an empty sign would count
-	 * on every line. Until then `newSignParts` holds what was typed and picked into it.
+	 * Whether the sign table shows a row to type or pick a new sign into ("Add a sign"). Nothing of it is
+	 * stored until it holds a row the table takes: an empty sign would count on every line. Until then
+	 * `newSignParts` holds what was typed and picked into it.
 	 */
 	private newSignRow = false;
 	private newSignParts: SignRow = NEW_SIGN_ROW;
+	/** Set by "Add a sign" until the new row is drawn: its sign field then takes the focus. */
+	private focusNewSign = false;
+	/** Each sign row's down button as last drawn, so a new row stored without a redraw can free the one above. */
+	private signRowDowns: ExtraButtonComponent[] = [];
 	/** `data.json` is not written on every keystroke; the in-memory value is current at once. */
 	private readonly persistTyped = debounce(() => void this.plugin.saveData(this.plugin.data), 500, true);
 	/** The Zotero *Connection* line's probe, while the line is on screen (spec §2.8). */
@@ -795,17 +847,16 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 
 	/**
 	 * The sign table (Actions spec, ticket 08): a row with the add and restore buttons, then one row per
-	 * sign -- the sign from the palette or typed, the kind, the tag, and buttons to move or remove it.
-	 * Shut with the Actions switch for a free vault.
+	 * sign -- the sign, typed or picked from the palette in its field's list, the kind, the tag, and
+	 * buttons to move or remove it. Shut with the Actions switch for a free vault.
 	 *
 	 * A change the table refuses (`signRowRefusal`) is not saved: its row says why instead, until the
 	 * field holds something it takes. Typing saves through the text keys' debounce and draws nothing again;
-	 * adding, moving, removing and restoring change the rows, so they draw the page again.
+	 * adding, picking, moving, removing and restoring change the rows, so they draw the page again.
 	 */
 	private signTableItems(unlocked: boolean): SettingDefinition[] {
 		const table = this.plugin.data.signTable;
-		// Asked again on a press: typing changes the table without drawing it again.
-		const unusedIn = (rows: readonly SignRow[]) => SIGN_PALETTE_ORDER.find((sign) => !rows.some((row) => row.sign === sign));
+		this.signRowDowns = [];
 		const replace = async (next: readonly SignRow[]): Promise<void> => {
 			this.plugin.data.signTable = next;
 			await this.plugin.saveData(this.plugin.data);
@@ -813,24 +864,22 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		};
 		const header: SettingDefinition = {
 			name: unlocked ? "Sign table" : "Sign table (Pro)",
-			desc: "Which sign at the start of a handwritten line makes a task, open or done, and the tag it gets. A line counts when a space follows its sign. A sign without letters or digits, such as @, also counts glued to the next word, and stays in the task.",
+			desc: "A handwritten line that starts with one of these signs becomes a task. Leave a space after the sign. A sign without letters or digits, such as @, may also touch the next word, and then stays in the task.",
 			render: this.guarded("Sign table", (setting) => {
 				setting
 					.addButton((button) =>
 						button
 							.setButtonText("Add a sign")
 							.setDisabled(!unlocked)
-							.onClick(async () => {
-								const current = this.plugin.data.signTable;
-								const unused = unusedIn(current);
-								if (unused !== undefined) {
-									await replace([...current, { sign: unused, kind: "open", tag: null }]);
-								} else if (!this.newSignRow) {
-									// Every sign of the palette already in the table: a new one is typed into a row.
+							.onClick(() => {
+								// One new row at a time; a second press takes the focus back to it. The table as it
+								// stands is drawn, so a sign typed since the last draw is kept.
+								if (!this.newSignRow) {
 									this.newSignRow = true;
 									this.newSignParts = NEW_SIGN_ROW;
-									this.update();
 								}
+								this.focusNewSign = true;
+								this.update();
 							}),
 					)
 					.addButton((button) =>
@@ -848,7 +897,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			const name = `Sign ${index + 1}`;
 			return {
 				name,
-				desc: index < table.length ? signRowNote(row.sign) : "Type a sign for the new row.",
+				desc: index < table.length ? signRowNote(row.sign) : "Pick a sign from the list, or type your own.",
 				aliases: ["sign table", row.sign],
 				render: this.guarded(name, (setting) => this.renderSignRow(setting, index, replace, unlocked)),
 			};
@@ -856,29 +905,33 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		return [header, ...rows];
 	}
 
-	/** One sign of the table, or the row to type a new one into after its last: palette, sign, kind, tag, up, down, remove. */
+	/**
+	 * One sign of the table, or the row to type a new one into after its last: the sign field with the
+	 * palette as its list, the kind, the tag, up, down, remove. The row's name ("Sign 2") is for the
+	 * settings search and the screen reader only; the row shows its note or refusal under its fields.
+	 */
 	private renderSignRow(setting: Setting, index: number, replace: (next: readonly SignRow[]) => Promise<void>, unlocked: boolean): void {
 		const table = this.plugin.data.signTable;
+		const label = `row ${index + 1}`;
 		// The row as stored now; for the new row, what was typed and picked into it so far.
 		const rowNow = (): SignRow => this.plugin.data.signTable[index] ?? this.newSignParts;
 		const row = rowNow();
-		// Set by the first control below, which is drawn before anything can change.
-		let palette!: DropdownComponent;
-		/** The palette showing `sign`, or Other for a sign outside it. */
-		const showInPalette = (sign: string): void => {
-			palette.setValue(sign in SIGN_PALETTE ? sign : "");
+		/** The palette's signs no other row has: what the sign field's list can offer. */
+		const freeSigns = (): string[] => {
+			const others = this.plugin.data.signTable.filter((_, at) => at !== index);
+			return SIGN_PALETTE_ORDER.filter((sign) => !others.some((other) => other.sign === sign));
 		};
 		/**
 		 * Saves `next` in place of this row when the table takes it -- the new row after the last -- else says
 		 * why on the row; true when saved. A refused row of the table keeps what it had; the new row keeps
-		 * what its fields hold, unless `keep` is false, so a tag typed before its sign is not lost.
+		 * what its fields hold, so a tag typed before its sign is not lost.
 		 */
-		const offer = (next: SignRow, keep = true): boolean => {
+		const offer = (next: SignRow): boolean => {
 			const current = this.plugin.data.signTable;
 			const refusal = signRowRefusal(current, index, next);
 			if (refusal !== null) {
 				setting.setDesc(refusal);
-				if (keep && index >= current.length) {
+				if (index >= current.length) {
 					this.newSignParts = next;
 				}
 				return false;
@@ -888,40 +941,25 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			} else {
 				this.plugin.data.signTable = [...current, next];
 				this.newSignRow = false;
+				// Stored without drawing the page again: the new row can now move up, and the row before it down.
+				moveUp.setDisabled(!unlocked || index === 0);
+				this.signRowDowns[index - 1]?.setDisabled(!unlocked);
 			}
 			setting.setDesc(signRowNote(next.sign));
-			showInPalette(next.sign);
 			return true;
 		};
+		// Set by the up button below, drawn before anything can change.
+		let moveUp!: ExtraButtonComponent;
 		// The row's own state first: Obsidian keeps a row across a redraw, and its disabled look with it. Each
 		// control is shut on its own below, as this reaches only the controls already on the row.
 		setting.setDisabled(!unlocked);
-		// Fixed widths in styles.css, so the rows line up whatever sign and kind they show.
+		// The layout in styles.css: the fields in line from row to row, the note under them, no visible name.
 		setting.settingEl.addClass("tagged-sync-sign-row");
 		setting
-			.addDropdown((dropdown) => {
-				dropdown.selectEl.addClass("tagged-sync-sign-palette");
-				palette = dropdown
-					.addOptions({ "": "Other", ...SIGN_PALETTE })
-					.setValue(row.sign in SIGN_PALETTE ? row.sign : "")
-					.setDisabled(!unlocked)
-					.onChange(async (sign) => {
-						if (sign === "") {
-							return;
-						}
-						// A refused pick is not kept even in the new row: the sign field still shows the sign before it.
-						if (offer({ ...rowNow(), sign }, false)) {
-							await replace(this.plugin.data.signTable);
-						} else {
-							// Refused: the row keeps its sign, so the palette shows it again; the reason stays.
-							showInPalette(rowNow().sign);
-						}
-					});
-			})
 			.addText((text) => {
 				text.inputEl.addClass("tagged-sync-sign-field");
-				return text
-					.setPlaceholder("Sign")
+				text.inputEl.setAttribute("aria-label", `Sign of ${label}`);
+				text.setPlaceholder("Sign")
 					.setValue(row.sign)
 					.setDisabled(!unlocked)
 					.onChange((typed) => {
@@ -929,9 +967,24 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 							this.persistTyped();
 						}
 					});
+				// A pick goes in as a typed sign does, through the table's refusals, and is saved at once. It
+				// does not draw the page again: Obsidian would put the focus back into the field and so open
+				// the list again.
+				new SignSuggest(this.app, text.inputEl, freeSigns, (sign) => {
+					text.setValue(sign);
+					if (offer({ ...rowNow(), sign })) {
+						void this.plugin.saveData(this.plugin.data);
+					}
+				});
+				if (this.focusNewSign && index >= table.length) {
+					// Pressed "Add a sign": the new row's field takes the focus, which opens its list.
+					this.focusNewSign = false;
+					text.inputEl.focus();
+				}
 			})
 			.addDropdown((dropdown) => {
 				dropdown.selectEl.addClass("tagged-sync-sign-kind");
+				dropdown.selectEl.setAttribute("aria-label", `Kind of ${label}`);
 				return dropdown
 					.addOptions(SIGN_KINDS)
 					.setValue(row.kind)
@@ -945,8 +998,9 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			})
 			.addText((text) => {
 				text.inputEl.addClass("tagged-sync-sign-tag");
+				text.inputEl.setAttribute("aria-label", `Tag of ${label}`);
 				return text
-					.setPlaceholder("Tag")
+					.setPlaceholder("Tag (optional)")
 					.setValue(row.tag ?? "")
 					.setDisabled(!unlocked)
 					.onChange((typed) => {
@@ -955,20 +1009,20 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						}
 					});
 			})
-			.addExtraButton((button) =>
-				button
+			.addExtraButton((button) => {
+				moveUp = button
 					.setIcon("arrow-up")
 					.setTooltip("Move up")
 					.setDisabled(!unlocked || index === 0 || index >= table.length)
-					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index - 1))),
-			)
-			.addExtraButton((button) =>
-				button
+					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index - 1)));
+			})
+			.addExtraButton((button) => {
+				this.signRowDowns[index] = button
 					.setIcon("arrow-down")
 					.setTooltip("Move down")
 					.setDisabled(!unlocked || index >= table.length - 1)
-					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index + 1))),
-			)
+					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index + 1)));
+			})
 			.addExtraButton((button) =>
 				button
 					.setIcon("x")

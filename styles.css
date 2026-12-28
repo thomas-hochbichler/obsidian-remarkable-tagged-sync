@@ -341,38 +341,71 @@
 }
 
 /*
- * The sign table (Actions): every control has a fixed width, so the rows line up whatever sign and
- * kind they show -- a dropdown otherwise grows with its choice. A sign is at most three characters,
- * so its field is narrow, and the row's name keeps room for itself and its note.
+ * The sign table (Actions) as a table: each row's fields first, in line from row to row, its move and
+ * remove buttons at the far end, and its note or refusal on a line of its own under the fields. The
+ * row's name ("Sign 2") is not shown; the fields carry it for a screen reader. A sign is at most three
+ * characters, so its field is narrow. The kind dropdown is never narrower than its longer choice.
  */
-.setting-item.tagged-sync-sign-row .setting-item-info {
-	min-width: 9em;
-}
-
-.setting-item.tagged-sync-sign-row .setting-item-name {
-	white-space: nowrap;
+.setting-item.tagged-sync-sign-row {
+	flex-wrap: wrap;
+	row-gap: var(--size-4-1);
 }
 
 .setting-item.tagged-sync-sign-row .setting-item-control {
-	flex: 0 0 auto;
+	order: -1;
+	flex: 1 1 100%;
 	flex-wrap: nowrap;
+	justify-content: flex-start;
 }
 
-.setting-item.tagged-sync-sign-row select.tagged-sync-sign-palette {
-	width: 7.5em;
+.setting-item.tagged-sync-sign-row .setting-item-info {
+	flex: 1 1 100%;
+	margin-inline-end: 0;
+}
+
+.setting-item.tagged-sync-sign-row .setting-item-name {
+	display: none;
+}
+
+.setting-item.tagged-sync-sign-row .setting-item-description {
+	padding-top: 0;
+}
+
+/* A row with nothing to say has no second line at all. */
+.setting-item.tagged-sync-sign-row .setting-item-info:not(:has(.setting-item-description:not(:empty))) {
+	display: none;
 }
 
 .setting-item.tagged-sync-sign-row input.tagged-sync-sign-field {
-	width: 3.5em;
+	width: 4em;
 	text-align: center;
 }
 
 .setting-item.tagged-sync-sign-row select.tagged-sync-sign-kind {
-	width: 7.5em;
+	min-width: 9.5em;
 }
 
 .setting-item.tagged-sync-sign-row input.tagged-sync-sign-tag {
-	width: 7.5em;
+	width: 10em;
+	margin-inline-end: auto;
+}
+
+/* The sign field's list: the sign in a column of its own, then its name, then whether it was measured. */
+.tagged-sync-sign-suggestion {
+	display: flex;
+	gap: var(--size-4-3);
+	align-items: baseline;
+}
+
+.tagged-sync-sign-suggestion .tagged-sync-sign-glyph {
+	min-width: 1.5em;
+	text-align: center;
+}
+
+.tagged-sync-sign-suggestion .tagged-sync-sign-unmeasured {
+	margin-inline-start: auto;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 /*
