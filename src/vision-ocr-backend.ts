@@ -1,4 +1,5 @@
 import { mapWithConcurrency } from "./concurrency";
+import { levenshtein } from "./levenshtein";
 import { clusterStrokes } from "./margin-notes";
 import type { OcrBackend as OcrBackendId } from "./note-builder";
 import { type OcrBackend, ocrImage, type OcrPageResult, type OcrResult, unitStatus } from "./ocr-backend";
@@ -156,23 +157,6 @@ function uncoveredClusters(page: RmPage, boxes: VisionBox[]): { scene: RmPage; c
 			scene: { ...page, layers: [{ id: "rescue", name: null, strokes: cluster.strokes }] },
 			centerY: band.y + band.h / 2,
 		}));
-}
-
-/** Levenshtein distance, two-row DP. */
-export function levenshtein(a: string, b: string): number {
-	if (a.length === 0) return b.length;
-	if (b.length === 0) return a.length;
-	let prev = new Uint32Array(b.length + 1);
-	let curr = new Uint32Array(b.length + 1);
-	for (let j = 0; j <= b.length; j++) prev[j] = j;
-	for (let i = 1; i <= a.length; i++) {
-		curr[0] = i;
-		for (let j = 1; j <= b.length; j++) {
-			curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-		}
-		[prev, curr] = [curr, prev];
-	}
-	return prev[b.length];
 }
 
 /** Compares two lines as text rather than as bytes: spacing and the typographic variants of a quote or dash never distinguish them. */
