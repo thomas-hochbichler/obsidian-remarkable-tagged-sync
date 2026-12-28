@@ -23,8 +23,11 @@ export type LocalPageOutcome =
 	/** The runtime cannot run here at all: spawn failure, immediate exit, a missing DLL, a deleted binary. */
 	| { kind: "runtime-broken"; message: string };
 
-/** Runs one page image through the model with the given prompt. Never throws -- every failure is one of the outcomes. */
-export type LocalPageRunner = (image: Uint8Array, prompt: string) => Promise<LocalPageOutcome>;
+/**
+ * Runs one page image through the model with the given prompt; `signs` when the page is read for Actions
+ * (`pageArgs`). Never throws -- every failure is one of the outcomes.
+ */
+export type LocalPageRunner = (image: Uint8Array, prompt: string, signs: boolean) => Promise<LocalPageOutcome>;
 
 /** What one finished `llama-mtmd-cli` process left behind, as {@link classifyRun} needs to read it. */
 export interface FinishedRun {
@@ -153,7 +156,7 @@ export class LocalOcrBackend implements OcrBackend {
 					read.push(part.text);
 					continue;
 				}
-				const outcome = await this.runPage(ocrImage(part.scene, framing), transcriptionPrompt(framing, options));
+				const outcome = await this.runPage(ocrImage(part.scene, framing), transcriptionPrompt(framing, options), framing === "page" && options?.actions === true);
 
 				if (outcome.kind === "runtime-broken") {
 					this.runtimeBroken = true;

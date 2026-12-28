@@ -428,7 +428,11 @@ plugin, so Tasks can list, sort and tick them across your whole vault.
 
 - **Measured:** the [managed local model](#local-model-optional-opt-in) Qwen3-VL-8B. It is offered
   on Apple Silicon with 16 GB of memory or more, and on Windows on ARM with 24 GB. On invented test
-  pages it read 61 of 61 lines as the right kind: open task, done, or no task.
+  pages it read 61 of 61 lines as the right kind: open task, done, or no task. On pages put together
+  to be harder, with dashes, dots and crosses in turn, it found 49 of 51 tasks. Small drawn
+  checkboxes are its weak spot: it read 43 of 52 as drawn, and sometimes took an empty box for a
+  ticked one. A dot is safer. On a real page, a single cross between lines with a dash was read as
+  a dash too, so that done task was missing.
 - **Not measured:** a [local server you run yourself](#a-local-server-you-run-yourself), or a
   [cloud backend](#cloud-backends-pro). It depends on the model you name. Actions runs, and settings
   marks it as not measured.

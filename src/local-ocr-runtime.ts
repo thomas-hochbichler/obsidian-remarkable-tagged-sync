@@ -89,11 +89,15 @@ async function repairQuarantine(executable: string): Promise<void> {
  * `prompt` has no default: a margin note sent with the page prompt reads at more than twice the error
  * rate (see `NOTE_TRANSCRIPTION_PROMPT`), so every caller says which one it means.
  *
+ * `signs` for a page read with the Actions prompt: Qwen's own presence penalty keeps the model from
+ * writing one line start after another as "- ". Not for the other reads, whose published accuracy was
+ * measured without it.
+ *
  * Exported for its own test rather than exercised through a spawn: it is the one part of this file
  * that decides anything, and what it decides -- whether a context is pinned -- is the difference
  * between 7.99 GB and 42.82 GB of peak memory.
  */
-export function pageArgs(paths: LocalModelPaths, imageFile: string, generation: ModelGeneration, prompt: string): string[] {
+export function pageArgs(paths: LocalModelPaths, imageFile: string, generation: ModelGeneration, prompt: string, signs = false): string[] {
 	return [
 		"-m",
 		paths.modelFile,
@@ -109,6 +113,7 @@ export function pageArgs(paths: LocalModelPaths, imageFile: string, generation: 
 		TEMPERATURE,
 		"--seed",
 		SEED,
+		...(signs ? ["--presence-penalty", "1.5"] : []),
 		// Sizes the KV cache. Without it llama.cpp reads the model's own declared context, and a modern
 		// vision model declares one big enough to be ruinous: Qwen3-VL-8B peaks at 42.82 GB unpinned
 		// against 7.99 GB at 8192, for byte-identical output on all fifteen reference pages. One page is
@@ -131,7 +136,7 @@ function createRunner(paths: LocalModelPaths, generation: ModelGeneration): Loca
 	const path = nodeRequire("path");
 	let quarantineRepairAttempted = false;
 
-	return async (image: Uint8Array, prompt: string): Promise<LocalPageOutcome> => {
+	return async (image: Uint8Array, prompt: string, signs: boolean): Promise<LocalPageOutcome> => {
 		// The engine is the half antivirus takes (§5.7), and it can go between two pages of one sync.
 		if (!fs.existsSync(paths.runtimeExecutable)) {
 			return { kind: "runtime-broken", message: "the transcription engine is no longer on disk" };
@@ -147,12 +152,12 @@ function createRunner(paths: LocalModelPaths, generation: ModelGeneration): Loca
 		try {
 			fs.writeFileSync(imageFile, image);
 			const startedAt = Date.now();
-			let run = await spawnOnce(paths.runtimeExecutable, pageArgs(paths, imageFile, generation, prompt));
+			let run = await spawnOnce(paths.runtimeExecutable, pageArgs(paths, imageFile, generation, prompt, signs));
 
 			if (run.code === SIGKILL_EXIT_CODE && !quarantineRepairAttempted && process.platform === "darwin") {
 				quarantineRepairAttempted = true;
 				await repairQuarantine(paths.runtimeExecutable);
-				run = await spawnOnce(paths.runtimeExecutable, pageArgs(paths, imageFile, generation, prompt));
+				run = await spawnOnce(paths.runtimeExecutable, pageArgs(paths, imageFile, generation, prompt, signs));
 			}
 
 			const outcome = classifyRun({ ...run, executablePresent: fs.existsSync(paths.runtimeExecutable) });

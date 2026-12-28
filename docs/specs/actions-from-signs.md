@@ -205,6 +205,17 @@ them. So the measurement runs in two steps.
    model as an example (the user's idea for showing a notation instead of naming it) lost three
    kinds and wiped the drawn checkboxes. A prompt naming only • and X lost five. So the prompt keeps
    the full sign list, and the cropped example was dropped.
+   A third run (2026-12-28) followed a real page that gave no tasks at all: short lines mixing —, •
+   and X came back as a plain Markdown list. On pages composed from the invented handwriting in that
+   style, the prompt above found 25 of 51 tasks. Showing six example lines, saying that a cross
+   without a box is the sign X, and running the managed model with a presence penalty of 1.5 found
+   49 of 51, on pages no wording was chosen on. The 61 of 61 stayed, and so did the character error
+   rate on the OCR reference pages (3.06 % median, 1.79 % without Actions; the difference is mostly
+   line breaks kept from the page). Drawn checkboxes on such pages stay the weak spot: 43 of 52 read
+   as drawn, 40 before. The real page, longer by then, gave its six open tasks, but its one cross
+   between two dashes still came back as a dash, with every wording tried. The penalty applies only to pages read for Actions, because the published
+   accuracy of the managed model was measured without it. Own servers and cloud models get the new
+   prompt without the penalty, and were not measured with it.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per
