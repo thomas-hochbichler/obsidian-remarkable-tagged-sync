@@ -28,6 +28,10 @@ workflow publishes the section as the GitHub release body. See
 
 ### Fixed
 
+- **A sync no longer waits for ever when reMarkable's cloud does not answer.** It could sit at
+  "scanning…" until you turned the plugin off and on again. Tagged Sync now stops waiting for a request
+  after a minute, or ten minutes for a PDF or an EPUB, and asks again. If the cloud stays silent, the
+  sync ends and says so.
 - **The managed Qwen3-VL-8B model no longer reads a small a as an @.** Handwriting with a second loop
   in its a came out as "@action" for "action" or "@gnula" for "agenda". A page with such a word is now
   read a second time without the @, and only that word is replaced. An @ before a capital letter, as
