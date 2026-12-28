@@ -139,6 +139,10 @@ too, until it is read for Actions again.
   back. Each stored page records the prompt it was read with, and Actions come only from pages
   read with the current one. A change to a row's kind or tag needs no re-read. Each stored page
   also records the day the plugin first saw it.
+- The transcript shows a sign as drawn (decided 2026-12-28): Markdown reads `# text` as a heading,
+  `> text` as a quote and `* text` as a list, so on a page read for Actions the note writes a
+  backslash before such a sign when it is in the table, and before `>` always, as the prompt keeps
+  it. The backslash is the note's: a page read back from the note and the tasks come without it.
 - One function writes the Actions block, on every path that writes a note: the sync, re-transcribing
   one note, and the switch-on re-read. Reusing an unchanged page gives an identical note.
 - Dates count from a date written at the top of the page, else from the day the plugin first saw
@@ -220,6 +224,17 @@ them. So the measurement runs in two steps.
    scenes it took out the eight dots under a cross and nothing else. The penalty applies only to pages read for Actions, because the published
    accuracy of the managed model was measured without it. Own servers and cloud models get the new
    prompt without the penalty, and were not measured with it.
+   A fourth run (2026-12-28) followed a page the user released for the agent to look at: the model
+   read "action" as "@action" twice, with and without the Actions prompt. It takes a small a drawn
+   with a second loop for an @, and often drops the letter after it ("agenda" became "@gnula"). On 74
+   invented and composed pages it did so on six, and every @ before a small letter was such an a.
+   Making the @ less likely lost a real "@Anna" before it lost the false ones. So the managed model
+   reads such a page a second time without being able to write an @ after a space, and only the
+   doubtful words are replaced, each by the word at its place that now starts with an a. That gave
+   the right word in seven of eight places, the user's two among them, and left every other line as
+   it was; the eighth keeps its @. An @ before a capital letter or at the start of a line is never doubted. The cost: a name
+   written small in the middle of a line ("call @anna") loses its @ when the second reading gives
+   "anna". Other readers were not measured and read once.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per

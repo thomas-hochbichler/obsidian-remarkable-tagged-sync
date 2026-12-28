@@ -8034,6 +8034,15 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		expect(await taskLines(deps)).toEqual([...mornings.map((line) => `- [ ] ${line} ${link(1)}`), `- [ ] Bis morgen Angebot ${link(1)} 📅 2027-01-09`]);
 	});
 
+	it("reads \"til\" before a date and a weekday as it reads \"till\"", async () => {
+		const table: [string, string][] = [["post it til 02/01.", "2027-01-02"], ["post it 'til 2.1", "2027-01-02"], ["report til Fri", "2027-01-01"], ["report till Fri", "2027-01-01"]];
+		const deps = depsFor("root-due-j", [["28.12.2026", ...table.map(([words]) => `• ${words}`)].join("\n"), "Nur Text"]);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual(table.map(([words, due]) => `- [ ] ${words} ${link(1)} 📅 ${due}`));
+	});
+
 	// A number above 12 cannot be the month, so it decides the order; only when both could be does the
 	// setting. The page is dated 27.12.2026, so 5 January and May 1 both lie ahead.
 	it("reads a slash date by the date order when both numbers could be the month, and by the number above 12 otherwise", async () => {
@@ -8608,6 +8617,44 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		// The open box gives no task now. The done ones stay, as every done line the new reading no longer
 		// gives does (ticket 05): a tick is never lost while Actions runs for the note.
 		expect(note).toContain(`## Actions\n- [x] Bericht ${LINK}\n- [x] Rechnung ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	const HASH: SignRow = { sign: "#", kind: "open", tag: "#followup" };
+	const DASH: SignRow = { sign: "-", kind: "open", tag: null };
+	const STAR: SignRow = { sign: "*", kind: "open", tag: null };
+
+	// "# text" is a heading to Markdown, "> text" a quote and "* text" a list: the note shows the drawn sign.
+	it("shows a sign Markdown would read as a heading, a quote or a list as drawn, and takes the task without the backslash", async () => {
+		const first = await syncedOnce("root-plain-a", ["# Angebot einholen\n> Bericht verschoben\n* Holz bestellen\n- Notiz\n  # Schalung", "Nur Text"], [...DEFAULT_SIGN_TABLE, HASH, STAR]);
+
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`### ${LINK}\n\n\\# Angebot einholen\n\\> Bericht verschoben\n\\* Holz bestellen\n- Notiz\n  \\# Schalung\n`);
+		expect(note).toContain(`## Actions\n- [ ] Angebot einholen ${LINK} #followup\n- [ ] Holz bestellen ${LINK}\n- [ ] Schalung ${LINK} #followup\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	it("leaves a heading and a list alone while their signs are not in the table, and a checkbox while the dash is", async () => {
+		const plain = await syncedOnce("root-plain-b", ["# Baustelle\n* Notiz\n• Holz", "Nur Text"]);
+		expect(await plain.deps.noteStore.read(NOTE)).toContain(`### ${LINK}\n\n# Baustelle\n* Notiz\n• Holz\n`);
+
+		const dashed = await syncedOnce("root-plain-c", ["- Holz\n- [ ] Beton", "Nur Text"], [...DEFAULT_SIGN_TABLE, DASH]);
+		expect(await dashed.deps.noteStore.read(NOTE)).toContain(`### ${LINK}\n\n\\- Holz\n- [ ] Beton\n`);
+	});
+
+	// The note is the page store: the backslash is the note's, not the page's.
+	it("gives the same note when a notebook with such signs syncs again unchanged, and keeps them as drawn after another sign is added", async () => {
+		const table = [...DEFAULT_SIGN_TABLE, HASH];
+		const first = await syncedOnce("root-plain-d", ["# Angebot einholen\n> Bericht", "Nur Text"], table);
+		const before = await first.deps.noteStore.read(NOTE);
+
+		const again = { ...first.deps, api: notebook("root-plain-d2", "hash-2"), ocrBackend: scriptedPageBackend(["read again"]) };
+		const unchanged = await runSync(again, first.index);
+		expect(again.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await first.deps.noteStore.read(NOTE)).toBe(before);
+
+		const added = { ...again, api: notebook("root-plain-d3", "hash-3"), actions: actionsWith(true, { signTable: [...table, BANG] }) };
+		await runSync(added, unchanged.index);
+		expect(added.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`### ${LINK}\n\n\\# Angebot einholen\n\\> Bericht\n`);
 	});
 
 	const KEY = notebookSyncKey("doc-1", "sync");

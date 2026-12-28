@@ -172,6 +172,48 @@
       file: src/crossed-dots.test.ts
       test: "withoutCrossedDots > passes over a stroke without points"
 
+    - id: L2.19
+      scenario: "The managed model reads \"send the @gnula to Nora\" and \"test new @action feature\" beside \"@Anna Angebot\", and \"agenda\" and \"action\" when it cannot write an @ after a space"
+      expect: "It is run a second time on the same image and prompt, without the @; \"agenda\" and \"action\" replace the two doubtful words and every other word stays from the first reading, \"@Anna\" too"
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > reads a page again without @ when a line holds one before a small letter, and takes only the words it now reads with an a"
+
+    - id: L2.20
+      scenario: "The second reading gives \"home\" for \"@home\", another number of words on a line, or another number of lines"
+      expect: The @ stays where the second reading has no word with an a at that place; another line of the same page is still corrected
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > keeps an @ the second reading gives no a for, or cannot be laid beside"
+
+    - id: L2.21
+      scenario: "A page holds \"@anna:\" at the start of a line, \"ask @Ben\", an indented \"@lena\" and a mail address"
+      expect: None is doubted, so the page is read once
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > reads a page once when its @ stands before a name, at the start of a line or inside a word"
+
+    - id: L2.22
+      scenario: The second reading of a page fails
+      expect: The page is ok with its first reading, and no warning is raised
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > keeps the first reading when the second fails"
+
+    - id: L2.23
+      scenario: A managed model that names no token for an @ after a space reads "test @action"
+      expect: The page is read once and stays as read, because the misreading was measured on the 8B only
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > reads a page once with a model whose @ was not measured"
+
+    - id: L2.24
+      scenario: The managed model is run with and without the @ ruled out
+      expect: "`--logit-bias 569-100` is passed only when asked for, so the accuracy on the model card stands"
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "pageArgs > rules out an @ after a space only when asked to, with the generation's own token"
+
 - feature: L3
   name: The Actions block in a page note
   code: src/actions.ts
@@ -659,6 +701,13 @@
       file: src/sync-engine.test.ts
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads \"Morgen\" after \"jeden\" or \"am\" as the morning, not as tomorrow"
 
+    - id: L7.20
+      scenario: "Lines read \"post it til 02/01.\", \"post it 'til 2.1\", \"report til Fri\" and \"report till Fri\" on a page dated 28.12.2026"
+      expect: "The first two are due 2027-01-02, the other two 2027-01-01: \"til\" leads a date as \"till\" does"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads \"til\" before a date and a weekday as it reads \"till\""
+
 - feature: L8
   name: Which readers can do Actions, and when Actions stops for a note
   code: src/actions.ts
@@ -955,6 +1004,27 @@
       layer: vault
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > refuses x and × beside an X row, and X beside an x row, and takes x alone"
+
+    - id: L9.21
+      scenario: "With # and * in the table, a page reads \"# Angebot einholen\", \"> Bericht verschoben\", \"* Holz bestellen\", \"- Notiz\" and an indented \"# Schalung\""
+      expect: "The transcript writes a backslash before the #, > and * signs, so Obsidian shows them as drawn instead of a heading, a quote and a list; the block lists the three tasks without it"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > shows a sign Markdown would read as a heading, a quote or a list as drawn, and takes the task without the backslash"
+
+    - id: L9.22
+      scenario: "A page reads \"# Baustelle\" and \"* Notiz\" with the default table; another reads \"- Holz\" and \"- [ ] Beton\" with - in the table"
+      expect: The heading and the list stay Markdown; the dash gets its backslash and the drawn checkbox stays a checkbox
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > leaves a heading and a list alone while their signs are not in the table, and a checkbox while the dash is"
+
+    - id: L9.23
+      scenario: "A notebook with \"# …\" and \"> …\" lines syncs again with no page changed, then again after ! was added to the table"
+      expect: "No page is read again; the first note is byte-identical, and the page kept with the earlier table still shows both signs as drawn"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > gives the same note when a notebook with such signs syncs again unchanged, and keeps them as drawn after another sign is added"
 
 - feature: L10
   name: Re-transcribing writes the Actions block as the sync does, and the question when Actions is switched on

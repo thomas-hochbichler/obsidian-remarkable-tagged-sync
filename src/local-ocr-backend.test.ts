@@ -96,6 +96,46 @@ describe("LocalOcrBackend", () => {
 		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
 	});
 
+	// Handwriting with a second loop in its a: the 8B read "agenda" as "@gnula" and "action" as "@action".
+	it("reads a page again without @ when a line holds one before a small letter, and takes only the words it now reads with an a", async () => {
+		const { backend, runPage } = backendOver([
+			textOutcome("• @Anna Angebot\n• send the @gnula to Nora\n• test new @action feature"),
+			textOutcome("• C Anna Angebot\n• send the agenda to Nora\n• test new action feature"),
+		]);
+		const result = await backend.recognize([page()], undefined, "page", { actions: true });
+		expect(result.text).toBe("• @Anna Angebot\n• send the agenda to Nora\n• test new action feature");
+		expect(runPage).toHaveBeenCalledTimes(2);
+		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT, true);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT, true, true);
+	});
+
+	it("keeps an @ the second reading gives no a for, or cannot be laid beside", async () => {
+		const read = async (first: string, second: string) => (await backendOver([textOutcome(first), textOutcome(second)]).backend.recognize([page()])).text;
+		expect(await read("call Ben @home", "call Ben home")).toBe("call Ben @home");
+		expect(await read("ask for @design\ntest @action", "ask for a design\ntest action")).toBe("ask for @design\ntest action");
+		expect(await read("test @action\nend", "test action")).toBe("test @action\nend");
+	});
+
+	it("reads a page once when its @ stands before a name, at the start of a line or inside a word", async () => {
+		const { backend, runPage } = backendOver([textOutcome("@anna: Angebot\nask @Ben\n  @lena\nmail an@example.org")]);
+		expect((await backend.recognize([page()])).text).toBe("@anna: Angebot\nask @Ben\n  @lena\nmail an@example.org");
+		expect(runPage).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the first reading when the second fails", async () => {
+		const { backend } = backendOver([textOutcome("test @action"), { kind: "page-failed", message: "exit 1" }]);
+		const result = await backend.recognize([page()]);
+		expect(result).toMatchObject({ status: "ok", text: "test @action" });
+		expect(result.warnings).toBeUndefined();
+	});
+
+	it("reads a page once with a model whose @ was not measured", async () => {
+		const runPage = vi.fn(async () => textOutcome("test @action"));
+		const backend = new LocalOcrBackend({ runPage, settings: {}, generation: { ...MODEL_GENERATIONS[0], spacedAtToken: null } });
+		expect((await backend.recognize([page()])).text).toBe("test @action");
+		expect(runPage).toHaveBeenCalledTimes(1);
+	});
+
 	it("names the model generation it runs for the diagnostics", () => {
 		expect(backendOver([]).backend.model).toBe(MODEL_GENERATIONS[0].label);
 	});
@@ -400,6 +440,12 @@ describe("pageArgs", () => {
 		const signs = pageArgs(paths, "/tmp/page.png", withContext, ACTIONS_TRANSCRIPTION_PROMPT, true);
 		expect(signs[signs.indexOf("--presence-penalty") + 1]).toBe("1.5");
 		expect(pageArgs(paths, "/tmp/page.png", withContext, TRANSCRIPTION_PROMPT)).not.toContain("--presence-penalty");
+	});
+
+	it("rules out an @ after a space only when asked to, with the generation's own token", () => {
+		const without = pageArgs(paths, "/tmp/page.png", { ...withContext, spacedAtToken: 569 }, TRANSCRIPTION_PROMPT, false, true);
+		expect(without[without.indexOf("--logit-bias") + 1]).toBe("569-100");
+		expect(pageArgs(paths, "/tmp/page.png", { ...withContext, spacedAtToken: 569 }, TRANSCRIPTION_PROMPT)).not.toContain("--logit-bias");
 	});
 
 	// #218: Qwen2.5-VL's vision encoder on Metal (M5 Max, macOS 27) reads every page as "@@@@".
