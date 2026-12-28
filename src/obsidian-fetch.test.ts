@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isOfflineError } from "./explain-error";
-import { MAX_REQUESTS_IN_FLIGHT, obsidianFetch, OUTAGE_RETRY_DELAYS_MS } from "./obsidian-fetch";
+import { expectCloudAnswers, MAX_REQUESTS_IN_FLIGHT, obsidianFetch, OUTAGE_RETRY_DELAYS_MS } from "./obsidian-fetch";
 
 // Gap G30. This is the single point every cloud request in the plugin passes through -- reMarkable,
 // Polar, and every LLM provider -- and it had no test file and 0 % coverage.
@@ -302,6 +302,7 @@ describe("a request reMarkable never answers", () => {
 
 	beforeEach(() => {
 		requested.held = [];
+		expectCloudAnswers();
 		vi.useFakeTimers();
 		vi.stubGlobal("window", {
 			setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
@@ -343,8 +344,45 @@ describe("a request reMarkable never answers", () => {
 		expect(next.outcome).toBe("answered");
 	});
 
-	it("waits ten minutes for a PDF or an EPUB, which a slow line needs", async () => {
-		for (const name of ["doc.pdf", "doc.epub"]) {
+	it("sets no limit on registering a device, whose one-time code is spent once it arrives", async () => {
+		const code = follow(obsidianFetch("https://webapp-prod.cloud.remarkable.engineering/token/json/2/device/new", { method: "POST", body: "{}" }));
+		await vi.advanceTimersByTimeAsync(60 * MINUTE);
+
+		expect(code.outcome).toBe("waiting");
+		requested.held?.forEach((letGo) => letGo());
+		await vi.advanceTimersByTimeAsync(0);
+	});
+
+	it("refuses every read once four minutes in a row brought no answer, until a new session starts", async () => {
+		for (let minute = 0; minute < 4; minute++) {
+			const read = follow(obsidianFetch(`${HOST}/sync/v4/root`));
+			await vi.advanceTimersByTimeAsync(MINUTE);
+			expect(read.outcome).toBeInstanceOf(Error);
+		}
+		requested.calls.length = 0;
+		const refused = follow(obsidianFetch(`${HOST}/sync/v4/root`));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(isOfflineError(refused.outcome)).toBe(true);
+		expect(requested.calls).toHaveLength(0);
+
+		expectCloudAnswers();
+		requested.held = null;
+		expect((await obsidianFetch(`${HOST}/sync/v4/root`)).status).toBe(200);
+	});
+
+	it("goes on asking as long as something is answered in between", async () => {
+		for (let minute = 0; minute < 8; minute++) {
+			follow(obsidianFetch(`${HOST}/sync/v3/files/${minute}`));
+			await vi.advanceTimersByTimeAsync(MINUTE);
+			if (minute % 3 !== 2) continue;
+			requested.held = null;
+			expect((await obsidianFetch(`${HOST}/sync/v4/root`)).status).toBe(200);
+			requested.held = [];
+		}
+	});
+
+	it("waits ten minutes for a PDF, an EPUB or a picture, which a slow line needs", async () => {
+		for (const name of ["doc.pdf", "doc.epub", "doc/page/picture.png", "doc/page/picture.jpg", "doc/page/picture.jpeg"]) {
 			const init = { headers: { "rm-filename": name } };
 			const slow = follow(obsidianFetch(`${HOST}/sync/v3/files/slow`, init));
 			await vi.advanceTimersByTimeAsync(10 * MINUTE - 1);

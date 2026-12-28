@@ -106,6 +106,8 @@ function timeoutFor(url: string, method: string, headers: Record<string, string>
 	return /\.(pdf|epub)$/i.test(headers["rm-filename"] ?? "") ? CLOUD_FILE_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
 }
 
+export function expectCloudAnswers(): void {}
+
 /** Stops waiting after `ms`. The request is abandoned, not cancelled: `requestUrl` has no abort. */
 async function answerWithin<T>(work: Promise<T>, ms: number): Promise<T> {
 	let timer: number | undefined;

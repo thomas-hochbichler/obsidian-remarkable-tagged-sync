@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../tests/stubs/fake-clock";
 import { FakeApp, Platform, takeNotices, takeSettings } from "../tests/stubs/fake-obsidian";
+import type { BackfillOptions } from "./frontmatter-pass";
 import { NO_LICENCE } from "./licence-state";
+import type { NoteStore } from "./note-builder";
 import { registerOcrBackend } from "./ocr-registry";
 import { ALREADY_RUNNING_NOTICE } from "./sync-guards";
 
@@ -33,15 +35,19 @@ const passes = vi.hoisted(() => ({
 	backfillCalls: 0,
 	cleaned: 0,
 	cleanupCalls: 0,
+	/** What a pass does while it runs, for the tests that turn the plugin off in the middle of one. */
+	during: null as ((noteStore: NoteStore, options?: BackfillOptions) => Promise<void>) | null,
 }));
 vi.mock("./frontmatter-pass", () => ({
-	backfillFrontmatter: async () => {
+	backfillFrontmatter: async (_api: unknown, noteStore: NoteStore, _index: unknown, options?: BackfillOptions) => {
 		passes.backfillCalls++;
+		await passes.during?.(noteStore, options);
 		if (passes.backfillError !== null) throw passes.backfillError;
 		return passes.backfill;
 	},
-	cleanupFrontmatter: async () => {
+	cleanupFrontmatter: async (noteStore: NoteStore) => {
 		passes.cleanupCalls++;
+		await passes.during?.(noteStore);
 		return passes.cleaned;
 	},
 }));
@@ -103,6 +109,7 @@ interface Plugin {
 	syncNow(): Promise<void>;
 	setFrontmatterEnabled(enabled: boolean): Promise<void>;
 	refreshLicence(silent?: boolean): Promise<unknown>;
+	onunload(): void;
 }
 
 const TRIAL = { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() };
@@ -143,11 +150,48 @@ beforeEach(() => {
 	passes.backfillCalls = 0;
 	passes.cleaned = 0;
 	passes.cleanupCalls = 0;
+	passes.during = null;
 	engine.deps = null;
 	engine.release = null;
 	Platform.isDesktop = false;
 	takeNotices();
 	takeSettings();
+});
+
+// The notes had the keys and the plugin forgot it had written them: the setting read off, and the tags
+// it had added could never be removed again, because only the row says which are its own.
+describe("turning the plugin off in the middle of a pass", () => {
+	it("keeps the setting on and the rows of the notes already written, says nothing, and writes no further", async () => {
+		const plugin = await pluginWith();
+		passes.during = async (noteStore, options) => {
+			await noteStore.write("A.md", "with keys");
+			plugin.onunload();
+			await options?.saveIndex?.();
+			await noteStore.write("B.md", "with keys");
+		};
+
+		await plugin.setFrontmatterEnabled(true);
+
+		expect(plugin.saves).toHaveLength(1);
+		expect((plugin.saves[0] as { frontmatter: boolean }).frontmatter).toBe(true);
+		expect(await (plugin as unknown as { app: FakeApp }).app.vault.adapter.exists("B.md")).toBe(false);
+		expect(takeNotices()).toEqual([]);
+	});
+
+	it("finishes a clean-up it has begun and saves it, without a word", async () => {
+		const plugin = await pluginWith({ frontmatter: true });
+		passes.during = async (noteStore) => {
+			await noteStore.write("A.md", "without keys");
+			plugin.onunload();
+			await noteStore.write("B.md", "without keys");
+		};
+
+		await plugin.setFrontmatterEnabled(false);
+
+		expect((plugin.saves.at(-1) as { frontmatter: boolean }).frontmatter).toBe(false);
+		expect(await (plugin as unknown as { app: FakeApp }).app.vault.adapter.exists("B.md")).toBe(true);
+		expect(takeNotices()).toEqual([]);
+	});
 });
 
 describe("turning the setting on", () => {
