@@ -68,6 +68,7 @@ Every feature at a glance, Free against Pro. Most rows link to the section that 
 | [Typed text (Type Folio) kept exact, never transcribed](#typed-text-and-the-type-folio) | ✓ | ✓ |
 | [Notebook highlights from the tablet](#what-gets-synced) | ✓ | ✓ |
 | [EPUB books, with their own chapter names](#books-you-read-as-epub) | ✓ | ✓ |
+| [Tasks from the signs you draw, with due dates, for the Tasks plugin](#actions-tasks-from-your-signs-pro) | — | ✓ |
 | **Transcription backends** | | |
 | [Apple Vision — zero set-up on macOS](#apple-vision-macos) | ✓ | ✓ |
 | [A local server you run yourself (Ollama, LM Studio)](#a-local-server-you-run-yourself) | ✓ | ✓ |
@@ -124,6 +125,7 @@ Obsidian itself must be the **desktop** app — see [Limitations](#limitations).
 - [Install and set up](#install-and-set-up)
 - [Handwriting transcription](#handwriting-transcription)
 - [Typed text and the Type Folio](#typed-text-and-the-type-folio)
+- [Actions: tasks from your signs (Pro)](#actions-tasks-from-your-signs-pro)
 - [Tagged Sync Pro](#tagged-sync-pro)
 - [Send from the vault](#send-from-the-vault)
 - [Zotero](#zotero)
@@ -406,6 +408,203 @@ strokes. The plugin treats it accordingly:
   marked-up PDF's is, so it arrives on Windows and Linux with no transcription backend set up.
 - **Highlights on typed text** reach your vault like any other highlight.
 
+## Actions: tasks from your signs (Pro)
+
+You mark tasks on the page with a sign, as in a bullet journal. With **Actions** on, every
+handwritten page note with at least one marked line gets a section that lists those tasks, each
+linked to its page. The note reads the embedded PDF first, then the transcript, then the Actions:
+
+```markdown
+## Actions
+- [ ] Call the plumber about the boiler by 5.1. [[tagged-sync/attachments/8d1c….pdf#page=1|Page 1]] 📅 2027-01-05
+- [x] Send the invoice [[tagged-sync/attachments/8d1c….pdf#page=1|Page 1]]
+- [ ] Team lunch Thu 12:30 [[tagged-sync/attachments/8d1c….pdf#page=2|Page 2]] #event 📅 2027-01-07
+```
+
+(The file name in the link is shortened here.) The lines are in the format of the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks)
+plugin, so Tasks can list, sort and tick them across your whole vault.
+
+**First, the limit.** Actions needs a reader that keeps the signs, and only one is measured:
+
+- **Measured:** the [managed local model](#local-model-optional-opt-in) Qwen3-VL-8B. It is offered
+  on Apple Silicon with 16 GB of memory or more, and on Windows on ARM with 24 GB. On invented test
+  pages it read 61 of 61 lines as the right kind: open task, done, or no task. On pages put together
+  to be harder, with dashes, dots and crosses in turn, it found 49 of 51 tasks. Small drawn
+  checkboxes are its weak spot: it read 43 of 52 as drawn, and sometimes took an empty box for a
+  ticked one. A dot and a cross are safer, also when you draw the cross over the dot.
+- **Not measured:** a [local server you run yourself](#a-local-server-you-run-yourself), or a
+  [cloud backend](#cloud-backends-pro). It depends on the model you name. Actions runs, and settings
+  marks it as not measured.
+- **Not available:** Apple Vision and the other managed models. Pages are read as before, without
+  Actions.
+
+Handwriting recognition can still misread a sign or a word, so check the tasks against the page.
+Settings shows which of the three applies to your backend, right under the switch.
+
+### The sign table
+
+Settings has a table of signs under the switch. Each row is a sign you draw (up to three
+characters), a kind (open task or done) and an optional tag. Type the sign, or pick one from the
+list that opens under its field. The default:
+
+| Sign | Kind | Tag |
+|---|---|---|
+| • | open task | — |
+| X | done | — |
+| ○ | open task | `#event` |
+
+- **A sign counts at the start of a line, with a space after it.** "Xylophone" is no done task. A
+  sign without letters or digits, such as `@`, also counts glued to the next word and stays in the
+  task: "@Ben send the slides".
+- **Write a name after `@` with a capital letter.** The managed model can take a small a for an @, so
+  it reads a page again when an @ stands before a small letter, and "• @anna" can lose its @.
+- **The transcript shows your signs as drawn.** Markdown would make `# text` a heading, so the note
+  writes a backslash before such a sign. You see it only while you edit the line.
+- **An X read as `x` or `×` counts as X**, so neither can have a row of its own beside X.
+- **A line without a sign in the table gives no task.** The plugin never guesses tasks from
+  sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
+- **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open
+  task → `#followup`, and query the tag in Tasks.
+- **Drawn checkboxes** can be signs too: the list offers an empty and a ticked box.
+- A sign the list marks *Not measured*, or one it does not offer, may not survive the reading as
+  reliably as the defaults.
+
+### Due dates
+
+A task with a date written on its line gets a due date (`📅`). The words stay in the task, so a
+date read wrong is visible next to the words it came from. A line without a date gets no due date.
+
+- Dates such as `31.12.`, `2027-01-05`, `5 January`, a weekday ("Fri.", "by Friday", "bis
+  Freitag"), and words such as "tomorrow", "next week", "morgen" or "nächste Woche", in English and
+  German. A short weekday needs its dot, a word such as "by" before it, or a time after it ("Thu
+  12:30"). "So", "Do", "Sun", "Sat" and "Wed" also need their capital with a dot, a time, "am" or
+  "on", because "so." can just end a sentence.
+- **Some words look like a date and are not read as one.** "Fr." before a word with a capital is a
+  title ("Fr. Müller"), so write "bis Fr. Angebot" for the Friday. A small "may" before another word
+  or a number is the verb. A year of two digits counts only when it is near: "1.8.10" is a version.
+- **Relative words count from a date written at the top of the page**, else from the day the plugin
+  first saw the page. A page synced by an earlier version of the plugin, with no date at its top,
+  has neither, so its relative words give no date.
+- **A date without a year** is the next such day, unless it lies at most 31 days back: then it is a
+  task written overdue, and stays in the past.
+- **A slash date** needs a year, or a word such as "by" or a weekday before it: "by 5/1". Its order
+  follows your system's region: 5 January in Austria, May 1 in the US. Settings shows the order it
+  found under **Date order**, and you can set it yourself.
+
+### Tasks queries to copy
+
+Paste these into a note. Each was checked against lines in exactly this format. If you changed the
+Actions heading in settings, write your heading instead of `Actions`.
+
+All open tasks, without events, so past events do not pile up as overdue:
+
+````markdown
+```tasks
+not done
+heading includes Actions
+tags do not include #event
+sort by due
+```
+````
+
+Coming events:
+
+````markdown
+```tasks
+not done
+heading includes Actions
+tags include #event
+due after yesterday
+sort by due
+```
+````
+
+Due in the next seven days, overdue tasks and events included:
+
+````markdown
+```tasks
+not done
+heading includes Actions
+due before in 7 days
+sort by due
+```
+````
+
+Tasks' own `due this week` runs from Monday to Sunday, so on a Sunday it shows only that week's
+overdue tasks and the day's own.
+
+### Ticking, and what counts as an edit
+
+- **Ticking a task under Actions is safe.** The tick, and the done date Tasks adds (`✅`, or
+  `[completion:: …]` in its Dataview format), do not count as an edit, and the next sync keeps them.
+  The note's "Generated by Tagged Sync" notice says so.
+- **Cancelling is not kept.** A task Tasks marks as cancelled (`[-]` with `❌`) does not count as an
+  edit either, but the next time that page is read again, the task shows as open.
+- **Done wins, from either side.** A task you tick on the tablet with the done sign shows as done.
+  It then stays done, also when a later reading of the page shows it as open. If an X was read
+  wrongly, untick the task in Obsidian: from then on it follows the page again.
+- **A done task of a page you deleted stays**, at the end of the list and without its page link. Its
+  open tasks go with the page.
+- **A tick in Obsidian does not reach the tablet.** Sync never writes to it.
+- **A tick follows a misread line.** A page is read again only when you add ink to it, and the new
+  reading may get a letter or two of an unchanged line wrong. The tick goes to the line as read now
+  when nothing else on the page is that close, the digits match and no other due date is named.
+  Otherwise the ticked line stays as it was and the new line shows as open beside it; once you tick
+  that one too, the old line goes.
+- **Deleting a task line is safe.** It does not count as an edit, and the task does not come back
+  while its words stay on the page. Use it for a task that is done for you but still open on the
+  tablet.
+- **Any other change is an edit**, and the note stops updating, as every synced note does. That
+  includes adding a task line by hand, changing its words, and moving a due date in Obsidian:
+  rescheduling counts as an edit.
+
+### Switching it on, and off
+
+When you turn Actions on, the plugin asks once whether to read the handwritten pages already in
+your vault again, so their tasks are listed. It names how many pages that is. Notes you edited by
+hand are skipped. With *Skip*, only new and changed pages get tasks, and the section names the pages
+that were read while Actions was off. *Re-transcribe all synced notes* does the rest later, but it
+also rewrites notes you edited by hand. If your backend cannot do Actions yet when you turn it on,
+such as before the managed model is chosen, the question comes after the first *Sync now* with one
+that can.
+
+While Actions is on, handwritten pages are read with a longer instruction that keeps the signs.
+While it is off, they are read exactly as before. The longer instruction changes plain text a
+little: struck-through words stay in as `~~word~~`, and a list line can keep the page's own line
+break, and a model sometimes puts a list dash before a plain line. On fifteen test pages, three of
+six cloud models read plain text worse with it, in at least one of two runs: by 0.6 to 1.1 points of
+character error, and once by 3 points. That once was Qwen3-VL-8B, the model Actions is measured on,
+run through a cloud provider.
+
+If you switch Actions off, Pro ends, or you change to a backend that cannot do Actions, each section
+stays as last written. The next time its note is written, it gets a line "Actions stopped updating
+on" and the date. Ticking in it stays
+safe. When Actions runs again, the line goes. A reader that is only briefly unavailable, such as
+the managed model while it downloads, leaves the section as it is, without the line.
+
+### Reminders and calendars
+
+What two other plugins did with these lines, as checked in December 2026:
+
+- **[Reminder](https://github.com/uphy/obsidian-reminder)** lists nothing with its default
+  settings. With its *Tasks plugin format* setting on, it lists every open line with a date as a
+  reminder on that day, past events included, with the page link in its title.
+- **[iCal](https://github.com/andrewbrereton/obsidian-to-ical-plugin)** writes an `.ics` calendar
+  file. By default it turns every task with a date into an all-day event, with the raw page link in
+  its title. With *Include tasks with tags* set to `#event` and internal links set to *Remove them*,
+  only your events go into the file, without the link.
+
+Neither plugin was changed or tested further. Their settings are theirs.
+
+### Good to know
+
+- **Handwritten notebooks only.** Pages added to a PDF and margin notes get no Actions.
+- **If you wrote anything above a note's "Generated by Tagged Sync" notice**, that note gets no
+  Actions section. Nor does a note first synced before version 1.1.0, which has no such notice.
+- **The plugin writes no central task note** and nothing into daily notes. The overview is a Tasks
+  query.
+- **Without Pro**, settings shows the switch and the sign table locked.
+
 ## Tagged Sync Pro
 
 Everything not listed here is free and stays free. These are paid:
@@ -425,6 +624,10 @@ Everything not listed here is free and stays free. These are paid:
   and the note's link to its Zotero item are free.
 - **[Pushing to Readwise](#readwise)** — your highlights and margin notes go into your Readwise
   library and come up in your Daily Review.
+- **[Actions](#actions-tasks-from-your-signs-pro)** — the tasks you mark on a handwritten page with
+  a sign, listed in its note after the transcript for the Tasks plugin, with due dates and your own
+  tags.
+  Measured only on the managed Qwen3-VL-8B model.
 
 **€24, once.** No subscription, no renewal, no expiry. The licence is for one person, on up to 50
 devices, at home and at work.
@@ -1066,7 +1269,8 @@ to the synced one.
 
 If you do edit a synced note — for example to fix a misread word — the plugin notices and
 **refuses to overwrite it**, telling you how many notes it skipped. Your edit is never silently
-erased; that note simply stops updating until you undo the change.
+erased; that note simply stops updating until you undo the change. The one exception is ticking or
+deleting a task under [Actions](#actions-tasks-from-your-signs-pro): that is not an edit.
 
 Notes synced by earlier versions had a free area below the sync block. Anything you wrote there
 stays where it is and is still preserved on every sync — new notes just no longer offer it.
@@ -1097,6 +1301,9 @@ stays where it is and is still preserved on every sync — new notes just no lon
   document](#typed-text-and-the-type-folio) are unaffected and work everywhere: both are read from
   the file, not transcribed. Typed text on a handwritten page needs a backend like any other
   transcript, since it is the transcript it joins.
+- **[Actions](#actions-tasks-from-your-signs-pro) is measured on one reader only**, the managed
+  Qwen3-VL-8B model, and reads handwritten notebooks only. Apple Vision and the other managed models
+  cannot do it; a server of your own or a cloud model is offered but not measured.
 - **A PDF you only wrote on syncs with the render and no text.** The digest quotes what you marked;
   handwriting on the page is not read.
 - **The [text layer](#the-text-layer) is Mac only.** On Windows and Linux the PDF has no text layer
@@ -1284,8 +1491,10 @@ Four behaviours show up in Obsidian's automated plugin review, so they are spell
 
   Nothing else is executed. The programs and their options are fixed in the plugin's code and
   started directly, never through a shell; the only things filled in are the plugin's own temporary
-  page images, the folder it keeps the local model in, and its built-in transcription prompt —
-  nothing you type is passed to them.
+  page images, the folder it keeps the local model in, and its built-in transcription prompt. The
+  one thing you type that reaches the prompt is a sign you add to the
+  [Actions](#actions-tasks-from-your-signs-pro) sign table, while Actions is on; it is passed as
+  text, never run.
 - **A hidden print view.** To print a note you [send from the vault](#send-from-the-vault), the
   plugin opens an invisible embedded page (Electron's `<webview>`) inside Obsidian, fills it with
   the note as Obsidian renders it, and asks it for a PDF. It loads Obsidian's own bundled start

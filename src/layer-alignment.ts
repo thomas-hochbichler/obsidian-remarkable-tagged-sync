@@ -1,5 +1,6 @@
 import { type LayerLine, wordBoxes } from "./text-layer";
-import { levenshtein, type VisionBox } from "./vision-ocr-backend";
+import { levenshtein } from "./levenshtein";
+import type { VisionBox } from "./vision-ocr-backend";
 
 /**
  * Word-sequence alignment: a transcript's words placed on the boxes of the words Vision read on the

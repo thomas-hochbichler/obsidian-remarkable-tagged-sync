@@ -41,8 +41,10 @@ vi.mock("./vision-ocr-runtime", async (importOriginal) => {
 const noteEngine = vi.hoisted(() => ({
 	calls: 0,
 	row: null as unknown,
+	/** What the engine was handed. */
+	deps: null as unknown,
 	/** What the engine hands `confirm`. The dialog `main.ts` assembles is made of exactly these two. */
-	question: { pageCount: 12, handEdited: false },
+	question: { pageCount: 12, handEdited: false } as { pageCount: number; handEdited: boolean; rewritesActions?: boolean },
 	outcome: "written",
 	/** The answer the dialog gave, or null where `main.ts` never opened one. */
 	answer: null as boolean | null,
@@ -58,6 +60,8 @@ const engine = vi.hoisted(() => ({
 	unreadPages: 0,
 	stopped: false,
 	calls: 0,
+	/** What the engine was handed. */
+	deps: null as unknown,
 	/** Held open so a test can click the status bar while a run really is in flight. */
 	release: null as (() => void) | null,
 	digestRowKeys: [] as string[],
@@ -83,8 +87,9 @@ vi.mock("./sync-engine", async (importOriginal) => {
 				skipErrors: [],
 			};
 		},
-		reTranscribeAll: async (_deps: unknown, index: unknown) => {
+		reTranscribeAll: async (deps: unknown, index: unknown) => {
 			engine.calls++;
+			engine.deps = deps;
 			return { updated: engine.updated, unreadPages: engine.unreadPages, index, stopped: engine.stopped, digestRowKeys: engine.digestRowKeys };
 		},
 		reTranscribeNote: async (
@@ -98,6 +103,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 		) => {
 			noteEngine.calls++;
 			noteEngine.row = row;
+			noteEngine.deps = deps;
 			if (noteEngine.fails !== null) throw noteEngine.fails;
 			// The real engine polls the stop and reports progress; a stub that never did would leave
 			// both wirings unexercised, which is exactly where a status bar quietly stops updating.
@@ -134,7 +140,8 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
-	create: () => ({ id: "test-free", metered: false, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-free", metered: false, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 });
 // One that is registered but not configured enough to run: `create` returns null, which is what
 // makes `resolveOcrBackend` fall back -- and say so, unless it was asked silently.
@@ -144,6 +151,7 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
+	keepsSigns: () => "unmeasured",
 	create: () => null,
 });
 // One only a licence unlocks, so a run over it re-reads the licence before it starts.
@@ -153,7 +161,8 @@ registerOcrBackend({
 	metered: true,
 	requiresLicence: true,
 	needsBackgroundConsent: false,
-	create: () => ({ id: "test-licenced", metered: true, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-licenced", metered: true, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 });
 // One that spends money per page, and says how long it takes.
 registerOcrBackend({
@@ -162,7 +171,8 @@ registerOcrBackend({
 	metered: true,
 	requiresLicence: false,
 	needsBackgroundConsent: true,
-	create: () => ({ id: "test-paid", metered: true, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-paid", metered: true, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 	reTranscribeCaveat: (_settings, unitCount) => ` and takes about ${unitCount} minutes`,
 });
 
@@ -247,11 +257,13 @@ beforeEach(() => {
 	engine.unreadPages = 0;
 	engine.stopped = false;
 	engine.calls = 0;
+	engine.deps = null;
 	engine.release = null;
 	engine.digestRowKeys = [];
 	engine.syncs = 0;
 	noteEngine.calls = 0;
 	noteEngine.row = null;
+	noteEngine.deps = null;
 	noteEngine.question = { pageCount: 12, handEdited: false };
 	noteEngine.outcome = "written";
 	noteEngine.answer = null;
@@ -680,6 +692,19 @@ describe("what the one-note run asks before it starts", () => {
 		asked.confirm.click();
 		await done;
 	});
+
+	it("says the Actions list is rewritten too when the engine says the run rewrites it", async () => {
+		noteEngine.question = { pageCount: 3, handEdited: true, rewritesActions: true };
+		const plugin = await pluginWith();
+		const done = reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
+		await settle();
+		const asked = dialog();
+
+		expect(asked.body).toContain("It also rewrites the Actions list; ticked tasks stay ticked.");
+
+		asked.confirm.click();
+		await done;
+	});
 });
 
 describe("what a finished one-note run leaves behind", () => {
@@ -1023,5 +1048,137 @@ describe("the one-note run's own refusals and failures", () => {
 		await settle();
 
 		expect(noteEngine.calls).toBe(1);
+	});
+});
+
+/** A Pro vault with Actions on and one notebook note synced before it was: what the switch-on question counts. */
+async function actionsVault(saved: Record<string, unknown> = {}): Promise<Plugin> {
+	const plugin = await pluginWith({ ...saved, actions: true, syncIndex: { rows: { nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "n.md", status: "active" } } } });
+	(plugin as unknown as { entitlement(): unknown }).entitlement = () => ({ tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false });
+	await plugin.app.vault.create("n.md", "> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\neins\n<!-- tagged-sync:end -->\n");
+	return plugin;
+}
+
+/** The question switching Actions on asks, as the settings tab starts it. */
+const askActionsReRead = (plugin: Plugin): Promise<void> => (plugin as unknown as { askActionsReRead(): Promise<void> }).askActionsReRead();
+
+// Actions spec ticket 11: both commands write the Actions block as the sync does, so they get what it gets.
+describe("what both re-transcribe commands write the Actions block with", () => {
+	it("hands both commands the Actions settings and the clock a sync gets", async () => {
+		const table = [{ sign: "!", kind: "open", tag: "#wichtig" }];
+		const plugin = await pluginWith({ actions: true, signTable: table, actionsHeading: "Aufgaben", dateOrder: "month-first" });
+		const expected = { on: false, dateOrder: "month-first", signTable: table, heading: "Aufgaben" };
+
+		await reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
+		const done = (plugin as unknown as { reTranscribeAll(): Promise<void> }).reTranscribeAll();
+		await settle();
+		dialog().confirm.click();
+		await done;
+
+		for (const deps of [noteEngine.deps, engine.deps] as { actions: unknown; now: () => string }[]) {
+			// Off with the switch on: the gate decides, and this vault has no Pro.
+			expect(deps.actions).toEqual(expected);
+			expect(Number.isNaN(Date.parse(deps.now()))).toBe(false);
+		}
+		expect((engine.deps as { reRead?: unknown }).reRead).toBeUndefined();
+	});
+
+	// The question switching Actions on asks is the run's only one: a second dialog would ask it again, about
+	// every note instead of the handwritten ones it reads.
+	it("runs the re-read switching Actions on starts without the command's dialog, over the notes that question counted", async () => {
+		engine.updated = 1;
+		// A backend only a licence unlocks: the run re-reads the licence first, as the command's does.
+		const plugin = await actionsVault({ ocrBackend: "test-licenced" });
+		const refresh = vi.spyOn(plugin, "refreshLicence");
+
+		const asking = askActionsReRead(plugin);
+		await settle();
+		const asked = dialog();
+		expect(asked.title).toBe("Read synced pages for Actions");
+		asked.confirm.click();
+		await asking;
+
+		expect(refresh).toHaveBeenCalledWith(false);
+		expect(takeModals()).toEqual([]);
+		expect(engine.calls).toBe(1);
+		expect([...(engine.deps as { reRead: { syncKeys: Set<string> } }).reRead.syncKeys]).toEqual(["nb"]);
+		expect(takeNotices()).toEqual(["Re-transcribed 1 note(s)."]);
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
+	});
+
+	// The licence is read again before the lock is taken; one that has just ended leaves no Actions to read
+	// for, so nothing runs, the lock stays free and the question stays open.
+	it("reads nothing and keeps the question open when the licence check before the run finds Pro ended", async () => {
+		const plugin = await actionsVault({ ocrBackend: "test-licenced" });
+		const vault = plugin as unknown as { entitlement(): unknown };
+		plugin.refreshLicence = async () => {
+			vault.entitlement = () => ({ tier: "free", reason: "trial-ended" });
+			return vault.entitlement();
+		};
+
+		const asking = askActionsReRead(plugin);
+		await settle();
+		dialog().confirm.click();
+		await asking;
+
+		expect(engine.calls).toBe(0);
+		expect(plugin.isSyncing()).toBe(false);
+		expect(plugin.data.actionsQuestionAsked).toBe(false);
+		expect(takeNotices()).toEqual(["You will be asked again after your next Sync now, or when you turn Actions on again."]);
+	});
+
+	// A yes the run refuses is not an answer: the notice says why, and the question comes again.
+	it("keeps the question open when a sync is running as it is answered yes", async () => {
+		const plugin = await actionsVault();
+		const finish = await syncInFlight(plugin);
+		takeNotices();
+
+		const asking = askActionsReRead(plugin);
+		await settle();
+		dialog().confirm.click();
+		await asking;
+
+		expect(takeNotices()).toEqual([ALREADY_RUNNING_NOTICE, "You will be asked again after your next Sync now, or when you turn Actions on again."]);
+		expect(engine.calls).toBe(0);
+		expect(plugin.data.actionsQuestionAsked).toBe(false);
+		await finish();
+		const again = askActionsReRead(plugin);
+		await settle();
+		dialog().cancel.click();
+		await again;
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
+	});
+
+	// The switch may come first and the reader later: a model still to download, a key still to enter. The
+	// switch alone would then never ask.
+	it("asks after a sync started by hand when the reader could not do Actions at the switch", async () => {
+		const plugin = await actionsVault({ ocrBackend: "off" });
+		await askActionsReRead(plugin);
+		expect(takeModals()).toEqual([]);
+		await (await syncInFlight(plugin))();
+		await settle();
+		expect(takeModals()).toEqual([]);
+
+		plugin.data.ocrBackend = "test-free";
+		await (await syncInFlight(plugin))();
+		await settle();
+
+		const asked = dialog();
+		expect(asked.title).toBe("Read synced pages for Actions");
+		asked.cancel.click();
+		await settle();
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
+	});
+
+	// Otherwise a sign added to the table much later would bring the question up after a sync.
+	it("takes the question as settled when a sync leaves no page to read again", async () => {
+		const plugin = await actionsVault();
+		plugin.data.syncIndex = { rows: {} };
+
+		await (await syncInFlight(plugin))();
+		await settle();
+
+		expect(takeModals()).toEqual([]);
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
 	});
 });

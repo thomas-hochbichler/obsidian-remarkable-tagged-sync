@@ -1,5 +1,5 @@
 import type { OcrBackend as OcrBackendId } from "./note-builder";
-import { type CutOff, type OcrBackend, type OcrFraming, ocrImage, type OcrResult } from "./ocr-backend";
+import { type CutOff, type OcrBackend, type OcrFraming, ocrImage, type OcrResult, type RecognizeOptions } from "./ocr-backend";
 import {
 	fetchWithRetry,
 	isUnreachable,
@@ -150,6 +150,8 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 	readonly id: OcrBackendId;
 	/** Only the cloud providers bill per page; Ollama, LM Studio and a self-hosted `custom` are free. */
 	readonly metered: boolean;
+	/** Own server or cloud provider, it depends on the model the user names: never measured for Actions. */
+	readonly keepsSigns = "unmeasured";
 	/**
 	 * Provider, endpoint and model -- the three things that change what comes back. The API key is
 	 * deliberately absent: it says who is asking, not what is read, and this ends up in `data.json`.
@@ -211,7 +213,7 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 		this.sleepFn = options.sleepFn;
 	}
 
-	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page"): Promise<OcrResult> {
+	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page", options?: RecognizeOptions): Promise<OcrResult> {
 		if (pages.length === 0) return { status: "skipped", pages: [], text: "", confidence: null };
 		this.unreachable = false;
 		this.serverError = false;
@@ -237,7 +239,7 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 
 		const result = await transcribePages(
 			pages,
-			(page) => this.transcribePage(page, framing),
+			(page) => this.transcribePage(page, framing, options),
 			// One warning per unit, not per page: forty identical lines in the end-of-sync report is the
 			// same silence in a different costume. A server that is not running comes first -- it is the
 			// most likely failure and the one the user fixes in seconds. Otherwise the server's own words
@@ -271,13 +273,13 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 	}
 
 	/** One page, one request. Every outcome that isn't usable text is `failed` for that page alone. */
-	private async transcribePage(page: RmPage, framing: OcrFraming): Promise<LlmPageOutcome> {
+	private async transcribePage(page: RmPage, framing: OcrFraming, options: RecognizeOptions | undefined): Promise<LlmPageOutcome> {
 		try {
 			const content = [
-				{ type: "text", text: transcriptionPrompt(framing) },
+				{ type: "text", text: transcriptionPrompt(framing, options) },
 				{
 					type: "image_url",
-					image_url: { url: `data:image/png;base64,${Buffer.from(ocrImage(page, framing)).toString("base64")}` },
+					image_url: { url: `data:image/png;base64,${Buffer.from(ocrImage(page, framing, options)).toString("base64")}` },
 				},
 			];
 

@@ -23,6 +23,9 @@ import type { OcrBackend as OcrBackendAdapter } from "./ocr-backend";
 import { isRegisteredOcrBackend, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
 import { type OcrTally, tallyOcr } from "./ocr-tally";
 import {
+	ACTIONS_ASKED_AGAIN_NOTICE,
+	ACTIONS_RE_READ_TITLE,
+	actionsReReadConfirmation,
 	NOTE_NOT_SYNCED_NOTICE,
 	NOTEBOOK_GONE_NOTICE,
 	MARGIN_NOTES_OFF_NOTICE,
@@ -48,6 +51,8 @@ import type { ErrorContext } from "./explain-error";
 import { failoverNotice, openTransportChain, type OpenedTransport, type TransportChain } from "./transport-chain";
 import { allowedTransports, SSH_TRANSPORT_LABEL, SshTransport } from "./ssh-transport";
 import { reachableHost } from "./ssh-pairing";
+import { actionsOn, type ActionsSettings } from "./actions";
+import { dateOrderFor } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import type { ZoteroClient } from "./zotero-client";
 import { createZoteroClientFor, zoteroSettingsStore } from "./zotero-settings";
@@ -71,7 +76,7 @@ import {
 	tokenFingerprint,
 } from "./readwise-push";
 import { linkedDocumentIds } from "./zotero-links";
-import { invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleZoteroSwitches, type SyncDeps, type SyncProgress } from "./sync-engine";
+import { type ActionsReRead, invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, planActionsReRead, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleZoteroSwitches, type SyncDeps, type SyncProgress } from "./sync-engine";
 import type { TextLayerTally } from "./text-layer";
 import { type Scheduler, windowScheduler } from "./scheduler";
 import { TaggedSyncSettingTab } from "./settings-tab";
@@ -150,6 +155,8 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * the next one before it has done anything.
 	 */
 	private stopRequested = false;
+	/** True from the moment `askActionsReRead` counts the pages its question would name until it is answered and done. */
+	private askingActionsQuestion = false;
 	/**
 	 * Raw text of the last failure, for "Copy diagnostics". Held in memory rather than persisted: it
 	 * is wanted right after something went wrong, and a reverse-engineered API's raw error is often
@@ -683,12 +690,16 @@ export default class TaggedSyncPlugin extends Plugin {
 			new Notice(claim.notice);
 			return;
 		}
+		let completed = false;
 		try {
 			if (claim.refreshLicence) await this.refreshLicence(false);
-			await this.runSyncNow(this.resolveOcrBackend(), false);
+			completed = await this.runSyncNow(this.resolveOcrBackend(), false);
 		} finally {
 			this.syncing = false;
 		}
+		// The reader may have learnt to keep signs since Actions was switched on: a model downloaded, a key
+		// entered, another backend chosen. The question comes now, with the user there to answer it.
+		if (completed) this.offerActionsReRead(true);
 	}
 
 	/**
@@ -736,8 +747,9 @@ export default class TaggedSyncPlugin extends Plugin {
 		return preflight;
 	}
 
-	/** Runs a sync. The caller holds the run lock and releases it; see {@link claimRun}. */
-	private async runSyncNow(backend: OcrBackendAdapter, auto: boolean): Promise<void> {
+	/** Runs a sync; true when it ran to its end. The caller holds the run lock and releases it; see {@link claimRun}. */
+	private async runSyncNow(backend: OcrBackendAdapter, auto: boolean): Promise<boolean> {
+		let completed = false;
 		this.stopRequested = false;
 		if (!auto) new Notice("Syncing…");
 		this.setStatus("busy", "Tagged Sync: starting…");
@@ -778,6 +790,7 @@ export default class TaggedSyncPlugin extends Plugin {
 					// The gate is re-asked per run, so a lapsed licence stops writing new keys without
 					// touching what is already in the vault -- a sync that keeps working, minus the Pro part.
 					frontmatter: frontmatterOn,
+					actions: this.actionsSettings(),
 					// Absent for a vault with no Zotero connection it may use, and that absence means the
 					// sync runs exactly as it did before this feature existed. Present for a free vault with
 					// a zotero.org key: it links and names the paper, and the pass itself skips the write
@@ -884,6 +897,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			if (speak) this.reportPartialOutcomes(result);
 			// Once per sent copy, and already marked said: a background run says these too (send spec §6.5).
 			else for (const notice of vaultSendNoticeTexts(result.vaultSendNotices ?? [])) new Notice(notice.message, notice.timeout);
+			completed = !result.stopped;
 		} catch (error) {
 			this.lastSyncError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 			this.setStatus("failed", "Tagged Sync: sync failed");
@@ -899,6 +913,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			// from load — otherwise the launch sync's few-second offset makes the first tick fall short.
 			this.rearmAutoSyncInterval();
 		}
+		return completed;
 	}
 
 	/**
@@ -1049,6 +1064,23 @@ export default class TaggedSyncPlugin extends Plugin {
 		new Notice(notice, LONG_NOTICE_MS);
 	}
 
+	/**
+	 * The Actions settings of one run: the sync and both re-transcribe commands write the block the same
+	 * way. Asked once per run, like the frontmatter gate: the prompt and the block have to agree, and a
+	 * lapsed licence reads pages with today's prompt and writes no new block: a note that has one keeps it
+	 * as last written, with a line saying since when it no longer updates.
+	 */
+	private actionsSettings(): ActionsSettings {
+		return {
+			on: actionsOn(this.data.actions, this.entitlement()),
+			// "Automatic" becomes the system's order here, once per run: the engine never reads `navigator`.
+			dateOrder: dateOrderFor(this.data.dateOrder, navigator.languages),
+			// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
+			signTable: this.data.signTable,
+			heading: this.data.actionsHeading,
+		};
+	}
+
 	/** What writing a render takes: the sync and both re-transcribe commands write the same PDF (searchable-pdf spec §2.5). */
 	private async renderDeps(): Promise<Pick<SyncDeps, "attachmentStore" | "attachmentsFolder" | "layerReader">> {
 		return {
@@ -1082,7 +1114,6 @@ export default class TaggedSyncPlugin extends Plugin {
 			new Notice(NOTHING_SYNCED_NOTICE);
 			return;
 		}
-		const entry = ocrBackendEntry(this.data.ocrBackend);
 		const confirmed = await confirmDialog(
 			this.app,
 			"Re-transcribe synced notes",
@@ -1092,7 +1123,7 @@ export default class TaggedSyncPlugin extends Plugin {
 				// Off the resolved adapter, not the chosen id: a paid backend that fell back to a free
 				// one spends nothing, and would otherwise be warned about anyway.
 				metered: backend.metered,
-				timeCaveat: entry?.reTranscribeCaveat?.(this.data.llmProviders[entry.id] ?? {}, unitCount) ?? "",
+				timeCaveat: this.reTranscribeTime(unitCount),
 				marginNotes: this.data.marginNotes,
 			}),
 			"Re-transcribe",
@@ -1107,6 +1138,15 @@ export default class TaggedSyncPlugin extends Plugin {
 			new Notice(claim.notice);
 			return;
 		}
+		await this.runReTranscribeAll(backend);
+	}
+
+	/**
+	 * The run behind "Re-transcribe all synced notes", and behind the re-read switching Actions on starts
+	 * (`reRead`, see `askActionsReRead`): each has asked its own question first. The caller holds the run
+	 * lock ({@link claimRun}); this releases it.
+	 */
+	private async runReTranscribeAll(backend: OcrBackendAdapter, reRead?: ActionsReRead): Promise<void> {
 		this.stopRequested = false;
 		this.setStatus("busy", "Tagged Sync: re-transcribing…");
 		let transport = this.transportChain().primary;
@@ -1116,12 +1156,17 @@ export default class TaggedSyncPlugin extends Plugin {
 			const opened = await this.openSource();
 			transport = opened.transport;
 			session = opened.session;
+			// The tablet answered, so the re-read the switch-on question started has started: the question is answered.
+			if (reRead !== undefined) await this.markActionsQuestionAsked();
 			const { updated, unreadPages, index, stopped, digestRowKeys } = await reTranscribeAll(
 				{
 					api: session.api,
 					noteStore: createNoteStore(this.app),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
+					actions: this.actionsSettings(),
+					now: () => this.nowIso(),
+					reRead,
 					onProgress: (progress) => this.showProgress(progress),
 					shouldStop: () => this.stopRequested,
 					// Checkpoint after each note, so an interrupted re-transcribe can't leave notes whose
@@ -1167,6 +1212,80 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.stopRequested = false;
 		}
 		if (readDigests) await this.syncNow();
+	}
+
+	/** The selected backend's own sentence on how long reading `units` takes, or "" where it has none (`OcrBackendEntry.reTranscribeCaveat`). */
+	private reTranscribeTime(units: number): string {
+		const entry = ocrBackendEntry(this.data.ocrBackend);
+		return entry?.reTranscribeCaveat?.(this.data.llmProviders[entry.id] ?? {}, units) ?? "";
+	}
+
+	/**
+	 * The question switching Actions on asks (Actions spec ticket 11): read the handwritten pages already
+	 * synced again, so their tasks are listed? Yes starts that re-read through the command's own run, over
+	 * the notes the question counted (`planActionsReRead`), without the command's question; no keeps only
+	 * the switch.
+	 *
+	 * Asked once, and remembered in `data.json`, so turning the switch off and on, or a restart, asks
+	 * nothing. It counts as asked once it is answered Skip (closing the dialog is a Skip) or once the
+	 * re-read has started: a yes the run refuses -- not connected, a sync running, the tablet out of reach
+	 * -- leaves it to be asked again, and says so. Not asked -- and so still to come too -- where a yes
+	 * could list no task: Actions not allowed, a reader that keeps no signs (the notice under the switch
+	 * says why), or no handwritten page left to read for Actions.
+	 *
+	 * A question still to come is asked at the next switch-on, or `afterSync`: at the end of the next sync
+	 * started by hand. Such a sync that leaves no page to read again settles it, as every page is then read
+	 * for Actions; otherwise a sign added to the table later would bring the question up after a sync.
+	 */
+	async askActionsReRead(afterSync = false): Promise<void> {
+		// A switch turned off and on while the pages are counted, or while the question is open, must not ask twice.
+		if (this.askingActionsQuestion || this.data.actionsQuestionAsked || !actionsOn(this.data.actions, this.entitlement())) return;
+		// The adapter the re-read would run, as the sync asks it: one that fell back to Apple Vision keeps none.
+		const backend = this.resolveOcrBackend(true);
+		if (backend.keepsSigns === "none") return;
+		this.askingActionsQuestion = true;
+		try {
+			const plan = await planActionsReRead(this.data.syncIndex, createNoteStore(this.app), this.actionsSettings());
+			if (plan.syncKeys.size === 0) {
+				if (afterSync) await this.markActionsQuestionAsked();
+				return;
+			}
+			const question = actionsReReadConfirmation({ pageCount: plan.pages, backendId: backend.id, metered: backend.metered, timeCaveat: this.reTranscribeTime(plan.pages) });
+			if (!(await confirmDialog(this.app, ACTIONS_RE_READ_TITLE, question, "Read again", { cancelText: "Skip" }))) {
+				await this.markActionsQuestionAsked();
+				return;
+			}
+			// The licence before the lock, as the command reads it: a check that fails cannot hold the lock.
+			const preflight = preflightRun(this.runConditions());
+			if (preflight.start && preflight.refreshLicence) await this.refreshLicence(false);
+			// A licence that has just ended leaves no Actions to read for; its own notice says so.
+			if (actionsOn(this.data.actions, this.entitlement())) {
+				const claim = this.claimRun();
+				if (claim.start) {
+					await this.runReTranscribeAll(this.resolveOcrBackend(), plan);
+				} else {
+					new Notice(claim.notice);
+				}
+			}
+			// Refused, or the tablet could not be reached: the notice before this one said why.
+			if (!this.data.actionsQuestionAsked) new Notice(ACTIONS_ASKED_AGAIN_NOTICE);
+		} finally {
+			this.askingActionsQuestion = false;
+		}
+	}
+
+	/** Asks {@link askActionsReRead} without making the caller wait; a failure is shown and logged rather than left unhandled. */
+	offerActionsReRead(afterSync = false): void {
+		this.askActionsReRead(afterSync).catch((error: unknown) => {
+			new Notice(`Could not ask whether to read synced pages for Actions: ${error instanceof Error ? error.message : String(error)}`);
+			console.error("Tagged Sync: could not ask whether to read synced pages for Actions", error);
+		});
+	}
+
+	/** Remembers in `data.json` that the question switching Actions on was answered (`askActionsReRead`). */
+	private async markActionsQuestionAsked(): Promise<void> {
+		this.data.actionsQuestionAsked = true;
+		await this.saveData(this.data);
 	}
 
 	/**
@@ -1234,9 +1353,11 @@ export default class TaggedSyncPlugin extends Plugin {
 					noteStore: createNoteStore(this.app),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
+					actions: this.actionsSettings(),
+					now: () => this.nowIso(),
 					onProgress: (progress) => this.showProgress(progress),
 					shouldStop: () => this.stopRequested,
-					confirm: async ({ pageCount, handEdited }) => {
+					confirm: async ({ pageCount, handEdited, rewritesActions }) => {
 						const question = reTranscribeNoteConfirmation({
 							noteName: file.basename,
 							pageCount,
@@ -1245,6 +1366,7 @@ export default class TaggedSyncPlugin extends Plugin {
 							// a free one spends nothing.
 							metered: backend.metered,
 							handEdited,
+							rewritesActions,
 						});
 						// Nothing worth asking: a free backend on a note nobody has touched just runs.
 						return question === null || (await confirmDialog(this.app, "Re-transcribe this note", question, "Re-transcribe"));

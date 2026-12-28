@@ -40,6 +40,12 @@ describe("the localhost backends' registration", () => {
 		}
 	});
 
+	// Actions spec ticket 10: whatever model the user loads, so offered and marked so. Pro registers the
+	// same answer under the same ids (`local-register.test.ts` lists every entry).
+	it("offers Actions on every server, marked not measured", () => {
+		for (const id of IDS) expect(ocrBackendEntry(id)?.keepsSigns({}), id).toBe("unmeasured");
+	});
+
 	it("stores its background consent in its own settings blob, defaulting to off", () => {
 		const entry = ocrBackendEntry("ollama");
 		const settings = {};

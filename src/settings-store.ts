@@ -17,7 +17,9 @@
  *    **idempotent**, and those two properties are what its tests assert instead of a version.
  */
 
+import { actionsHeading, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, isSignTable, type SignRow } from "./actions";
 import { DEFAULT_ATTACHMENTS_FOLDER } from "./attachment-writer";
+import { type DateOrderChoice, isDateOrderChoice } from "./due-dates";
 import { type LicenceState, NO_LICENCE } from "./licence-state";
 import { type OcrBackend as OcrBackendId, parentFolder } from "./note-builder";
 import type { BackendSettings } from "./ocr-registry";
@@ -113,6 +115,30 @@ export interface TaggedSyncData {
 	 */
 	frontmatter: boolean;
 	/**
+	 * Actions (Pro), off by default: with it on, a handwritten page is read with the sign-keeping prompt
+	 * and its note lists the page's tasks. A different prompt is a change to every reading, so it is
+	 * never switched on unasked.
+	 */
+	actions: boolean;
+	/**
+	 * How Actions reads a slash date whose two numbers could both be the month: the system's order
+	 * ("automatic", the default), or day or month first.
+	 */
+	dateOrder: DateOrderChoice;
+	/**
+	 * The user's notation for Actions, row by row, in the order the settings show it: which sign makes an
+	 * open or a done task, and with which tag. Its signs reach the prompt; its kinds and tags only the
+	 * extraction.
+	 */
+	signTable: readonly SignRow[];
+	/** The heading of the Actions block. The block is found by its markers, so a new heading keeps the ticks. */
+	actionsHeading: string;
+	/**
+	 * Whether switching Actions on has asked to read the handwritten pages already synced again. Asked
+	 * once, so a switch turned off and on again, or a restart, asks nothing.
+	 */
+	actionsQuestionAsked: boolean;
+	/**
 	 * The Pro licence, beside `deviceToken` because that is where this vault's other credential
 	 * already lives. In a synced vault these fields travel to the other machine, which is correct:
 	 * one vault is one activation, wherever it is opened.
@@ -162,6 +188,11 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	attachmentsFolder: DEFAULT_ATTACHMENTS_FOLDER,
 	marginNotes: false,
 	frontmatter: false,
+	actions: false,
+	dateOrder: "automatic",
+	signTable: DEFAULT_SIGN_TABLE,
+	actionsHeading: DEFAULT_ACTIONS_HEADING,
+	actionsQuestionAsked: false,
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
 	readwiseBooks: {},
@@ -281,6 +312,14 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		// is on screen again to say no with.
 		marginNotes: stored?.marginNotes ?? DEFAULT_DATA.marginNotes,
 		frontmatter: stored?.frontmatter ?? DEFAULT_DATA.frontmatter,
+		actions: stored?.actions ?? DEFAULT_DATA.actions,
+		// Checked rather than carried: it is a dropdown, and a value it does not offer would be handed to it.
+		dateOrder: isDateOrderChoice(stored?.dateOrder) ? stored.dateOrder : DEFAULT_DATA.dateOrder,
+		// Checked whole, for the same reason: a table the editor would refuse would reach the prompt. The
+		// settings replace the table on every edit and never change it in place, so the default is shared.
+		signTable: isSignTable(stored?.signTable) ? stored.signTable : DEFAULT_DATA.signTable,
+		actionsHeading: actionsHeading(stored?.actionsHeading),
+		actionsQuestionAsked: stored?.actionsQuestionAsked ?? DEFAULT_DATA.actionsQuestionAsked,
 		// Spread over the default so a `data.json` written by an older version, or one a user has
 		// edited by hand, is missing fields rather than being rejected.
 		licence: { ...NO_LICENCE, ...stored?.licence },

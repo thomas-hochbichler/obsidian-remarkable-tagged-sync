@@ -1,4 +1,5 @@
 import { mapWithConcurrency } from "./concurrency";
+import { levenshtein } from "./levenshtein";
 import { clusterStrokes } from "./margin-notes";
 import type { OcrBackend as OcrBackendId } from "./note-builder";
 import { type OcrBackend, ocrImage, type OcrPageResult, type OcrResult, unitStatus } from "./ocr-backend";
@@ -158,23 +159,6 @@ function uncoveredClusters(page: RmPage, boxes: VisionBox[]): { scene: RmPage; c
 		}));
 }
 
-/** Levenshtein distance, two-row DP. */
-export function levenshtein(a: string, b: string): number {
-	if (a.length === 0) return b.length;
-	if (b.length === 0) return a.length;
-	let prev = new Uint32Array(b.length + 1);
-	let curr = new Uint32Array(b.length + 1);
-	for (let j = 0; j <= b.length; j++) prev[j] = j;
-	for (let i = 1; i <= a.length; i++) {
-		curr[0] = i;
-		for (let j = 1; j <= b.length; j++) {
-			curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-		}
-		[prev, curr] = [curr, prev];
-	}
-	return prev[b.length];
-}
-
 /** Compares two lines as text rather than as bytes: spacing and the typographic variants of a quote or dash never distinguish them. */
 function sameLine(a: string, b: string): boolean {
 	const shape = (line: string) =>
@@ -253,6 +237,8 @@ function pageLayer(result: VisionBatchResult): LayerLine[] {
 export class VisionOcrBackend implements OcrBackend {
 	readonly id = "vision" as const;
 	readonly metered = false;
+	/** Flat text: Actions spec ticket 01 measured 36 of 61 lines read as the right kind. */
+	readonly keepsSigns = "none";
 	/**
 	 * A constant, because there is nothing else honest to put here: the model belongs to the OS and is
 	 * not addressable from the plugin -- `visionRevision` is chosen per request and deliberately never
@@ -386,6 +372,12 @@ export class VisionOcrBackend implements OcrBackend {
 export class UnavailableOcrBackend implements OcrBackend {
 	/** Transcribes nothing, so it can never spend — even when `id` names a metered cloud provider. */
 	readonly metered = false;
+	/**
+	 * Reads no page, so it keeps no sign, whichever backend `id` names: no page is read for Actions. The
+	 * sync knows this class, and keeps a note's block exactly as it is rather than saying Actions stopped:
+	 * the user did not choose a reader without signs, this one only cannot run.
+	 */
+	readonly keepsSigns = "none";
 	/** Transcribes nothing, so it stores nothing; the string only has to be stable. */
 	readonly fingerprint = "unavailable";
 

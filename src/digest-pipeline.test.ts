@@ -30,6 +30,7 @@ function fakeOcr(...results: (string | Omit<OcrResult, "pages">)[]): OcrBackend 
 	return {
 		id: "vision",
 		metered: false,
+		keepsSigns: "none",
 		fingerprint: "test-backend",
 		recognize: async () => {
 			const result = results[call++] ?? "";
@@ -39,7 +40,7 @@ function fakeOcr(...results: (string | Omit<OcrResult, "pages">)[]): OcrBackend 
 }
 
 function throwingOcr(): OcrBackend {
-	return { id: "vision", metered: false, fingerprint: "test-backend", recognize: () => Promise.reject(new Error("vision is not installed")) };
+	return { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: () => Promise.reject(new Error("vision is not installed")) };
 }
 
 function fakeTextDocument(pages: Record<number, PdfPageText>, headings: PdfHeading[] = []): PdfTextDocument {
@@ -213,6 +214,7 @@ describe("buildDigest without a text layer", () => {
 		const backend: OcrBackend = {
 			id: "ollama",
 			metered: false,
+			keepsSigns: "unmeasured",
 			fingerprint: "test-backend",
 			recognize: async () => ({ status: "failed", pages: [{ status: "failed", text: "" }], text: "", confidence: null, warnings: [warning] }),
 		};
@@ -229,6 +231,7 @@ describe("buildDigest without a text layer", () => {
 		const answering = (retryable: boolean): OcrBackend => ({
 			id: "ollama",
 			metered: false,
+			keepsSigns: "unmeasured",
 			fingerprint: "test-backend",
 			recognize: async () => ({ status: "failed", pages: [{ status: "failed", text: "" }], text: "", confidence: null, ...(retryable ? { retryable: true as const } : {}) }),
 		});
@@ -249,7 +252,7 @@ describe("buildDigest without a text layer", () => {
 		/** The first note gets `first`, every other one a refusal -- however many clusters the page has. */
 		const refusingAfter = (first: OcrResult): OcrBackend => {
 			let call = 0;
-			return { id: "ollama", metered: false, fingerprint: "test-backend", recognize: async () => (call++ === 0 ? first : refused) };
+			return { id: "ollama", metered: false, keepsSigns: "unmeasured", fingerprint: "test-backend", recognize: async () => (call++ === 0 ? first : refused) };
 		};
 
 		it("is tried again when the server refused every note and read none", async () => {
@@ -1076,7 +1079,7 @@ describe("buildDigest margin blocks", () => {
 
 describe("buildDigest resilience", () => {
 	it("keeps every margin note when OCR is off or unavailable, leaving the highlights alone", async () => {
-		const off: OcrBackend = { id: "off", metered: false, fingerprint: "test-backend", recognize: async () => ({ status: "unavailable", pages: null, text: "", confidence: null }) };
+		const off: OcrBackend = { id: "off", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: async () => ({ status: "unavailable", pages: null, text: "", confidence: null }) };
 
 		const result = await build([fixturePage()], { loadText: async () => fixtureTextDocument(), ocrBackend: off });
 
@@ -1153,7 +1156,7 @@ describe("buildDigest on pen marks", () => {
 
 		await build([fixturePage(underlinedScene())], {
 			loadText: async () => fixtureTextDocument(),
-			ocrBackend: { id: "vision", metered: false, fingerprint: "test-backend", recognize },
+			ocrBackend: { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize },
 		});
 
 		expect(recognize).not.toHaveBeenCalled();
@@ -1266,7 +1269,7 @@ describe("buildDigest on a page added on the device", () => {
 	it("transcribes the whole page as one entry instead of one note per line", async () => {
 		const ocr = vi.fn().mockResolvedValue({ status: "ok", text: "first line\nsecond line", confidence: null });
 
-		const result = await build([appendedPage()], { ocrBackend: { id: "vision", metered: false, fingerprint: "test-backend", recognize: ocr } });
+		const result = await build([appendedPage()], { ocrBackend: { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: ocr } });
 
 		// One OCR call for the page, where the margin-note path makes one per cluster -- and as an added
 		// page: read as the page it is, since the note framing's prompt would ask for a few words, but
@@ -1315,7 +1318,7 @@ describe("buildDigest on a page added on the device", () => {
 	it("drops it entirely with handwritten notes off, like every other handwriting on the page", async () => {
 		const ocr = vi.fn();
 
-		const result = await build([appendedPage()], { marginNotes: false, ocrBackend: { id: "vision", metered: false, fingerprint: "test-backend", recognize: ocr } });
+		const result = await build([appendedPage()], { marginNotes: false, ocrBackend: { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: ocr } });
 
 		expect(result.markdown).toBe("");
 		expect(ocr).not.toHaveBeenCalled();
@@ -1342,7 +1345,7 @@ describe("buildDigest on a page added on the device", () => {
 		it("hands the backend the page with its typed text, which it places among the handwriting", async () => {
 			const ocr = vi.fn().mockResolvedValue({ status: "ok", text: "handwriting\nA typed paragraph\nwith two lines", confidence: null });
 
-			const result = await build([typedPage(fixtureScene())], { ocrBackend: { id: "vision", metered: false, fingerprint: "test-backend", recognize: ocr } });
+			const result = await build([typedPage(fixtureScene())], { ocrBackend: { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: ocr } });
 
 			expect(ocr).toHaveBeenCalledTimes(1);
 			expect(ocr.mock.calls[0][0][0].text).toEqual(TYPED);
@@ -1353,7 +1356,7 @@ describe("buildDigest on a page added on the device", () => {
 		it("reads a page with typed text and no ink without a transcription", async () => {
 			const ocr = vi.fn();
 
-			const result = await build([typedPage({ formatVersion: 6, layers: [] })], { ocrBackend: { id: "vision", metered: false, fingerprint: "test-backend", recognize: ocr } });
+			const result = await build([typedPage({ formatVersion: 6, layers: [] })], { ocrBackend: { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: ocr } });
 
 			expect(ocr).not.toHaveBeenCalled();
 			expect(result.markdown).toContain("> A typed paragraph\n> with two lines");
@@ -1369,7 +1372,7 @@ describe("buildDigest on a page added on the device", () => {
 		it("drops it with the switch off, typed text included", async () => {
 			const ocr = vi.fn();
 
-			const result = await build([typedPage({ formatVersion: 6, layers: [] })], { marginNotes: false, ocrBackend: { id: "vision", metered: false, fingerprint: "test-backend", recognize: ocr } });
+			const result = await build([typedPage({ formatVersion: 6, layers: [] })], { marginNotes: false, ocrBackend: { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize: ocr } });
 
 			expect(result.markdown).toBe("");
 			expect(ocr).not.toHaveBeenCalled();

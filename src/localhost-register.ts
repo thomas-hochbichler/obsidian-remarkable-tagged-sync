@@ -308,6 +308,8 @@ for (const meta of Object.values(LOCALHOST_PROVIDERS)) {
 		metered: false,
 		requiresLicence: false,
 		needsBackgroundConsent: true,
+		// Whatever model the user loads: offered for Actions, marked not measured.
+		keepsSigns: () => "unmeasured",
 		create: (settings: BackendSettings) => createAdapter(meta, settings),
 		renderSettings: (containerEl, ctx) => renderLocalhostSettings(meta, containerEl, ctx),
 		noteContract: NOTE_CONTRACT,

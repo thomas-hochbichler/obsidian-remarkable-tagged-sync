@@ -205,6 +205,10 @@ export class FakeEl {
 	 */
 	readonly style: Record<string, string> = {};
 	text = "";
+	/** An `<input>`'s value: what `TextComponent.setValue` writes into its field, as in app.js. */
+	value = "";
+	/** Not a DOM member. Whether `focus()` was called. */
+	focused = false;
 	/** Read and written by a redraw that wants the reader to stay where they were. */
 	scrollTop = 0;
 	visible = true;
@@ -270,6 +274,11 @@ export class FakeEl {
 	}
 	setAttribute(name: string, value: string): void {
 		this.attributes[name] = value;
+	}
+	/** Recorded, and the element's focus listeners hear of it, as a type-ahead on it does in app.js. */
+	focus(): void {
+		this.focused = true;
+		this.dispatch("focus");
 	}
 	addEventListener(type: string, handler: (event: unknown) => void): void {
 		(this.listeners[type] ??= []).push(handler);
@@ -937,6 +946,59 @@ export abstract class FuzzySuggestModal<T> extends SuggestModal {
 	}
 }
 
+/** The type-ahead attached to each field, so a test reaches a list through the field it hangs on. */
+const inputSuggests = new WeakMap<FakeEl, AbstractInputSuggest<unknown>>();
+
+/**
+ * `obsidian.d.ts`: a list of suggestions under an `<input>`. In app.js the list opens when the field
+ * takes the focus and on every input (`onInputFocus` and `onInputChange` both call
+ * `getSuggestions(field value)`), and the base `selectSuggestion` only calls the `onSelect` callback:
+ * it neither sets the field nor closes the list. The popover itself is not modelled: a test asks for
+ * the list a query gives and picks from it.
+ */
+export abstract class AbstractInputSuggest<T> {
+	limit = 100;
+	/** Not an Obsidian member. How often the list was closed. */
+	closed = 0;
+	constructor(
+		readonly app: unknown,
+		readonly textInputEl: FakeEl,
+	) {
+		inputSuggests.set(textInputEl, this as AbstractInputSuggest<unknown>);
+	}
+	protected abstract getSuggestions(query: string): T[] | Promise<T[]>;
+	abstract renderSuggestion(value: T, el: FakeEl): void;
+	selectSuggestion(_value: T, _evt: unknown): void {}
+	setValue(value: string): void {
+		this.textInputEl.value = value;
+	}
+	getValue(): string {
+		return this.textInputEl.value;
+	}
+	close(): void {
+		this.closed += 1;
+	}
+	/** Not an Obsidian member. The list `query` gives, each entry as the texts its row shows. */
+	async list(query: string): Promise<{ value: T; texts: string[] }[]> {
+		return (await this.getSuggestions(query)).slice(0, this.limit || undefined).map((value) => {
+			const el = new FakeEl("div");
+			this.renderSuggestion(value, el);
+			return { value, texts: el.children.map((child) => child.text) };
+		});
+	}
+	/** Not an Obsidian member. The user picks `value` from the list. */
+	pick(value: T): void {
+		this.selectSuggestion(value, {});
+	}
+}
+
+/** Not an Obsidian name. The type-ahead on `el`, or a failure naming the field that has none. */
+export function suggestOn(el: FakeEl): AbstractInputSuggest<unknown> {
+	const suggest = inputSuggests.get(el);
+	if (suggest === undefined) throw new Error(`tests/stubs: no list hangs on this <${el.tag}>`);
+	return suggest;
+}
+
 export class ProgressBarComponent {
 	value = 0;
 	constructor(readonly containerEl: FakeEl) {}
@@ -997,6 +1059,7 @@ export class TextComponent {
 	private changed: ((value: string) => unknown) | null = null;
 	setValue(value: string): this {
 		this.value = value;
+		this.inputEl.value = value;
 		return this;
 	}
 	getValue(): string {
@@ -1017,6 +1080,7 @@ export class TextComponent {
 	/** Not an Obsidian member. How a test types into the field. */
 	type(value: string): void {
 		this.value = value;
+		this.inputEl.value = value;
 		this.changed?.(value);
 	}
 }

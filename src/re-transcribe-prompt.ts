@@ -77,6 +77,42 @@ export function reTranscribeConfirmation(cost: ReTranscribeCost): string {
 	);
 }
 
+/** The title of the question switching Actions on asks (Actions spec ticket 11). */
+export const ACTIONS_RE_READ_TITLE = "Read synced pages for Actions";
+
+/** Said after the notice on why a yes to that question could not start the re-read: the question is not used up. */
+export const ACTIONS_ASKED_AGAIN_NOTICE = "You will be asked again after your next Sync now, or when you turn Actions on again.";
+
+export interface ActionsReReadQuestion {
+	/** About how many handwritten pages the re-read would read, counted offline (`ActionsReRead.pages`). */
+	readonly pageCount: number;
+	readonly backendId: string;
+	/** True only of a backend that spends money per page. Read off the resolved adapter, not the id. */
+	readonly metered: boolean;
+	/** The backend's own sentence for that many pages, as {@link ReTranscribeCost.timeCaveat}; empty where it has none. */
+	readonly timeCaveat: string;
+}
+
+/**
+ * The question switching Actions on asks once: whether to read the handwritten pages already synced
+ * again, so their tasks are listed. It says what is left out -- notes edited by hand (the user's answer
+ * to ticket 11's question), pages added to PDFs and margin notes -- what a no means, and how to start it
+ * later, including that the later command does not leave hand-edited notes alone.
+ */
+export function actionsReReadConfirmation(question: ActionsReReadQuestion): string {
+	const one = question.pageCount === 1;
+	// "About": pages added on the tablet since the last sync cannot be counted before the tablet is asked.
+	const pages = `about ${question.pageCount} handwritten ${one ? "page" : "pages"}`;
+	return (
+		`Read ${pages} already in your vault again, so ${one ? "its" : "their"} tasks are listed under Actions? ` +
+		`The "${question.backendId}" backend reads ${one ? "it" : "them"}${question.timeCaveat}. ` +
+		(question.metered ? "This uses your API quota. " : "") +
+		"Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. " +
+		"Without it, only new and changed pages get tasks. " +
+		'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.'
+	);
+}
+
 /**
  * The two refusals a one-note run can reach before the device is ever asked (spec §6.3). Exported as
  * constants because the tests assert on the sentence a user reads, not on a code.
@@ -94,6 +130,8 @@ export interface ReTranscribeNoteQuestion {
 	readonly metered: boolean;
 	/** The user has corrected this note inside the managed block; see `isBlockEdited`. */
 	readonly handEdited: boolean;
+	/** The run writes the note's Actions block as a sync does (Actions spec ticket 11), so an edit there goes too. */
+	readonly rewritesActions: boolean;
 }
 
 /**
@@ -115,6 +153,7 @@ export function reTranscribeNoteConfirmation(question: ReTranscribeNoteQuestion)
 	// what is lost, and that precision is the whole point of the command (spec §6.2).
 	if (question.handEdited) {
 		clauses.push(`You have corrected the transcript in "${question.noteName}" by hand. Re-transcribing replaces it, and those words cannot be brought back.`);
+		if (question.rewritesActions) clauses.push("It also rewrites the Actions list; ticked tasks stay ticked.");
 	}
 	if (question.metered) {
 		clauses.push(`This re-reads ${question.pageCount} page(s) of the notebook and sends them to the "${question.backendId}" backend, using your API quota.`);

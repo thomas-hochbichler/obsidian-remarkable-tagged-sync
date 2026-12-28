@@ -47,7 +47,7 @@ vi.mock("./frontmatter-pass", () => ({
 }));
 
 const engine = vi.hoisted(() => ({
-	deps: null as { frontmatter?: boolean } | null,
+	deps: null as { frontmatter?: boolean; actions?: { on: boolean; dateOrder: string; signTable: unknown; heading: string } } | null,
 	/** Held open so a test can flip the toggle while a run really is in flight. */
 	release: null as (() => void) | null,
 }));
@@ -55,7 +55,7 @@ vi.mock("./sync-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sync-engine")>();
 	return {
 		...actual,
-		runSync: async (deps: { frontmatter?: boolean }, index: unknown) => {
+		runSync: async (deps: { frontmatter?: boolean; actions?: { on: boolean; dateOrder: string; signTable: unknown; heading: string } }, index: unknown) => {
 			engine.deps = deps;
 			if (engine.release === null) await new Promise<void>((resolve) => (engine.release = resolve));
 			return {
@@ -83,7 +83,8 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
-	create: () => ({ id: "test-free", metered: false, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-free", metered: false, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 });
 // A backend only a licence unlocks: what makes the pre-flight ask for a licence re-check first.
 registerOcrBackend({
@@ -92,7 +93,8 @@ registerOcrBackend({
 	metered: false,
 	requiresLicence: true,
 	needsBackgroundConsent: false,
-	create: () => ({ id: "test-gated", metered: false, fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
+	keepsSigns: () => "unmeasured",
+	create: () => ({ id: "test-gated", metered: false, keepsSigns: "unmeasured", fingerprint: "test", recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) }) as never,
 });
 
 interface Plugin {
@@ -301,5 +303,80 @@ describe("the licence gate on the sync itself", () => {
 		engine.release = () => {};
 		await lapsed.syncNow();
 		expect(engine.deps?.frontmatter).toBe(false);
+	});
+});
+
+// The same harness, for the Actions switch: the engine hears the Actions settings once per run, `on` asked
+// of the gate.
+describe("the Actions gate on the sync itself", () => {
+	it("hands the engine Actions only while the switch is on and the licence allows it", async () => {
+		const trial = await pluginWith({ actions: true });
+		engine.release = () => {};
+		await trial.syncNow();
+		expect(engine.deps?.actions?.on).toBe(true);
+
+		const lapsed = await pluginWith({ actions: true, licence: { ...NO_LICENCE } });
+		engine.release = () => {};
+		await lapsed.syncNow();
+		expect(engine.deps?.actions?.on).toBe(false);
+
+		const off = await pluginWith();
+		engine.release = () => {};
+		await off.syncNow();
+		expect(engine.deps?.actions?.on).toBe(false);
+	});
+
+	// Ticket 08: the table is read at each run, so an edit in the settings reaches the next page read
+	// without a reload of the plugin.
+	it("hands the engine the sign table and the heading as they stand when the run starts", async () => {
+		const plugin = await pluginWith({ actions: true });
+		engine.release = () => {};
+		await plugin.syncNow();
+		expect(engine.deps?.actions?.signTable).toEqual([
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "X", kind: "done", tag: null },
+			{ sign: "○", kind: "open", tag: "#event" },
+		]);
+		expect(engine.deps?.actions?.heading).toBe("Actions");
+
+		const edited = [{ sign: "!", kind: "open", tag: "#wichtig" }];
+		plugin.data.signTable = edited;
+		plugin.data.actionsHeading = "Aufgaben";
+		await plugin.syncNow();
+		expect(engine.deps?.actions?.signTable).toEqual(edited);
+		expect(engine.deps?.actions?.heading).toBe("Aufgaben");
+	});
+
+	// "Automatic" is turned into the system's order once per run, so the engine never reads `navigator`.
+	it("hands the engine the system's date order under Automatic, and the one the user set otherwise", async () => {
+		try {
+			vi.stubGlobal("navigator", { languages: ["de", "de-AT"] });
+			const austria = await pluginWith({ actions: true });
+			engine.release = () => {};
+			await austria.syncNow();
+			expect(engine.deps?.actions?.dateOrder).toBe("day-first");
+
+			// A tag `Intl` cannot read is passed over, never thrown: it would stop every sync.
+			vi.stubGlobal("navigator", { languages: ["no tag!", "de-AT"] });
+			const unreadable = await pluginWith({ actions: true });
+			engine.release = () => {};
+			await unreadable.syncNow();
+			expect(engine.deps?.actions?.dateOrder).toBe("day-first");
+
+			vi.stubGlobal("navigator", { languages: ["en-US"] });
+			const us = await pluginWith({ actions: true });
+			engine.release = () => {};
+			await us.syncNow();
+			expect(engine.deps?.actions?.dateOrder).toBe("month-first");
+
+			const set = await pluginWith({ actions: true, dateOrder: "day-first" });
+			engine.release = () => {};
+			await set.syncNow();
+			expect(engine.deps?.actions?.dateOrder).toBe("day-first");
+		} finally {
+			vi.unstubAllGlobals();
+			vi.stubGlobal("createFragment", () => ({ appendText: () => undefined, createEl: () => ({}) }));
+			vi.stubGlobal("window", { open: () => undefined });
+		}
 	});
 });

@@ -15,9 +15,12 @@ import {
 	splitAtTypedText,
 	TRANSCRIPTION_PROMPT,
 	transcribePages,
+	transcriptionPrompt,
 	splitTallInk,
 	upperFirst,
 } from "./llm-transcript";
+import { actionsOn, addedSigns, DEFAULT_SIGN_TABLE, type SignRow } from "./actions";
+import type { Entitlement } from "./licence-state";
 import { NOTE_PADDING_PX } from "./ocr-backend";
 import type { RmPage, RmStroke } from "./rm-parser";
 import { inkBounds } from "./page-rasterizer";
@@ -78,6 +81,73 @@ describe("TRANSCRIPTION_PROMPT", () => {
 	// that drifts would silently regress whichever build owns it.
 	it("is one string, not a template", () => {
 		expect(TRANSCRIPTION_PROMPT).not.toContain("${");
+	});
+});
+
+describe("what a handwritten page is sent with when Actions is on", () => {
+	// The arm `18pp` of ticket 15's measurement, copied byte for byte from the file it was measured with
+	// rather than from the production constant: a tidy-up of that constant must turn this red, because
+	// the figures (49 of 51 tasks on pages no prompt was chosen on) were made with exactly this string.
+	const MEASURED =
+		TRANSCRIPTION_PROMPT +
+		" Keep what the writer marked. Write struck-through text as ~~text~~. Write a drawn checkbox as - [ ] when it is empty " +
+		"and as - [x] when it holds a tick or a cross. Copy the sign a line starts with exactly as drawn: •, X, >, <, ○, —, @. " +
+		"The sign stands in place of the list marker: write • text, never - • text. " +
+		"Keep @ before a name exactly as written, as in @Anna. " +
+		"Transcribe exactly what is written; do not correct spelling or wording." +
+		" Never add a Markdown list marker of your own: a line that starts with a drawn sign starts with that sign." +
+		" A drawn checkbox is still written as - [ ] or - [x]." +
+		" A cross without a box around it is the sign X: write X text, never - text or - [x] text." +
+		" For example, six drawn lines, the last two with a box, come out as:\n" +
+		"— first note\nX buy milk\n— second note\n• call Anna\n- [ ] water plants\n- [x] pack bags";
+
+	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+	const TRIAL: Entitlement = { tier: "trial", endsAt: "2027-01-10T00:00:00.000Z" };
+	const FREE: Entitlement = { tier: "free", reason: "never-bought" };
+
+	it("sends the measured sign-keeping prompt for a page, with Actions on and allowed", () => {
+		expect(transcriptionPrompt("page", { actions: actionsOn(true, PRO) })).toBe(MEASURED);
+		expect(transcriptionPrompt("page", { actions: actionsOn(true, TRIAL) })).toBe(MEASURED);
+	});
+
+	it("sends today's page prompt word for word with Actions off, or on but not allowed", () => {
+		expect(transcriptionPrompt("page", { actions: actionsOn(false, PRO) })).toBe(TRANSCRIPTION_PROMPT);
+		expect(transcriptionPrompt("page", { actions: actionsOn(false, TRIAL) })).toBe(TRANSCRIPTION_PROMPT);
+		expect(transcriptionPrompt("page", { actions: actionsOn(true, FREE) })).toBe(TRANSCRIPTION_PROMPT);
+		expect(transcriptionPrompt("page", { actions: actionsOn(false, FREE) })).toBe(TRANSCRIPTION_PROMPT);
+		expect(transcriptionPrompt("page")).toBe(TRANSCRIPTION_PROMPT);
+	});
+
+	// No sign may reach Zotero or Readwise: an added page and a margin note go there, so neither ever
+	// gets the extended prompt, whatever the switch and the licence say.
+	it("never sends it for a page added to a PDF or a margin note", () => {
+		for (const entitlement of [PRO, TRIAL, FREE]) {
+			for (const on of [true, false]) {
+				const actions = actionsOn(on, entitlement);
+				expect(transcriptionPrompt("added-page", { actions }), `${entitlement.tier}, switch ${on}`).toBe(TRANSCRIPTION_PROMPT);
+				expect(transcriptionPrompt("note", { actions }), `${entitlement.tier}, switch ${on}`).toBe(NOTE_TRANSCRIPTION_PROMPT);
+			}
+		}
+	});
+
+	// Ticket 08: the user's own sign table. The measured list stays whole and the table's other signs
+	// follow it in table order; a box adds nothing, because the measured prompt already writes a drawn
+	// box as - [ ] or - [x].
+	it("names the measured signs and then the sign table's own, the default table giving the measured prompt", () => {
+		const prompt = (table: readonly SignRow[]) => transcriptionPrompt("page", { actions: true, signs: addedSigns(table) });
+		const bang: SignRow = { sign: "!", kind: "open", tag: "#wichtig" };
+		const boxes: SignRow[] = [
+			{ sign: "☐", kind: "open", tag: null },
+			{ sign: "☑", kind: "done", tag: null },
+		];
+
+		expect(prompt(DEFAULT_SIGN_TABLE)).toBe(MEASURED);
+		expect(prompt([...DEFAULT_SIGN_TABLE, bang])).toBe(MEASURED.replace("•, X, >, <, ○, —, @.", "•, X, >, <, ○, —, @, !."));
+		expect(prompt([...DEFAULT_SIGN_TABLE, ...boxes])).toBe(MEASURED);
+		// A sign the measured list already names is not named twice; the table's order decides the rest.
+		expect(prompt([{ sign: "?", kind: "open", tag: null }, { sign: "@", kind: "open", tag: "#followup" }, bang])).toBe(
+			MEASURED.replace("•, X, >, <, ○, —, @.", "•, X, >, <, ○, —, @, ?, !."),
+		);
 	});
 });
 

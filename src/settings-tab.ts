@@ -1,4 +1,5 @@
 import {
+	AbstractInputSuggest,
 	type App,
 	apiVersion,
 	debounce,
@@ -20,6 +21,21 @@ import { isMeteredProvider } from "./auto-sync";
 import { buildDiagnostics } from "./diagnostics";
 import { confirmDialog } from "./confirm-modal";
 import { explainError } from "./explain-error";
+import {
+	type ActionKind,
+	actionsAllowed,
+	actionsHeading,
+	actionsHeadingRefusal,
+	DEFAULT_ACTIONS_HEADING,
+	DEFAULT_SIGN_TABLE,
+	EMPTY_BOX,
+	measuredSign,
+	type SignRow,
+	signRowRefusal,
+	signTag,
+	TICKED_BOX,
+} from "./actions";
+import { DATE_ORDER_CHOICES, systemDateOrder } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
 import { activateKey, deactivateHere } from "./licence-check";
 import { activationMessage, licenceStatusText, MONEY_BACK_MESSAGE, TAG_CAP_MESSAGE, trialDaysLeft, trialStartFailed } from "./licence-messages";
@@ -27,7 +43,8 @@ import { withoutLicence } from "./licence-state";
 import type TaggedSyncPlugin from "./main";
 import { startTrial, TrialStartError } from "./trial-ticket";
 import { backendPromise, defaultOcrBackend, hasAlternativeBackends } from "./ocr-resolution";
-import { BACKGROUND_CONSENT_NAME, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
+import type { SignKeeping } from "./ocr-backend";
+import { BACKGROUND_CONSENT_NAME, ocrBackendEntries, ocrBackendEntry, selectedKeepsSigns } from "./ocr-registry";
 import { DeviceUnreachableError, USB_HOST } from "./ssh-connection";
 import { pairDevice, PairingRefusedError, pairingGuidance } from "./ssh-pairing";
 import { SSH_SEND_RESTART_NOTE } from "./ssh-send";
@@ -100,6 +117,33 @@ const PRO_PORTAL_URL = "https://polar.sh/hochbichler-com/portal";
 /** Settings-redesign spec §2.2: what a row that threw says instead, and what the tab says if it cannot be built. */
 const ROW_FAILED = "This row could not be drawn. Copy diagnostics under Help and report it.";
 
+/**
+ * Under every notice about the backend and Actions (Actions spec ticket 10): the reading can go wrong
+ * with any backend, and the one rate measured, on ticket 01's invented test pages.
+ */
+const ACTIONS_ACCURACY =
+	"Handwriting recognition can misread a sign or a word, so check the items against the page. " +
+	"On invented test pages, the downloaded Qwen3-VL-8B model read 61 of 61 lines as the right kind (open task, done, no item).";
+
+/** The notice under the Actions switch, one per answer of the selected backend (`OcrBackendEntry.keepsSigns`). */
+const SIGN_KEEPING_NOTICE: Record<SignKeeping, { name: string; desc: string }> = {
+	measured: {
+		name: "Measured with your backend",
+		desc: `Your backend is the downloaded Qwen3-VL-8B model, the one Actions was measured with. ${ACTIONS_ACCURACY}`,
+	},
+	// Offered, marked so (the user's decision, Actions spec O4).
+	unmeasured: {
+		name: "Not measured with your backend",
+		desc: `Actions works with your backend, but it was not measured: whether the signs are kept depends on the model you name. ${ACTIONS_ACCURACY}`,
+	},
+	none: {
+		name: "Not available with your backend",
+		desc:
+			"Actions needs a backend that keeps the signs: the downloaded Qwen3-VL-8B model, your own server or a cloud provider. " +
+			`With this one, pages are read as before and no tasks are listed. ${ACTIONS_ACCURACY}`,
+	},
+};
+
 /** The text keys: saved through one debounce, as their fields always were (spec §2.3). */
 const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder", "zotero.sendTag", "vaultSend.folder"]);
 
@@ -115,6 +159,77 @@ const SET_RULES: Record<string, (typed: string) => unknown> = {
 	"zotero.sendTag": (typed) => typed.trim(),
 	"vaultSend.folder": (typed) => typed.trim() || DEFAULT_VAULT_SEND_FOLDER,
 };
+
+/**
+ * The sign table's palette (Actions spec, ticket 08): sign -> its name in the sign field's list. Not
+ * numeric keys, so the order holds. Any other sign is typed into the field.
+ */
+const SIGN_PALETTE: Record<string, string> = {
+	"•": "Bullet",
+	X: "Cross",
+	"○": "Circle",
+	"*": "Star",
+	"!": "Exclamation mark",
+	"?": "Question mark",
+	"@": "At sign",
+	[EMPTY_BOX]: "Empty box",
+	[TICKED_BOX]: "Ticked box",
+};
+const SIGN_PALETTE_ORDER = Object.keys(SIGN_PALETTE);
+const SIGN_KINDS: Record<ActionKind, string> = { open: "Open task", done: "Done task" };
+
+/**
+ * The sign field's list, which makes the field a combobox: the palette's signs no other row has, each
+ * with its name. On focus it offers all of them, whatever the field holds; once the field is typed
+ * into, only the signs that start with what it holds, so a sign of your own typed and confirmed with
+ * Enter is not swapped for the first of the list. A pick goes to `picked`.
+ */
+class SignSuggest extends AbstractInputSuggest<string> {
+	/** What the field held when it last took the focus: the list is filtered only once that changes. */
+	private atRest: string;
+
+	constructor(
+		app: App,
+		private readonly field: HTMLInputElement,
+		private readonly free: () => string[],
+		private readonly picked: (sign: string) => void,
+	) {
+		super(app, field);
+		this.atRest = field.value;
+		field.addEventListener("blur", () => {
+			this.atRest = field.value;
+		});
+	}
+
+	protected getSuggestions(query: string): string[] {
+		const free = this.free();
+		if (query === this.atRest || query.trim() === "") {
+			return free;
+		}
+		const typed = query.trim().toLowerCase();
+		return free.filter((sign) => sign.toLowerCase().startsWith(typed));
+	}
+
+	renderSuggestion(sign: string, el: HTMLElement): void {
+		el.addClass("tagged-sync-sign-suggestion");
+		el.createSpan({ cls: "tagged-sync-sign-glyph", text: sign });
+		el.createSpan({ text: SIGN_PALETTE[sign] });
+		if (!measuredSign(sign)) {
+			el.createSpan({ cls: "tagged-sync-sign-unmeasured", text: "Not measured" });
+		}
+	}
+
+	selectSuggestion(sign: string): void {
+		this.picked(sign);
+		this.atRest = this.field.value;
+		this.close();
+	}
+}
+/** The row to type a new sign into holds this until the table takes what is typed (`newSignRow`). */
+const NEW_SIGN_ROW: SignRow = { sign: "", kind: "open", tag: null };
+
+/** The table with the rows at `a` and `b` swapped. */
+const swapped = (table: readonly SignRow[], a: number, b: number): SignRow[] => table.map((row, at) => (at === a ? table[b] : at === b ? table[a] : row));
 
 /**
  * What a `SET_RULES` key's control handed over, as the text its rule reads. Those are text and secret
@@ -166,6 +281,17 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	/** What the pairing row holds between keystrokes. The password is dropped the moment it is used. */
 	private deviceHost = "";
 	private devicePassword = "";
+	/**
+	 * Whether the sign table shows a row to type or pick a new sign into ("Add a sign"). Nothing of it is
+	 * stored until it holds a row the table takes: an empty sign would count on every line. Until then
+	 * `newSignParts` holds what was typed and picked into it.
+	 */
+	private newSignRow = false;
+	private newSignParts: SignRow = NEW_SIGN_ROW;
+	/** Set by "Add a sign" until the new row is drawn: its sign field then takes the focus. */
+	private focusNewSign = false;
+	/** Each sign row's down button as last drawn, so a new row stored without a redraw can free the one above. */
+	private signRowDowns: ExtraButtonComponent[] = [];
 	/** `data.json` is not written on every keystroke; the in-memory value is current at once. */
 	private readonly persistTyped = debounce(() => void this.plugin.saveData(this.plugin.data), 500, true);
 	/** The Zotero *Connection* line's probe, while the line is on screen (spec §2.8). */
@@ -174,6 +300,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	private readonly recheckZotero = debounce(() => this.refreshZoteroLine?.(), 600, true);
 	/** The Readwise *Connection* line's probe, while the line is on screen (spec §2.8). */
 	private refreshReadwiseLine: (() => void) | null = null;
+	/** The answer the notice under the Actions switch was last built with. */
+	private shownSignKeeping: SignKeeping | null = null;
 
 	constructor(
 		app: App,
@@ -284,7 +412,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	 * timer, so it takes effect now rather than at the next launch; a Zotero connection switch draws the
 	 * page again, which is now about a different set of connections. The Readwise switch asks the line
 	 * again; another Readwise token forgets what readwise.io said about the old one and draws the page
-	 * again.
+	 * again. Actions switched on asks, once, whether to read the pages already synced again.
 	 */
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		if (key === "autoSync.interval") return this.setControlValue("autoSync.intervalHours", value === "launch" ? null : Number(String(value).slice(1)));
@@ -307,6 +435,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		if (TYPED_KEYS.has(key)) this.persistTyped();
 		else await this.plugin.saveData(this.plugin.data);
 		if (head === "autoSync") this.plugin.rearmAutoSyncInterval();
+		if (key === "actions" && stored === true) this.plugin.offerActionsReRead();
 		if (key === "zotero.useWeb" || key === "zotero.useLocal") this.update();
 		if (key === "readwise.push") this.refreshReadwiseLine?.();
 		if (key === "readwise.tokenSecret") {
@@ -319,6 +448,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	/** Settings may close with their own window; what was typed is written before they go. */
 	hide(): void {
 		this.persistTyped.run();
+		// A new sign row that never held a sign the table takes goes with them: nothing of it was stored.
+		this.newSignRow = false;
 		super.hide();
 	}
 
@@ -650,7 +781,259 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				render: this.guarded("Licence key", (setting) => this.renderLicenceKeyField(setting)),
 			});
 		}
+		// Shown and shut to a free vault rather than hidden, as Frontmatter properties is: a feature a
+		// free user cannot see is one they cannot decide to buy. The gate, never the tier, decides.
+		const actionsUnlocked = actionsAllowed(entitlement);
+		items.push({
+			name: actionsUnlocked ? "Actions" : "Actions (Pro)",
+			desc: actionsUnlocked
+				? "Lists the tasks you marked on a handwritten page in its note, under the transcript, by the signs in the sign table below."
+				: "Lists the tasks you marked on a handwritten page in its note, under the transcript, by signs you choose.",
+			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
+		});
+		// Right under the switch, to a free vault too: how far Actions goes with the selected backend.
+		this.shownSignKeeping = this.keepsSigns();
+		items.push({ ...SIGN_KEEPING_NOTICE[this.shownSignKeeping] });
+		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
+		// only its language (ticket 07's build check), that the order is the language's.
+		const system = systemDateOrder(navigator.languages);
+		const found = `Automatic takes the order from your system: ${DATE_ORDER_CHOICES[system.order].toLowerCase()}.`;
+		items.push({
+			name: actionsUnlocked ? "Date order" : "Date order (Pro)",
+			desc: `How to read a date like 5/1, when both numbers could be the month. ${found}${system.region ? "" : " Your system shows only its language here, not its region."}`,
+			control: { type: "dropdown", key: "dateOrder", options: DATE_ORDER_CHOICES, disabled: !actionsUnlocked },
+		});
+		items.push(this.actionsHeadingItem(actionsUnlocked));
+		items.push(...this.signTableItems(actionsUnlocked));
 		return { type: "group", heading: "Tagged Sync Pro", cls: "tagged-sync-group-pro", items };
+	}
+
+	/**
+	 * The heading of the Actions block (Actions spec, ticket 08). A render row, not a text control, so it can
+	 * say why a heading is not taken, as the sign table does: a blank one, one over two lines, or one a
+	 * section of the note has already is stored as the default (`actionsHeading`), and the row says so
+	 * until the field holds a heading it takes.
+	 */
+	private actionsHeadingItem(unlocked: boolean): SettingDefinition {
+		const name = unlocked ? "Actions heading" : "Actions heading (Pro)";
+		const desc = "The heading of the section that lists the tasks. A note takes a new heading the next time its notebook changes.";
+		return {
+			name,
+			desc,
+			render: this.guarded(name, (setting) => {
+				setting.setDisabled(!unlocked);
+				setting.addText((text) =>
+					text
+						.setPlaceholder(DEFAULT_ACTIONS_HEADING)
+						.setValue(this.plugin.data.actionsHeading)
+						.setDisabled(!unlocked)
+						.onChange((typed) => {
+							this.plugin.data.actionsHeading = actionsHeading(typed);
+							setting.setDesc(actionsHeadingRefusal(typed) ?? desc);
+							this.persistTyped();
+						}),
+				);
+			}),
+		};
+	}
+
+	/**
+	 * The sign table (Actions spec, ticket 08): a row with the add and restore buttons, then one row per
+	 * sign -- the sign, typed or picked from the palette in its field's list, the kind, the tag, and
+	 * buttons to move or remove it. Shut with the Actions switch for a free vault.
+	 *
+	 * A change the table refuses (`signRowRefusal`) is not saved: its row says why instead, until the
+	 * field holds something it takes. Typing saves through the text keys' debounce and draws nothing again;
+	 * adding, picking, moving, removing and restoring change the rows, so they draw the page again.
+	 */
+	private signTableItems(unlocked: boolean): SettingDefinition[] {
+		const table = this.plugin.data.signTable;
+		this.signRowDowns = [];
+		const replace = async (next: readonly SignRow[]): Promise<void> => {
+			this.plugin.data.signTable = next;
+			await this.plugin.saveData(this.plugin.data);
+			this.update();
+		};
+		const header: SettingDefinition = {
+			name: unlocked ? "Sign table" : "Sign table (Pro)",
+			desc: "A handwritten line that starts with one of these signs becomes a task. Leave a space after the sign. A sign without letters or digits, such as @, may also touch the next word, and then stays in the task.",
+			render: this.guarded("Sign table", (setting) => {
+				setting
+					.addButton((button) =>
+						button
+							.setButtonText("Add a sign")
+							.setDisabled(!unlocked)
+							.onClick(() => {
+								// One new row at a time; a second press takes the focus back to it. The table as it
+								// stands is drawn, so a sign typed since the last draw is kept.
+								if (!this.newSignRow) {
+									this.newSignRow = true;
+									this.newSignParts = NEW_SIGN_ROW;
+								}
+								this.focusNewSign = true;
+								this.update();
+							}),
+					)
+					.addButton((button) =>
+						button
+							.setButtonText("Restore default")
+							.setDisabled(!unlocked)
+							.onClick(() => {
+								this.newSignRow = false;
+								return replace(DEFAULT_SIGN_TABLE);
+							}),
+					);
+			}),
+		};
+		const rows = [...table, ...(this.newSignRow ? [this.newSignParts] : [])].map((row, index): SettingDefinition => {
+			const name = `Sign ${index + 1}`;
+			return {
+				name,
+				desc: index < table.length ? "" : "Pick a sign from the list, or type your own.",
+				aliases: ["sign table", row.sign],
+				render: this.guarded(name, (setting) => this.renderSignRow(setting, index, replace, unlocked)),
+			};
+		});
+		return [header, ...rows];
+	}
+
+	/**
+	 * One sign of the table, or the row to type a new one into after its last: the sign field with the
+	 * palette as its list, the kind, the tag, up, down, remove. The row's name ("Sign 2") is for the
+	 * settings search and the screen reader only; the row shows its note or refusal under its fields.
+	 */
+	private renderSignRow(setting: Setting, index: number, replace: (next: readonly SignRow[]) => Promise<void>, unlocked: boolean): void {
+		const table = this.plugin.data.signTable;
+		const label = `row ${index + 1}`;
+		// The row as stored now; for the new row, what was typed and picked into it so far.
+		const rowNow = (): SignRow => this.plugin.data.signTable[index] ?? this.newSignParts;
+		const row = rowNow();
+		/** The palette's signs no other row has: what the sign field's list can offer. */
+		const freeSigns = (): string[] => {
+			const others = this.plugin.data.signTable.filter((_, at) => at !== index);
+			return SIGN_PALETTE_ORDER.filter((sign) => !others.some((other) => other.sign === sign));
+		};
+		/**
+		 * Saves `next` in place of this row when the table takes it -- the new row after the last -- else says
+		 * why on the row; true when saved. A refused row of the table keeps what it had; the new row keeps
+		 * what its fields hold, so a tag typed before its sign is not lost.
+		 */
+		const offer = (next: SignRow): boolean => {
+			const current = this.plugin.data.signTable;
+			const refusal = signRowRefusal(current, index, next);
+			if (refusal !== null) {
+				setting.setDesc(refusal);
+				if (index >= current.length) {
+					this.newSignParts = next;
+				}
+				return false;
+			}
+			if (index < current.length) {
+				this.plugin.data.signTable = current.map((other, at) => (at === index ? next : other));
+			} else {
+				this.plugin.data.signTable = [...current, next];
+				this.newSignRow = false;
+				// Stored without drawing the page again: the new row can now move up, and the row before it down.
+				moveUp.setDisabled(!unlocked || index === 0);
+				this.signRowDowns[index - 1]?.setDisabled(!unlocked);
+			}
+			setting.setDesc("");
+			return true;
+		};
+		// Set by the up button below, drawn before anything can change.
+		let moveUp!: ExtraButtonComponent;
+		// The row's own state first: Obsidian keeps a row across a redraw, and its disabled look with it. Each
+		// control is shut on its own below, as this reaches only the controls already on the row.
+		setting.setDisabled(!unlocked);
+		// The layout in styles.css: the fields in line from row to row, the note under them, no visible name.
+		setting.settingEl.addClass("tagged-sync-sign-row");
+		setting
+			.addText((text) => {
+				text.inputEl.addClass("tagged-sync-sign-field");
+				text.inputEl.setAttribute("aria-label", `Sign of ${label}`);
+				text.setPlaceholder("Sign")
+					.setValue(row.sign)
+					.setDisabled(!unlocked)
+					.onChange((typed) => {
+						if (offer({ ...rowNow(), sign: typed.trim() })) {
+							this.persistTyped();
+						}
+					});
+				// A pick goes in as a typed sign does, through the table's refusals, and is saved at once. It
+				// does not draw the page again: Obsidian would put the focus back into the field and so open
+				// the list again.
+				new SignSuggest(this.app, text.inputEl, freeSigns, (sign) => {
+					text.setValue(sign);
+					if (offer({ ...rowNow(), sign })) {
+						void this.plugin.saveData(this.plugin.data);
+					}
+				});
+				if (this.focusNewSign && index >= table.length) {
+					// Pressed "Add a sign": the new row's field takes the focus, which opens its list.
+					this.focusNewSign = false;
+					text.inputEl.focus();
+				}
+			})
+			.addDropdown((dropdown) => {
+				dropdown.selectEl.addClass("tagged-sync-sign-kind");
+				dropdown.selectEl.setAttribute("aria-label", `Kind of ${label}`);
+				return dropdown
+					.addOptions(SIGN_KINDS)
+					.setValue(row.kind)
+					.setDisabled(!unlocked)
+					.onChange(async (kind) => {
+						// Only the new row refuses a kind, while it has no sign the table takes; it keeps the kind.
+						if (offer({ ...rowNow(), kind: kind as ActionKind })) {
+							await this.plugin.saveData(this.plugin.data);
+						}
+					});
+			})
+			.addText((text) => {
+				text.inputEl.addClass("tagged-sync-sign-tag");
+				text.inputEl.setAttribute("aria-label", `Tag of ${label}`);
+				return text
+					.setPlaceholder("Tag (optional)")
+					.setValue(row.tag ?? "")
+					.setDisabled(!unlocked)
+					.onChange((typed) => {
+						if (offer({ ...rowNow(), tag: signTag(typed) })) {
+							this.persistTyped();
+						}
+					});
+			})
+			.addExtraButton((button) => {
+				moveUp = button
+					.setIcon("arrow-up")
+					.setTooltip("Move up")
+					.setDisabled(!unlocked || index === 0 || index >= table.length)
+					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index - 1)));
+			})
+			.addExtraButton((button) => {
+				this.signRowDowns[index] = button
+					.setIcon("arrow-down")
+					.setTooltip("Move down")
+					.setDisabled(!unlocked || index >= table.length - 1)
+					.onClick(() => replace(swapped(this.plugin.data.signTable, index, index + 1)));
+			})
+			.addExtraButton((button) =>
+				button
+					.setIcon("x")
+					.setTooltip("Remove sign")
+					.setDisabled(!unlocked)
+					.onClick(async () => {
+						if (index < this.plugin.data.signTable.length) {
+							await replace(this.plugin.data.signTable.filter((_, at) => at !== index));
+						} else {
+							this.newSignRow = false;
+							this.update();
+						}
+					}),
+			);
+	}
+
+	/** What the selected backend says about keeping the signs; the sync asks the adapter that runs, which may be a fallback. */
+	private keepsSigns(): SignKeeping {
+		return selectedKeepsSigns(this.plugin.data.ocrBackend, this.plugin.data.llmProviders);
 	}
 
 	/** The status row's buttons. Every one that changes the licence ends in `update()`: the "(Pro)" names everywhere depend on it. */
@@ -1252,6 +1635,12 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				mappedTagCount: Object.keys(this.plugin.data.tagFolderMap).length,
 				zotero: zoteroDiagnosticsLine(this.plugin.data.zotero, this.plugin.entitlement(), linkedDocumentIds(this.plugin.data.zoteroLinks).length),
 				readwise: readwiseDiagnosticsLine(this.plugin.data, this.plugin.entitlement(), this.plugin.readwiseLastCheck, () => this.plugin.readwiseToken()),
+				actions: {
+					switchOn: this.plugin.data.actions,
+					allowed: actionsAllowed(this.plugin.entitlement()),
+					signRows: this.plugin.data.signTable.length,
+					keepsSigns: this.keepsSigns(),
+				},
 				lastSyncAt: this.plugin.data.lastSyncAt,
 				lastSyncError: this.plugin.lastSyncError,
 			}),
@@ -1333,6 +1722,10 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 							this.plugin.data.ocrBackend = defaultOcrBackend(visionPlatformSupported());
 							await this.plugin.saveData(this.plugin.data);
 							this.update();
+						},
+						// The page is drawn again only when the notice is out of date: a download tick redraws the card often.
+						redrawn: () => {
+							if (this.keepsSigns() !== this.shownSignKeeping) this.update();
 						},
 					});
 				}),

@@ -134,6 +134,10 @@
 			"lines": 0,
 			"branches": 0
 		},
+		"src/levenshtein.ts": {
+			"lines": 0,
+			"branches": 2
+		},
 		"src/licence-check.ts": {
 			"lines": 1,
 			"branches": 2
@@ -428,7 +432,7 @@
 		},
 		"src/vision-ocr-backend.ts": {
 			"lines": 0,
-			"branches": 6
+			"branches": 4
 		},
 		"src/vision-ocr-runtime.ts": {
 			"lines": 30,

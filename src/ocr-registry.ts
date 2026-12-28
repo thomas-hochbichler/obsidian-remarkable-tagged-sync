@@ -1,5 +1,5 @@
 import type { OcrBackend as OcrBackendId } from "./note-builder";
-import type { OcrBackend as OcrBackendAdapter } from "./ocr-backend";
+import type { OcrBackend as OcrBackendAdapter, SignKeeping } from "./ocr-backend";
 
 /**
  * One backend's own persisted settings, stored in `data.json` under the backend's id. Deliberately
@@ -20,6 +20,11 @@ export interface BackendSettingsContext {
 	 * then on writes notes without a transcript until they work out what to change it to.
 	 */
 	selectDefaultBackend(): Promise<void>;
+	/**
+	 * Tells the tab that these rows drew themselves again after a change of their own, so a row elsewhere
+	 * that reads this backend's settings and the disk -- the notice under the Actions switch -- can catch up.
+	 */
+	redrawn?(): void;
 }
 
 /** Context for building an adapter, for the rare backend whose refusal has something to say. */
@@ -80,6 +85,13 @@ export interface OcrBackendEntry {
 	 * field is for.
 	 */
 	readonly needsBackgroundConsent: boolean;
+	/**
+	 * Whether the adapter this entry builds keeps the signs Actions reads, for the settings notice and
+	 * "Copy diagnostics", which must not build an adapter to ask it. A function of the backend's blob
+	 * because the managed model's answer is the model it runs, which the user picks. The adapter declares
+	 * the same value about itself; the sync asks the adapter, which may be a fallback.
+	 */
+	keepsSigns(settings: BackendSettings): SignKeeping;
 	/**
 	 * Replacement dropdown text when this backend cannot run on this machine, or null when it can.
 	 * A backend that can never be unavailable omits this.
@@ -172,6 +184,16 @@ export function ocrBackendEntries(): OcrBackendEntry[] {
 
 export function ocrBackendEntry(id: OcrBackendId): OcrBackendEntry | null {
 	return entries.get(id) ?? null;
+}
+
+/**
+ * What the selected backend says about keeping the signs Actions reads, asked with its own blob and
+ * without building it -- for the settings notice and "Copy diagnostics". An id no build registers runs
+ * nothing, so it keeps nothing.
+ */
+export function selectedKeepsSigns(id: OcrBackendId, blobs: Readonly<Record<string, BackendSettings>>): SignKeeping {
+	const entry = entries.get(id);
+	return entry === undefined ? "none" : entry.keepsSigns(blobs[id] ?? {});
 }
 
 /**

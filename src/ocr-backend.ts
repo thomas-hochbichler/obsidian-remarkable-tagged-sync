@@ -1,3 +1,4 @@
+import { withoutCrossedDots } from "./crossed-dots";
 import type { OcrBackend as OcrBackendId, OcrStatus } from "./note-builder";
 import { rasterizePage } from "./page-rasterizer";
 import { encodeGrayscalePng } from "./png-encoder";
@@ -126,6 +127,31 @@ export function unitStatus(pages: OcrPageResult[]): OcrStatus {
 export type OcrFraming = "page" | "note" | "added-page";
 
 /**
+ * What a run asks of a reading beyond its framing.
+ *
+ * Not part of an adapter's `fingerprint`, on purpose: turning Actions on must not make any stored page
+ * count as changed (Actions spec, ticket 04), so a page read before keeps its text.
+ */
+export interface RecognizeOptions {
+	/** Actions is on and allowed: a `page` is read with the sign-keeping prompt (`transcriptionPrompt`). */
+	actions?: boolean;
+	/**
+	 * The signs of the user's sign table that the measured list does not name (`addedSigns`), in table
+	 * order: the Actions prompt names them after it. Absent for the default table.
+	 */
+	signs?: readonly string[];
+}
+
+/**
+ * Whether a reader keeps the bullet-journal signs Actions reads (Actions spec ticket 10).
+ *
+ * `measured`: kept on ticket 01's invented test pages -- the managed Qwen3-VL-8B. `unmeasured`: it
+ * depends on the model the user names, on their own server or at a cloud provider. `none`: measured to
+ * lose them (Apple Vision, the smaller managed models) or reads nothing at all; Actions does not run.
+ */
+export type SignKeeping = "measured" | "unmeasured" | "none";
+
+/**
  * Quiet space around a margin note sent to a model. Qwen2.5-VL-7B read the reference set's line crops
  * at 18.0 % median CER tight and 8.4 % with it.
  *
@@ -135,9 +161,13 @@ export type OcrFraming = "page" | "note" | "added-page";
  */
 export const NOTE_PADDING_PX = 40;
 
-/** A scene as the PNG a backend sends: a page sized to its ink, a note with quiet space around it. */
-export function ocrImage(scene: RmPage, framing: OcrFraming = "page"): Uint8Array {
-	return encodeGrayscalePng(rasterizePage(scene, framing === "note" ? { paddingPx: NOTE_PADDING_PX } : undefined));
+/**
+ * A scene as the PNG a backend sends: a page sized to its ink, a note with quiet space around it. A page
+ * read for Actions goes without the dots its crosses were drawn over (`withoutCrossedDots`).
+ */
+export function ocrImage(scene: RmPage, framing: OcrFraming = "page", options: RecognizeOptions = {}): Uint8Array {
+	const drawn = framing === "page" && options.actions === true ? withoutCrossedDots(scene) : scene;
+	return encodeGrayscalePng(rasterizePage(drawn, framing === "note" ? { paddingPx: NOTE_PADDING_PX } : undefined));
 }
 
 /**
@@ -155,6 +185,11 @@ export interface OcrBackend {
 	 * provider that fell back to a free backend, or one that can't run here at all, reports honestly.
 	 */
 	readonly metered: boolean;
+	/**
+	 * Whether this adapter keeps the signs Actions reads. Declared per adapter for the same reason
+	 * `metered` is, never derived from `id`: the managed model's answer is the model it runs.
+	 */
+	readonly keepsSigns: SignKeeping;
 	/**
 	 * Everything about this adapter that changes how a page reads, as one opaque string: the backend,
 	 * the model, and the endpoint it reaches them at. The per-page transcript store keys on it, so a
@@ -184,7 +219,8 @@ export interface OcrBackend {
 	 * when a single page is done simply never calls it, leaving the caller to count the whole unit at
 	 * its end.
 	 *
-	 * `framing` says what the scenes are; see {@link OcrFraming}. Omitted, they are pages.
+	 * `framing` says what the scenes are; see {@link OcrFraming}. Omitted, they are pages. `options` is
+	 * what the run asks beyond that; see {@link RecognizeOptions}. A reader with no prompt ignores it.
 	 */
-	recognize(pages: RmPage[], onPage?: () => void, framing?: OcrFraming): Promise<OcrResult>;
+	recognize(pages: RmPage[], onPage?: () => void, framing?: OcrFraming, options?: RecognizeOptions): Promise<OcrResult>;
 }

@@ -3,13 +3,14 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "../tests/stubs/fake-obsidian";
+import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
 import { MODEL_GENERATIONS } from "./local-model-artefacts";
 import { isLocalModelBusy, pageArgs } from "./local-ocr-runtime";
 import { writeLock } from "./local-model-runtime";
 import type { LocalModelPaths } from "./local-model-store";
 import { classifyRun, type FinishedRun, LocalOcrBackend, type LocalPageOutcome } from "./local-ocr-backend";
 import { ENOUGH_PAGES_TO_MEASURE, readLocalModelSettings } from "./local-model-settings";
-import { NOTE_TRANSCRIPTION_PROMPT, TRANSCRIPTION_PROMPT } from "./llm-transcript";
+import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, TRANSCRIPTION_PROMPT } from "./llm-transcript";
 import { ocrImage } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
 
@@ -52,7 +53,7 @@ describe("LocalOcrBackend", () => {
 	it("reads a margin note as a note: with quiet space around the ink, and the note prompt", async () => {
 		const { backend, runPage } = backendOver([textOutcome("Nachfragen")]);
 		await backend.recognize([page()], undefined, "note");
-		expect(runPage).toHaveBeenCalledWith(ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT);
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT, false);
 	});
 
 	/** A note goes alone, so the page index is always 1 -- which named the wrong page of the PDF. */
@@ -65,7 +66,74 @@ describe("LocalOcrBackend", () => {
 	it("reads a page with the page prompt, as before", async () => {
 		const { backend, runPage } = backendOver([textOutcome("text")]);
 		await backend.recognize([page()]);
-		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), TRANSCRIPTION_PROMPT);
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), TRANSCRIPTION_PROMPT, false);
+	});
+
+	it("reads a page with the Actions prompt when the run asks for it", async () => {
+		const { backend, runPage } = backendOver([textOutcome("• Fundament ausmessen")]);
+		await backend.recognize([page()], undefined, "page", { actions: true });
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT, true);
+	});
+
+	// Both go on to Zotero and Readwise and are read as with Actions off, so the run must be the same too.
+	it("runs an added page or a margin note as without Actions, even when the run asks for them", async () => {
+		const { backend, runPage } = backendOver([textOutcome("text"), textOutcome("text")]);
+		await backend.recognize([page()], undefined, "added-page", { actions: true });
+		await backend.recognize([page()], undefined, "note", { actions: true });
+		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(page(), "added-page"), TRANSCRIPTION_PROMPT, false);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT, false);
+	});
+
+	it("shows the model a crossed-out dot as a cross alone when the run asks for Actions, and as drawn otherwise", async () => {
+		const { backend, runPage } = backendOver([textOutcome("X text"), textOutcome("text"), textOutcome("text")]);
+		const drawn = pageOf(DOT, FALLING, RISING, WORDS);
+		await backend.recognize([drawn], undefined, "page", { actions: true });
+		await backend.recognize([drawn]);
+		await backend.recognize([drawn], undefined, "added-page", { actions: true });
+		expect(ocrImage(drawn)).not.toEqual(ocrImage(pageOf(FALLING, RISING, WORDS)));
+		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(pageOf(FALLING, RISING, WORDS)), ACTIONS_TRANSCRIPTION_PROMPT, true);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
+		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
+	});
+
+	// Handwriting with a second loop in its a: the 8B read "agenda" as "@gnula" and "action" as "@action".
+	it("reads a page again without @ when a line holds one before a small letter, and takes only the words it now reads with an a", async () => {
+		const { backend, runPage } = backendOver([
+			textOutcome("• @Anna Angebot\n• send the @gnula to Nora\n• test new @action feature"),
+			textOutcome("• C Anna Angebot\n• send the agenda to Nora\n• test new action feature"),
+		]);
+		const result = await backend.recognize([page()], undefined, "page", { actions: true });
+		expect(result.text).toBe("• @Anna Angebot\n• send the agenda to Nora\n• test new action feature");
+		expect(runPage).toHaveBeenCalledTimes(2);
+		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT, true);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT, true, true);
+	});
+
+	it("keeps an @ the second reading gives no a for, or cannot be laid beside", async () => {
+		const read = async (first: string, second: string) => (await backendOver([textOutcome(first), textOutcome(second)]).backend.recognize([page()])).text;
+		expect(await read("call Ben @home", "call Ben home")).toBe("call Ben @home");
+		expect(await read("ask for @design\ntest @action", "ask for a design\ntest action")).toBe("ask for @design\ntest action");
+		expect(await read("test @action\nend", "test action")).toBe("test @action\nend");
+	});
+
+	it("reads a page once when its @ stands before a name, at the start of a line or inside a word", async () => {
+		const { backend, runPage } = backendOver([textOutcome("@anna: Angebot\nask @Ben\n  @lena\nmail an@example.org")]);
+		expect((await backend.recognize([page()])).text).toBe("@anna: Angebot\nask @Ben\n  @lena\nmail an@example.org");
+		expect(runPage).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the first reading when the second fails", async () => {
+		const { backend } = backendOver([textOutcome("test @action"), { kind: "page-failed", message: "exit 1" }]);
+		const result = await backend.recognize([page()]);
+		expect(result).toMatchObject({ status: "ok", text: "test @action" });
+		expect(result.warnings).toBeUndefined();
+	});
+
+	it("reads a page once with a model whose @ was not measured", async () => {
+		const runPage = vi.fn(async () => textOutcome("test @action"));
+		const backend = new LocalOcrBackend({ runPage, settings: {}, generation: { ...MODEL_GENERATIONS[0], spacedAtToken: null } });
+		expect((await backend.recognize([page()])).text).toBe("test @action");
+		expect(runPage).toHaveBeenCalledTimes(1);
 	});
 
 	it("names the model generation it runs for the diagnostics", () => {
@@ -365,6 +433,19 @@ describe("pageArgs", () => {
 		expect(args.filter((a) => a === "--image")).toHaveLength(1);
 		expect(args[args.indexOf("--temp") + 1]).toBe("0");
 		expect(args[args.indexOf("--seed") + 1]).toBe("42");
+	});
+
+	// The accuracy on the model card was measured without the penalty, so a read without Actions must not get it.
+	it("asks for less repetition only when the page is read for its signs", () => {
+		const signs = pageArgs(paths, "/tmp/page.png", withContext, ACTIONS_TRANSCRIPTION_PROMPT, true);
+		expect(signs[signs.indexOf("--presence-penalty") + 1]).toBe("1.5");
+		expect(pageArgs(paths, "/tmp/page.png", withContext, TRANSCRIPTION_PROMPT)).not.toContain("--presence-penalty");
+	});
+
+	it("rules out an @ after a space only when asked to, with the generation's own token", () => {
+		const without = pageArgs(paths, "/tmp/page.png", { ...withContext, spacedAtToken: 569 }, TRANSCRIPTION_PROMPT, false, true);
+		expect(without[without.indexOf("--logit-bias") + 1]).toBe("569-100");
+		expect(pageArgs(paths, "/tmp/page.png", { ...withContext, spacedAtToken: 569 }, TRANSCRIPTION_PROMPT)).not.toContain("--logit-bias");
 	});
 
 	// #218: Qwen2.5-VL's vision encoder on Metal (M5 Max, macOS 27) reads every page as "@@@@".

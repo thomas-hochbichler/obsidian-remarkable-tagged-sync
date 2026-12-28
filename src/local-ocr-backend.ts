@@ -6,8 +6,9 @@
 import { splitAtTypedText, transcriptionPrompt } from "./llm-transcript";
 import type { ModelGeneration } from "./local-model-artefacts";
 import { recordPageDuration, startTimingsFor } from "./local-model-settings";
+import { holdsDoubtfulAt, withoutMisreadAt } from "./misread-at";
 import type { BackendSettings } from "./ocr-registry";
-import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, unitStatus } from "./ocr-backend";
+import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, type RecognizeOptions, type SignKeeping, unitStatus } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
 
 /**
@@ -23,8 +24,12 @@ export type LocalPageOutcome =
 	/** The runtime cannot run here at all: spawn failure, immediate exit, a missing DLL, a deleted binary. */
 	| { kind: "runtime-broken"; message: string };
 
-/** Runs one page image through the model with the given prompt. Never throws -- every failure is one of the outcomes. */
-export type LocalPageRunner = (image: Uint8Array, prompt: string) => Promise<LocalPageOutcome>;
+/**
+ * Runs one page image through the model with the given prompt; `signs` when the page is read for Actions
+ * (`pageArgs`), `withoutAt` to rule out an @ after a space (`misread-at.ts`). Never throws -- every
+ * failure is one of the outcomes.
+ */
+export type LocalPageRunner = (image: Uint8Array, prompt: string, signs: boolean, withoutAt?: boolean) => Promise<LocalPageOutcome>;
 
 /** What one finished `llama-mtmd-cli` process left behind, as {@link classifyRun} needs to read it. */
 export interface FinishedRun {
@@ -103,6 +108,8 @@ export class LocalOcrBackend implements OcrBackend {
 	 * newer model -- a constant would have gone on claiming the old model's transcripts were current.
 	 */
 	readonly fingerprint: string;
+	/** The chosen generation's own answer: only the 8B was measured to keep the signs. */
+	readonly keepsSigns: SignKeeping;
 	/** The generation's own name, as the settings card shows it. */
 	readonly model: string;
 	/** Read for one thing only: whether this model wants a very tall page cut before it sees it. */
@@ -121,12 +128,13 @@ export class LocalOcrBackend implements OcrBackend {
 		this.generation = options.generation;
 		this.fingerprint = `local:${options.generation.artefacts[0].sha256}`;
 		this.model = options.generation.label;
+		this.keepsSigns = options.generation.keepsSigns;
 		this.runPage = options.runPage;
 		this.settings = options.settings;
 		this.onRuntimeFailure = options.onRuntimeFailure ?? (() => undefined);
 	}
 
-	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page"): Promise<OcrResult> {
+	async recognize(pages: RmPage[], onPage?: () => void, framing: OcrFraming = "page", options?: RecognizeOptions): Promise<OcrResult> {
 		if (pages.length === 0) return SKIPPED;
 		// Case 1, remembered: without this it is 39 more pages of fans for 39 identical failures.
 		// `retryable` here too: every digest after the first one in the run gets this answer, and
@@ -150,7 +158,8 @@ export class LocalOcrBackend implements OcrBackend {
 					read.push(part.text);
 					continue;
 				}
-				const outcome = await this.runPage(ocrImage(part.scene, framing), transcriptionPrompt(framing));
+				const asked = [ocrImage(part.scene, framing, options), transcriptionPrompt(framing, options), framing === "page" && options?.actions === true] as const;
+				const outcome = await this.runPage(...asked);
 
 				if (outcome.kind === "runtime-broken") {
 					this.runtimeBroken = true;
@@ -179,7 +188,14 @@ export class LocalOcrBackend implements OcrBackend {
 					startTimingsFor(this.settings, this.generation.dir);
 					recordPageDuration(this.settings, outcome.durationMs);
 				}
-				if (outcome.text.trim() !== "") read.push(outcome.text.trim());
+				let text = outcome.text.trim();
+				if (this.generation.spacedAtToken !== null && holdsDoubtfulAt(text)) {
+					// The first reading stands when the second fails, whatever the reason: a runtime that broke
+					// says so on the next page.
+					const second = await this.runPage(...asked, true);
+					if (second.kind === "text") text = withoutMisreadAt(text, second.text.trim());
+				}
+				if (text !== "") read.push(text);
 			}
 
 			// A page that failed is still a page that is over, so the bar moves on it too -- once per

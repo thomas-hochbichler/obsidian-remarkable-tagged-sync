@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OcrBackend } from "./ocr-backend";
 import type { OcrBackendEntry } from "./ocr-registry";
-import { reTranscribeConfirmation, reTranscribeIsUseful, reTranscribeNoteConfirmation, reTranscribeNoteNotice, unreadPagesSentence } from "./re-transcribe-prompt";
+import { actionsReReadConfirmation, reTranscribeConfirmation, reTranscribeIsUseful, reTranscribeNoteConfirmation, reTranscribeNoteNotice, unreadPagesSentence } from "./re-transcribe-prompt";
 import type { ReTranscribeNoteOutcome } from "./sync-engine";
 import { UnavailableOcrBackend } from "./vision-ocr-backend";
 
@@ -9,7 +9,7 @@ import { UnavailableOcrBackend } from "./vision-ocr-backend";
 // other half: that the shipped command asks these and does what the answers say.
 
 const backend = (id: string, metered = false): OcrBackend =>
-	({ id, metered, fingerprint: "test-backend", recognize: async () => ({ status: "ok", pages: null, text: "", confidence: null }) }) as OcrBackend;
+	({ id, metered, keepsSigns: "none", fingerprint: "test-backend", recognize: async () => ({ status: "ok", pages: null, text: "", confidence: null }) }) as OcrBackend;
 
 /** A registry entry that either declares a gap on this machine, or does not. */
 const entry = (id: string, unavailable: string | null = null): OcrBackendEntry =>
@@ -115,11 +115,24 @@ describe("reTranscribeConfirmation", () => {
 	});
 });
 
+// Actions spec ticket 11. `settings-tab.test.ts` is the other half: that switching Actions on asks it.
+describe("actionsReReadConfirmation", () => {
+	it("names one page as one, the API quota on a metered backend, and the backend's own time", () => {
+		expect(actionsReReadConfirmation({ pageCount: 1, backendId: "anthropic", metered: true, timeCaveat: " and takes about 15 seconds on this machine" })).toBe(
+			"Read about 1 handwritten page already in your vault again, so its tasks are listed under Actions? " +
+				'The "anthropic" backend reads it and takes about 15 seconds on this machine. This uses your API quota. ' +
+				"Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. " +
+				"Without it, only new and changed pages get tasks. " +
+				'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.',
+		);
+	});
+});
+
 // The one-note command's own strings. `re-transcribe.test.ts` is the other half: that the shipped
 // command assembles these and shows them.
 
 describe("reTranscribeNoteConfirmation", () => {
-	const clean = { noteName: "Meeting 12.3", pageCount: 47, backendId: "anthropic", metered: false, handEdited: false };
+	const clean = { noteName: "Meeting 12.3", pageCount: 47, backendId: "anthropic", metered: false, handEdited: false, rewritesActions: false };
 
 	it("asks nothing where there is nothing to ask", () => {
 		// The ordinary case, and the reason there is no standing confirmation: a free backend on a note
@@ -146,6 +159,15 @@ describe("reTranscribeNoteConfirmation", () => {
 		// A free backend spends nothing, and a cost warning here would teach the reader to skip the one
 		// that means it.
 		expect(said).not.toMatch(/quota|API/i);
+		expect(said).not.toContain("Actions");
+	});
+
+	// Actions spec ticket 11: the run writes the Actions block as a sync does, so a hand edit there goes too.
+	it("says the Actions list is rewritten too, with ticks kept, where the run rewrites it", () => {
+		expect(reTranscribeNoteConfirmation({ ...clean, handEdited: true, rewritesActions: true })).toBe(
+			'You have corrected the transcript in "Meeting 12.3" by hand. Re-transcribing replaces it, and those words cannot be brought back. ' +
+				"It also rewrites the Actions list; ticked tasks stay ticked.",
+		);
 	});
 
 	it("puts both facts in one dialog, the one that cannot be undone first", () => {

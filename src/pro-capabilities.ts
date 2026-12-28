@@ -1,4 +1,6 @@
+import { actionsAllowed, actionsOn } from "./actions";
 import { frontmatterAllowed } from "./frontmatter";
+import { TRANSCRIPTION_PROMPT, transcriptionPrompt } from "./llm-transcript";
 import type { Entitlement } from "./licence-state";
 import { isGated } from "./ocr-resolution";
 import { ocrBackendEntries } from "./ocr-registry";
@@ -239,6 +241,26 @@ const READWISE_CAPABILITY: ProCapability = {
 };
 
 /**
+ * Actions (Actions spec, ticket 04): the sign-keeping prompt and the Actions block in a page note. One
+ * capability, because the two are one switch: without the prompt the signs are not in the transcript,
+ * and without the block nothing reads them.
+ *
+ * `run` drives the effect rather than the predicate: with the switch on, a handwritten page is either
+ * read with the extended prompt or with today's, word for word -- and today's is the free behaviour.
+ */
+const ACTIONS_CAPABILITY: ProCapability = {
+	id: "actions",
+	label: "Actions: the tasks you marked with a sign on a handwritten page, listed in its note after the transcript",
+	locked: (entitlement) => !actionsAllowed(entitlement),
+	// The sync goes on as before -- today's prompt, no block -- and the settings switch says "(Pro)".
+	whenLocked: "falls-back-to-free",
+	enforcedAt: {
+		site: "src/actions.ts actionsOn, called from src/main.ts runSyncNow (the prompt and the block), and actionsAllowed, called from src/settings-tab.ts proGroup",
+		run: (entitlement) => (transcriptionPrompt("page", { actions: actionsOn(true, entitlement) }) === TRANSCRIPTION_PROMPT ? "falls-back-to-free" : "allowed"),
+	},
+};
+
+/**
  * Every gated capability this build ships.
  *
  * The `filter` is the single most important line here. The obvious form --
@@ -249,7 +271,7 @@ export function proCapabilities(): ProCapability[] {
 	const backends = ocrBackendEntries()
 		.filter((entry) => BACKEND_TIER[entry.id]?.paid)
 		.map(backendCapability);
-	return [...backends, TAG_MAPPING_CAPABILITY, SSH_TRANSPORT_CAPABILITY, FRONTMATTER_CAPABILITY, ZOTERO_CAPABILITY, READWISE_CAPABILITY];
+	return [...backends, TAG_MAPPING_CAPABILITY, SSH_TRANSPORT_CAPABILITY, FRONTMATTER_CAPABILITY, ZOTERO_CAPABILITY, READWISE_CAPABILITY, ACTIONS_CAPABILITY];
 }
 
 /**
@@ -292,6 +314,10 @@ export const TIER_READERS: Record<string, { readonly reads: number; readonly why
 	"src/readwise-push.ts": {
 		reads: 1,
 		why: "`readwiseProAllowed`, the Readwise push gate. A gate, and it is in the list -- `readwiseRecordingOn` in the same file asks it for both the record and the push.",
+	},
+	"src/actions.ts": {
+		reads: 1,
+		why: "`actionsAllowed`, the Actions gate. A gate, and it is in the list -- `main.ts` and the settings tab ask it through `actionsOn` and `actionsAllowed` rather than reading the tier themselves.",
 	},
 	"src/settings-tab.ts": {
 		reads: 4,

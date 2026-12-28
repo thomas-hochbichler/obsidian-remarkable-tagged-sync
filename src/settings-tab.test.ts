@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../tests/stubs/fake-clock";
 import {
+	type AbstractInputSuggest,
 	type ButtonComponent,
 	createFragment,
 	type DropdownComponent,
 	FakeApp,
 	type FakeEl,
+	modalLog,
 	Platform,
 	type PluginSettingTab,
 	renderSettingTab,
 	type SecretComponent,
 	Setting,
+	suggestOn,
+	takeModals,
 	takeNotices,
 	takeSettings,
 	type TextComponent,
@@ -32,6 +36,7 @@ import { DeviceUnreachableError } from "./ssh-connection";
 import { NOT_CONNECTED_NOTICE } from "./sync-guards";
 import { PairingRefusedError } from "./ssh-pairing";
 import { BACKGROUND_CONSENT_NAME, type OcrBackendEntry, ocrBackendEntries, registerOcrBackend } from "./ocr-registry";
+import type { SignKeeping } from "./ocr-backend";
 import { tokenFingerprint } from "./readwise-push";
 
 // Gap G28 -- the settings tab. `main.ts` and `local-register.ts` are the only files that construct a
@@ -100,7 +105,9 @@ vi.stubGlobal("window", {
 	clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
 });
 const copied: string[] = [];
-vi.stubGlobal("navigator", { clipboard: { writeText: async (text: string) => void copied.push(text) } });
+// `languages` is what the "Date order" row reads the system's order from; a test sets its own.
+const browser = { clipboard: { writeText: async (text: string) => void copied.push(text) }, languages: ["en-US"] };
+vi.stubGlobal("navigator", browser);
 
 // --- test backends ------------------------------------------------------------------------------
 //
@@ -116,6 +123,7 @@ function testBackend(id: string, extra: Partial<OcrBackendEntry> = {}): OcrBacke
 		metered: false,
 		requiresLicence: false,
 		needsBackgroundConsent: false,
+		keepsSigns: () => "none",
 		create: () => null,
 		...extra,
 	} as OcrBackendEntry;
@@ -151,6 +159,39 @@ registerOcrBackend(
 		},
 	}),
 );
+/** Keeps the signs Actions reads with one model of its blob and not with another, as the managed model does. */
+registerOcrBackend(testBackend("test-signs", { keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none") }));
+/** The same, with the model picked in its own rows, as the managed model's card does: saved, then drawn again. */
+registerOcrBackend(
+	testBackend("test-signs-card", {
+		keepsSigns: (settings) => (settings.model === "8b" ? "measured" : "none"),
+		renderSettings: (containerEl, ctx) => {
+			const host = (containerEl as unknown as FakeEl).createDiv();
+			const drawCard = (): void => {
+				host.empty();
+				new Setting(host).setName("Model").addDropdown((dropdown) =>
+					dropdown
+						.addOptions({ "8b": "8B", "2b": "2B" })
+						.setValue(String(ctx.settings.model))
+						.onChange(async (value) => {
+							ctx.settings.model = value;
+							await ctx.save();
+							drawCard();
+							ctx.redrawn?.();
+						}),
+				);
+			};
+			drawCard();
+		},
+	}),
+);
+/** Runs here and reads pages, keeping the signs or not, as the adapter a run would get. */
+function readingBackend(id: string, keepsSigns: SignKeeping): OcrBackendEntry {
+	const adapter = { id, metered: false, keepsSigns, fingerprint: id, recognize: async () => ({ status: "skipped", pages: [], text: "", confidence: null }) };
+	return testBackend(id, { keepsSigns: () => keepsSigns, create: () => adapter as never });
+}
+registerOcrBackend(readingBackend("test-reads", "unmeasured"));
+registerOcrBackend(readingBackend("test-reads-none", "none"));
 /** Declares the need and forgets the accessors -- the half-declared pair, from the tab's side. */
 registerOcrBackend(testBackend("test-half-consent", { needsBackgroundConsent: true }));
 /** Its rows cannot be drawn. */
@@ -2411,12 +2452,176 @@ describe("the Tagged Sync Pro section", () => {
 		expect(rowsOf(free.tab, "Tagged Sync Pro")).toEqual([
 			{ name: "Not active", kind: "render", shown: true },
 			{ name: "Licence key", kind: "render", shown: true },
+			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
+			{ name: "Not available with your backend", kind: "text", shown: true },
+			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
+			{ name: "Actions heading (Pro)", kind: "render", shown: true },
+			{ name: "Sign table (Pro)", kind: "render", shown: true },
+			{ name: "Sign 1", kind: "render", shown: true },
+			{ name: "Sign 2", kind: "render", shown: true },
+			{ name: "Sign 3", kind: "render", shown: true },
 		]);
 		expect(itemsOf(free.tab, "Tagged Sync Pro")[1]).toMatchObject({ desc: `Paste the key from your purchase page. ${MONEY_BACK_MESSAGE}`, aliases: ["license"] });
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
 
 		const bought = await tabWith({ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS) } });
-		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual(["Active"]);
+		expect(rowsOf(bought.tab, "Tagged Sync Pro").map((item) => item.name)).toEqual([
+			"Active",
+			"Actions",
+			"Not available with your backend",
+			"Date order",
+			"Actions heading",
+			"Sign table",
+			"Sign 1",
+			"Sign 2",
+			"Sign 3",
+		]);
+	});
+
+	// Under the switch and shut to a free vault like it. "Automatic" names the order it found: the region's
+	// when the system's language list carries one, else the language's, and then it says so.
+	it("offers the date order under the Actions switch, shut to a free vault, with the order it finds on the system", async () => {
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } };
+		const question = "How to read a date like 5/1, when both numbers could be the month.";
+		try {
+			browser.languages = ["en", "en-AT"];
+			const austria = draw((await tabWith(trial)).tab);
+			expect(dropdown(austria, "Date order")).toMatchObject({ disabled: false, value: "automatic" });
+			expect(dropdown(austria, "Date order").options).toEqual({ automatic: "Automatic", "day-first": "Day first", "month-first": "Month first" });
+			expect(row(austria, "Date order").desc).toBe(`${question} Automatic takes the order from your system: day first.`);
+
+			browser.languages = ["en-US"];
+			expect(row(draw((await tabWith(trial)).tab), "Date order").desc).toBe(`${question} Automatic takes the order from your system: month first.`);
+
+			browser.languages = ["en"];
+			expect(row(draw((await tabWith(trial)).tab), "Date order").desc).toBe(
+				`${question} Automatic takes the order from your system: month first. Your system shows only its language here, not its region.`,
+			);
+
+			expect(dropdown(draw((await tabWith()).tab), "Date order (Pro)")).toMatchObject({ disabled: true, value: "automatic" });
+		} finally {
+			browser.languages = ["en-US"];
+		}
+	});
+
+	it("remembers the date order chosen", async () => {
+		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } });
+
+		dropdown(draw(tab), "Date order").pick("month-first");
+		await settle();
+
+		expect(plugin.data.dateOrder).toBe("month-first");
+		expect((plugin.saves.at(-1) as { dateOrder: string }).dateOrder).toBe("month-first");
+	});
+
+	// Shown and disabled to a free vault rather than hidden, like Frontmatter properties: a feature a
+	// free user cannot see is one they cannot decide to buy.
+	it("offers Actions off by default, shut with its sentence to a free vault and open to a trial", async () => {
+		const free = draw((await tabWith()).tab);
+		expect(toggle(free, "Actions (Pro)")).toMatchObject({ disabled: true, value: false });
+		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page in its note, under the transcript, by signs you choose.");
+
+		const trial = draw((await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } })).tab);
+		expect(toggle(trial, "Actions")).toMatchObject({ disabled: false, value: false });
+		// What it does, and nothing about when: the question asked on switching it on says that (ticket 11).
+		expect(row(trial, "Actions").desc).toBe(
+			"Lists the tasks you marked on a handwritten page in its note, under the transcript, by the signs in the sign table below.",
+		);
+	});
+
+	// Actions spec ticket 10: one notice per value of the selected backend, asked with its own settings, and
+	// the same accuracy sentence under each. Shown to a free vault too: it says what Pro would do here.
+	it("says under the Actions switch how far Actions goes with the selected backend, with the accuracy sentence under each", async () => {
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } };
+		const accuracy =
+			"Handwriting recognition can misread a sign or a word, so check the items against the page. " +
+			"On invented test pages, the downloaded Qwen3-VL-8B model read 61 of 61 lines as the right kind (open task, done, no item).";
+		const under = async (saved: Record<string, unknown>, switchName = "Actions") => {
+			const items = itemsOf((await tabWith(saved)).tab, "Tagged Sync Pro");
+			const notice = items[items.findIndex((item) => item.name === switchName) + 1];
+			return { name: notice.name, kind: rowsIn([notice])[0].kind, desc: notice.desc };
+		};
+
+		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toEqual({
+			name: "Measured with your backend",
+			kind: "text",
+			desc: `Your backend is the downloaded Qwen3-VL-8B model, the one Actions was measured with. ${accuracy}`,
+		});
+		expect(await under({ ...trial, ocrBackend: "ollama" })).toEqual({
+			name: "Not measured with your backend",
+			kind: "text",
+			desc: `Actions works with your backend, but it was not measured: whether the signs are kept depends on the model you name. ${accuracy}`,
+		});
+		const none = {
+			name: "Not available with your backend",
+			kind: "text",
+			desc:
+				"Actions needs a backend that keeps the signs: the downloaded Qwen3-VL-8B model, your own server or a cloud provider. " +
+				`With this one, pages are read as before and no tasks are listed. ${accuracy}`,
+		};
+		expect(await under({ ...trial, ocrBackend: "vision" })).toEqual(none);
+		// The same backend with another model in its settings.
+		expect(await under({ ...trial, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "2b" } } })).toEqual(none);
+		expect(await under({ ocrBackend: "vision" }, "Actions (Pro)")).toEqual(none);
+	});
+
+	// Found by reading: the managed model's card saved a new pick and drew only itself, so the notice kept
+	// the old model's answer until the settings were opened again.
+	it("says it again under the Actions switch when the backend's own rows pick another model, without reopening the tab", async () => {
+		const { tab } = await tabWith({
+			licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) },
+			ocrBackend: "test-signs-card",
+			llmProviders: { "test-signs-card": { model: "8b" } },
+		});
+		const drawn = draw(tab);
+		// Read off the screen as it stands: the row right after the switch, whatever drew it last.
+		const seen = new Map(drawn.flatMap((item) => (item.kind === "row" ? [[item.setting.settingEl, item.setting] as const] : [])));
+		const actions = row(drawn, "Actions").setting.settingEl;
+		// The card draws itself again on a pick, so the dropdown to pick next is the newest one.
+		let model = dropdown(drawn, "Model");
+		const notice = (): string => {
+			for (const setting of takeSettings()) {
+				seen.set(setting.settingEl, setting);
+				if (setting.name === "Model") model = setting.dropdowns[0];
+			}
+			const group = actions.parentEl?.children ?? [];
+			return seen.get(group[group.indexOf(actions) + 1])?.name ?? "";
+		};
+		expect(notice()).toBe("Measured with your backend");
+
+		model.pick("2b");
+		await settle();
+		expect(notice()).toBe("Not available with your backend");
+
+		model.pick("8b");
+		await settle();
+		expect(notice()).toBe("Measured with your backend");
+	});
+
+	// The managed model's card draws itself again on every download tick; the page must not follow it
+	// while the notice still holds, or the reader's place and focus would go with each tick.
+	it("draws only the backend's own rows again when they redraw and the notice still holds", async () => {
+		const { tab } = await tabWith({
+			licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) },
+			ocrBackend: "test-signs-card",
+			llmProviders: { "test-signs-card": { model: "8b" } },
+		});
+		const model = dropdown(draw(tab), "Model");
+
+		model.pick("8b");
+		await settle();
+
+		expect(takeSettings().map((setting) => setting.name)).toEqual(["Model"]);
+	});
+
+	it("remembers Actions switched on", async () => {
+		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } });
+
+		toggle(draw(tab), "Actions").toggle(true);
+		await settle();
+
+		expect(plugin.data.actions).toBe(true);
+		expect((plugin.saves.at(-1) as { actions: boolean }).actions).toBe(true);
 	});
 
 	it("offers the trial once, to somebody who has never had one", async () => {
@@ -2652,6 +2857,32 @@ describe("help at the bottom", () => {
 		expect(copied[0]).toContain("test-plain");
 		expect(takeNotices()).toEqual(["Diagnostics copied to the clipboard."]);
 	});
+
+	// Actions spec ticket 10: the switch and its gate, the default table's three rows, and the selected
+	// backend's answer asked with its own settings -- the same answer the notice under the switch gives.
+	it("copies whether Actions is on, its sign rows and what the backend means for it", async () => {
+		const copy = async (saved: Record<string, unknown>) => {
+			const drawn = draw((await tabWith({ deviceToken: "d", ...saved })).tab);
+			await buttons(drawn, "Report a problem")[0].click();
+			await settle();
+			return copied.at(-1);
+		};
+
+		const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
+		expect(await copy({ ...trial, actions: true, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toContain(
+			"Actions: on\nSign rows: 3\nActions with this backend: measured",
+		);
+		expect(await copy({ actions: true, ocrBackend: "ollama" })).toContain("Actions: on, but Pro is not active\nSign rows: 3\nActions with this backend: not measured");
+		// The rows of the user's own table (ticket 08), not the default's.
+		const four = [
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "X", kind: "done", tag: null },
+			{ sign: "○", kind: "open", tag: "#event" },
+			{ sign: "!", kind: "open", tag: "#wichtig" },
+		];
+		expect(await copy({ actions: true, ocrBackend: "ollama", signTable: four })).toContain("Sign rows: 4");
+		takeNotices();
+	});
 });
 
 // Gap G37. The four sentences exist, are argued for at length in `licence-messages.ts`, and appear
@@ -2697,5 +2928,494 @@ describe("what the paste field says about each answer", () => {
 		// separate at all: for the stored state they are identical.
 		expect(await activateWith("withdrawn")).not.toContain(WRONG_KEY_MESSAGE);
 		expect(WITHDRAWN_KEY_MESSAGE).not.toContain("typo");
+	});
+});
+
+// Actions spec, ticket 08: the user's own notation, under the Actions switch and shut with it. Each row
+// of the table is a row of the screen: the sign (typed, or picked from the palette in its field's list),
+// the kind, the tag, and buttons to move or remove it. A refused edit is not saved and says why on its row.
+describe("the sign table and the Actions heading", () => {
+	const TRIAL = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() } };
+	const DEFAULT_TABLE = [
+		{ sign: "•", kind: "open", tag: null },
+		{ sign: "X", kind: "done", tag: null },
+		{ sign: "○", kind: "open", tag: "#event" },
+	];
+
+	/** One row of the table as drawn: what its sign field, kind dropdown and tag field hold. */
+	function signRows(drawn: Drawn[]): [string, string, string][] {
+		return section(drawn, "Tagged Sync Pro")
+			.filter((item): item is Extract<Drawn, { kind: "row" }> => item.kind === "row" && /^Sign \d+$/.test(item.name))
+			.map(({ setting }) => [setting.texts[0].value, setting.dropdowns[0].value, setting.texts[1].value]);
+	}
+	/** The parts of row `n`: the sign field and its list, the kind, the tag field, and up, down, remove. */
+	function signRow(drawn: Drawn[], n: number) {
+		const { setting, desc } = row(drawn, `Sign ${n}`);
+		const [kind] = setting.dropdowns;
+		const [sign, tag] = setting.texts;
+		const [up, down, remove] = setting.extraButtons;
+		const suggest = suggestOn(sign.inputEl) as AbstractInputSuggest<string>;
+		return {
+			setting,
+			desc: () => setting.desc || desc,
+			kind,
+			sign,
+			tag,
+			up,
+			down,
+			remove,
+			/** What the sign field's list offers while the field holds `query`. */
+			list: (query: string) => suggest.list(query),
+			/** The signs alone of that list. */
+			signs: async (query: string) => (await suggest.list(query)).map((entry) => entry.value),
+			pick: (sign: string) => suggest.pick(sign),
+		};
+	}
+
+	it("shows the default table, and saves a sign added, moved and removed until Restore default brings it back", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const drawn = draw(tab);
+		expect(signRows(drawn)).toEqual([
+			["•", "open", ""],
+			["X", "done", ""],
+			["○", "open", "#event"],
+		]);
+		expect(signRow(drawn, 1).kind.options).toEqual({ open: "Open task", done: "Done task" });
+		// The row's name is not shown; each field says which row it belongs to.
+		const first = signRow(drawn, 1);
+		expect([first.sign.inputEl, first.kind.selectEl, first.tag.inputEl].map((el) => el.attributes["aria-label"])).toEqual([
+			"Sign of row 1",
+			"Kind of row 1",
+			"Tag of row 1",
+		]);
+
+		// "Add a sign" adds an empty row and puts the focus in its sign field, which opens the list: the
+		// palette's signs no row has yet, each with its name, and which the measurement did not cover.
+		await buttons(drawn, "Sign table")[0].click();
+		expect(buttons(drawn, "Sign table").map((button) => button.text)).toEqual(["Add a sign", "Restore default"]);
+		await settle();
+		const shown = onScreen(tab);
+		const opened = signRow(shown, 4);
+		expect([opened.sign.value, opened.sign.inputEl.focused, opened.desc()]).toEqual(["", true, "Pick a sign from the list, or type your own."]);
+		expect(await opened.list("")).toEqual([
+			{ value: "*", texts: ["*", "Star", "Not measured"] },
+			{ value: "!", texts: ["!", "Exclamation mark", "Not measured"] },
+			{ value: "?", texts: ["?", "Question mark", "Not measured"] },
+			{ value: "@", texts: ["@", "At sign"] },
+			{ value: "☐", texts: ["☐", "Empty box"] },
+			{ value: "☑", texts: ["☑", "Ticked box"] },
+		]);
+		// A pick fills the field and stores the row without drawing the page again (Obsidian would put the
+		// focus back into the field and open the list again): the row can now move up, the one above down.
+		expect([opened.up.disabled, signRow(shown, 3).down.disabled]).toEqual([true, true]);
+		opened.pick("!");
+		await settle();
+		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "!", kind: "open", tag: null }]);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual(plugin.data.signTable);
+		expect([opened.sign.value, opened.up.disabled, opened.down.disabled, signRow(shown, 3).down.disabled]).toEqual(["!", false, true, false]);
+		const added = signRow(draw(tab), 4);
+		expect(added.sign.value).toBe("!");
+		added.kind.pick("open");
+		added.tag.type("wichtig");
+		await settle();
+		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "!", kind: "open", tag: "#wichtig" }]);
+		expect(signRows(draw(tab))[3]).toEqual(["!", "open", "#wichtig"]);
+
+		await signRow(draw(tab), 4).up.click();
+		await settle();
+		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["•", "X", "!", "○"]);
+		await signRow(draw(tab), 1).down.click();
+		await settle();
+		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["X", "•", "!", "○"]);
+		await signRow(draw(tab), 2).remove.click();
+		await settle();
+		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["X", "!", "○"]);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual([DEFAULT_TABLE[1], { sign: "!", kind: "open", tag: "#wichtig" }, DEFAULT_TABLE[2]]);
+		// The first row cannot go up, nor the last down.
+		const moved = draw(tab);
+		expect([signRow(moved, 1).up.disabled, signRow(moved, 1).down.disabled, signRow(moved, 3).down.disabled]).toEqual([true, false, true]);
+
+		await buttons(draw(tab), "Sign table")[1].click();
+		await settle();
+		expect(signRows(draw(tab))).toEqual([
+			["•", "open", ""],
+			["X", "done", ""],
+			["○", "open", "#event"],
+		]);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual(DEFAULT_TABLE);
+	});
+
+	// Typing draws nothing again, so the add button must draw the table as it stands when pressed: an edit
+	// just typed is kept. The new row is stored once it holds a sign the table takes; one such row at a time.
+	it("adds an empty row after the table as typed since the last draw, one at a time, stored once it has a sign", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const drawn = draw(tab);
+		signRow(drawn, 1).tag.type("heute");
+		signRow(drawn, 2).sign.type("*");
+		await buttons(drawn, "Sign table")[0].click();
+		await settle();
+		expect(signRows(onScreen(tab))).toEqual([
+			["•", "open", "#heute"],
+			["*", "done", ""],
+			["○", "open", "#event"],
+			["", "open", ""],
+		]);
+		expect(plugin.data.signTable).toEqual([{ sign: "•", kind: "open", tag: "#heute" }, { sign: "*", kind: "done", tag: null }, DEFAULT_TABLE[2]]);
+
+		// Every palette sign in the table: the list has nothing to offer, and a sign of your own is typed.
+		const full = await tabWith({ ...TRIAL, signTable: ["•", "X", "○", "*", "!", "?", "@", "☐", "-"].map((sign) => ({ sign, kind: "open", tag: null })) });
+		const before = draw(full.tab);
+		signRow(before, 9).sign.type("☑");
+		await buttons(before, "Sign table")[0].click();
+		await settle();
+		// A second press adds no second row; it takes the focus back to the one there.
+		await buttons(draw(full.tab), "Sign table")[0].click();
+		await settle();
+		expect(signRow(onScreen(full.tab), 10).sign.inputEl.focused).toBe(true);
+		const withRow = draw(full.tab);
+		expect(buttons(withRow, "Sign table")[0].disabled).toBe(false);
+		expect(signRows(withRow).map(([sign]) => sign)).toEqual(["•", "X", "○", "*", "!", "?", "@", "☐", "☑", ""]);
+		expect((full.plugin.data.signTable as unknown[]).length).toBe(9);
+		const typed = signRow(withRow, 10);
+		expect(await typed.list("")).toEqual([]);
+		expect([typed.desc(), typed.up.disabled, typed.down.disabled]).toEqual(["Pick a sign from the list, or type your own.", true, true]);
+		// Its kind and tag are kept while it has no sign, and go into the row once it has one.
+		typed.kind.pick("done");
+		typed.tag.type("plus");
+		expect(typed.setting.desc).toBe("A sign cannot be empty.");
+		typed.sign.type("@");
+		expect(typed.setting.desc).toBe("@ is already the sign of another row.");
+		expect((full.plugin.data.signTable as unknown[]).length).toBe(9);
+		typed.sign.type("+");
+		expect((full.plugin.data.signTable as unknown[]).slice(9)).toEqual([{ sign: "+", kind: "done", tag: "#plus" }]);
+
+		// A new row removed, left by closing the settings, or followed by Restore default leaves nothing.
+		const addRow = async () => {
+			await buttons(draw(full.tab), "Sign table")[0].click();
+			await settle();
+			expect(signRows(draw(full.tab))).toHaveLength(11);
+		};
+		await addRow();
+		await signRow(draw(full.tab), 11).remove.click();
+		await settle();
+		expect(signRows(draw(full.tab))).toHaveLength(10);
+		await addRow();
+		full.tab.hide();
+		expect(signRows(draw(full.tab))).toHaveLength(10);
+		expect((full.plugin.data.signTable as unknown[]).length).toBe(10);
+		await addRow();
+		await buttons(draw(full.tab), "Sign table")[1].click();
+		await settle();
+		expect(signRows(draw(full.tab))).toHaveLength(3);
+	});
+
+	// A drawn X comes back from the model as X, x or ×, so the three are one sign: a row for x beside the
+	// X row would be taken and never used. Without an X row, x is a sign like any other.
+	it("refuses x and × beside an X row, and X beside an x row, and takes x alone", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const first = signRow(draw(tab), 1);
+		for (const sign of ["x", "×"]) {
+			first.sign.type(sign);
+			expect(first.setting.desc).toBe(`${sign} is read the same as X, the sign of another row.`);
+		}
+		await settle();
+		expect(plugin.data.signTable).toEqual(DEFAULT_TABLE);
+
+		const own = await tabWith({ ...TRIAL, signTable: [{ sign: "x", kind: "open", tag: null }, { sign: "•", kind: "open", tag: null }] });
+		const second = signRow(draw(own.tab), 2);
+		second.sign.type("X");
+		expect(second.setting.desc).toBe("X is read the same as x, the sign of another row.");
+		expect((own.plugin.data.signTable as unknown[])[0]).toEqual({ sign: "x", kind: "open", tag: null });
+	});
+
+	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const first = signRow(draw(tab), 1);
+
+		first.sign.type("X");
+		expect(first.setting.desc).toBe("X is already the sign of another row.");
+		first.sign.type("");
+		expect(first.setting.desc).toBe("A sign cannot be empty.");
+		first.sign.type("!!!!");
+		expect(first.setting.desc).toBe("A sign has three characters at most.");
+		first.tag.type("my tag");
+		expect(first.setting.desc).toBe("A tag is one word of letters, digits, _, - or /, and not only digits.");
+		first.tag.type("2027");
+		expect(first.setting.desc).toBe("A tag is one word of letters, digits, _, - or /, and not only digits.");
+		await settle();
+		expect(plugin.data.signTable).toEqual(DEFAULT_TABLE);
+
+		// `!` in two rows, picked from the list this time. Once a row has it, no other row's list offers it;
+		// a pick from a list opened before is refused as a typed sign is, and the row keeps its sign.
+		await buttons(draw(tab), "Sign table")[0].click();
+		await settle();
+		signRow(onScreen(tab), 4).pick("!");
+		await settle();
+		const second = signRow(draw(tab), 1);
+		expect(await second.signs("•")).toEqual(["•", "*", "?", "@", "☐", "☑"]);
+		second.pick("!");
+		await settle();
+		expect([second.setting.desc, second.sign.value]).toEqual(["! is already the sign of another row.", "!"]);
+		expect((plugin.data.signTable as unknown[])[0]).toEqual(DEFAULT_TABLE[0]);
+
+		// On focus the list offers every free sign, whatever the field holds. Typed into, it keeps only the
+		// signs that start with what the field holds, so a sign of your own confirmed with Enter is not
+		// swapped for the first of the list.
+		const fourth = signRow(draw(tab), 4);
+		expect(await fourth.signs("!")).toEqual(["*", "!", "?", "@", "☐", "☑"]);
+		expect(await fourth.signs("?")).toEqual(["?"]);
+		expect(await fourth.signs("+")).toEqual([]);
+		// Once the field is left, what it holds is the field at rest again.
+		fourth.sign.type("+");
+		fourth.sign.inputEl.dispatch("blur");
+		expect(await fourth.signs("+")).toEqual(["*", "!", "?", "@", "☐", "☑"]);
+
+		// • and * both as an open task without a tag: two signs may mean the same.
+		signRow(draw(tab), 4).pick("*");
+		await settle();
+		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "*", kind: "open", tag: null }]);
+		expect(signRow(draw(tab), 4).desc()).toBe("");
+
+		// A tag is stored with its #, typed with or without it; a blank field is no tag.
+		const tagged = signRow(draw(tab), 4);
+		tagged.tag.type("#termin");
+		expect((plugin.data.signTable as { tag: string | null }[])[3].tag).toBe("#termin");
+		tagged.tag.type(" ");
+		expect((plugin.data.signTable as { tag: string | null }[])[3].tag).toBeNull();
+	});
+
+	it("shuts the table to a free vault, defaults the heading to Actions, and puts no note under a stored sign", async () => {
+		const free = draw((await tabWith()).tab);
+		const locked = row(free, "Sign table (Pro)").setting;
+		expect(locked.buttons.every((button) => button.disabled)).toBe(true);
+		const one = signRow(free, 1);
+		expect([one.kind, one.sign, one.tag, one.up, one.down, one.remove].every((part) => part.disabled)).toBe(true);
+		expect(field(free, "Actions heading (Pro)")).toMatchObject({ value: "Actions", disabled: true });
+
+		const { plugin, tab } = await tabWith({
+			...TRIAL,
+			signTable: [...DEFAULT_TABLE, { sign: "!", kind: "open", tag: null }, { sign: "☐", kind: "open", tag: null }, { sign: "->", kind: "done", tag: null }],
+		});
+		const drawn = draw(tab);
+		// A typed sign outside the palette stands in its field, and its list still offers the free signs.
+		expect(signRow(drawn, 6).sign.value).toBe("->");
+		expect(await signRow(drawn, 6).signs("->")).toEqual(["*", "?", "@", "☑"]);
+		expect(field(drawn, "Actions heading")).toMatchObject({ value: "Actions", disabled: false, placeholder: "Actions" });
+		// No stored row carries a note, whether or not the measurement covered its sign.
+		expect([1, 4, 5, 6].map((at) => signRow(drawn, at).desc())).toEqual(["", "", "", ""]);
+
+		field(drawn, "Actions heading").type("Aufgaben");
+		expect(plugin.data.actionsHeading).toBe("Aufgaben");
+		// A blank heading is the default again, not a section without a name.
+		field(drawn, "Actions heading").type("  ");
+		expect(plugin.data.actionsHeading).toBe("Actions");
+	});
+
+	// Like the table's refusals: a heading the section cannot have is not taken silently. The row says why,
+	// and that the section is headed Actions meanwhile, until the field holds a heading it takes.
+	it("says next to the heading field why a heading is not taken, and what the section is headed instead", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const heading = row(draw(tab), "Actions heading");
+		const said = () => heading.setting.desc;
+		const usual = "The heading of the section that lists the tasks. A note takes a new heading the next time its notebook changes.";
+		expect(said()).toBe(usual);
+
+		heading.setting.texts[0].type("Transcript");
+		expect([said(), plugin.data.actionsHeading]).toEqual(["The note already has a section headed Transcript, so this one is headed Actions.", "Actions"]);
+		heading.setting.texts[0].type("Erste\nZweite");
+		expect([said(), plugin.data.actionsHeading]).toEqual(["A heading has one line, so the section is headed Actions.", "Actions"]);
+		heading.setting.texts[0].type(" ");
+		expect([said(), plugin.data.actionsHeading]).toEqual(["A blank heading is the default, Actions.", "Actions"]);
+		heading.setting.texts[0].type("Aufgaben");
+		expect([said(), plugin.data.actionsHeading]).toEqual([usual, "Aufgaben"]);
+
+		// A press that draws the page again reuses the row (Obsidian 1.15): still one field, holding the heading.
+		await buttons(draw(tab), "Sign table")[0].click();
+		await settle();
+		const redrawn = row(onScreen(tab), "Actions heading").setting.texts;
+		expect(redrawn.map((text) => text.value)).toEqual(["Aufgaben"]);
+	});
+});
+
+// Actions spec, ticket 11: switching Actions on asks once whether to read the handwritten pages already
+// synced again, and yes starts that re-read through the command's own entry point.
+describe("the question when Actions is switched on", () => {
+	const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
+	const fence = "<!-- tagged-sync:end -->";
+	/**
+	 * A notebook note whose three pages came back as one piece, a tagged page's note, a PDF's note, a note
+	 * edited by hand, and a notebook note with no transcript.
+	 */
+	const NOTES: Record<string, string> = {
+		"Target/Notebook.md": `> [!info]- Generated\n\n![[a/doc-1.pdf]]\n\n## Transcript\neins zwei drei\n${fence}\n`,
+		"Todo/Page.md": `> [!info]- Generated\n\n![[a/doc-1-p.pdf]]\n\n## Transcript\nvier\n${fence}\n`,
+		"Target/Book.md": `> [!info]- Generated\n\n![[a/doc-2.pdf]]\n\n## Transcript\nam Rand\n${fence}\n`,
+		"Target/Edited.md": `> [!info]- Generated\n\n![[a/doc-3.pdf]]\n\n## Transcript\ncorrected by hand\n${fence}\n`,
+		// Synced while transcription was off: its row names no page read, so it counts as one.
+		"Target/Unread.md": `> [!info]- Generated\n\n![[a/doc-4.pdf]]\n${fence}\n`,
+	};
+	const read = (id: string, label: number) => ({ id, hash: `h-${id}`, label, quotes: 0 });
+	const ROWS = {
+		// The pages are counted from what the row stores, not from the transcript's headings.
+		nb: { syncKey: "nb", docId: "doc-1", pageId: null, tag: "sync", notePath: "Target/Notebook.md", status: "active", transcribedPages: [read("a", 1), read("b", 2), read("c", 3)] },
+		page: { syncKey: "page", docId: "doc-1", pageId: "p", tag: "todo", notePath: "Todo/Page.md", status: "active" },
+		pdf: { syncKey: "pdf", docId: "doc-2", pageId: null, tag: "sync", notePath: "Target/Book.md", status: "active", sourcePageCount: 2 },
+		edited: { syncKey: "edited", docId: "doc-3", pageId: null, tag: "sync", notePath: "Target/Edited.md", status: "active", blockHash: "written-before-the-edit" },
+		unread: { syncKey: "unread", docId: "doc-4", pageId: null, tag: "sync", notePath: "Target/Unread.md", status: "active" },
+	};
+
+	/** A connected trial vault reading with `backend`, its synced notes in the vault, and the command's run watched. */
+	async function vault(saved: Record<string, unknown> = {}, backend = "test-reads") {
+		const app = new FakeApp();
+		for (const [path, content] of Object.entries(NOTES)) await app.vault.create(path, content);
+		const { plugin, tab } = await tabWith({ ...trial, deviceToken: "device-token", ocrBackend: backend, syncIndex: { rootHash: null, rows: ROWS }, ...saved }, app);
+		takeModals();
+		const run = plugin as unknown as { runReTranscribeAll(backend: unknown, reRead?: unknown): Promise<void>; markActionsQuestionAsked(): Promise<void>; syncing: boolean };
+		// The command's run, faked as one that starts: once the tablet answers, the real one marks the question
+		// answered, and at its end it releases the run lock.
+		const reRead = vi.spyOn(run, "runReTranscribeAll").mockImplementation(async () => {
+			await run.markActionsQuestionAsked();
+			run.syncing = false;
+		});
+		return { plugin, tab, reRead };
+	}
+
+	/** The dialog switching Actions on opened: its title, its paragraph, and its two buttons. */
+	async function asked(): Promise<{ title: string; body: string; no: ButtonComponent; yes: ButtonComponent }> {
+		await vi.waitFor(() => expect(modalLog).toHaveLength(1));
+		const [modal] = takeModals();
+		const buttons = (takeSettings().at(-1) as Setting).buttons;
+		return { title: modal.titleEl.text, body: modal.contentEl.allText().join(" "), no: buttons[0], yes: buttons[1] };
+	}
+
+	it("asks once with the handwritten pages it would read; yes starts the re-read, and switching off and on asks nothing", async () => {
+		const { plugin, tab, reRead } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		const question = await asked();
+
+		expect(question.title).toBe("Read synced pages for Actions");
+		expect(question.body).toBe(
+			"Read about 5 handwritten pages already in your vault again, so their tasks are listed under Actions? " +
+				'The "test-reads" backend reads them. Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. ' +
+				"Without it, only new and changed pages get tasks. " +
+				'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.',
+		);
+		expect([question.no.text, question.yes.text]).toEqual(["Skip", "Read again"]);
+		question.yes.click();
+		await vi.waitFor(() => expect(reRead).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ syncKeys: new Set(["nb", "page", "unread"]), pages: 5 })));
+		expect((plugin.saves.at(-1) as { actionsQuestionAsked: boolean }).actionsQuestionAsked).toBe(true);
+
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await settle();
+		expect(takeModals()).toEqual([]);
+		expect(reRead).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps only the switch on a no, and asks nothing after a restart once it has asked", async () => {
+		const { plugin, tab, reRead } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		(await asked()).no.click();
+		await settle();
+
+		expect(reRead).not.toHaveBeenCalled();
+		expect(plugin.saves.at(-1)).toMatchObject({ actions: true, actionsQuestionAsked: true });
+
+		const restarted = await vault({ actionsQuestionAsked: true });
+		toggle(draw(restarted.tab), "Actions").toggle(true);
+		await settle();
+		expect(takeModals()).toEqual([]);
+		expect(restarted.plugin.data.actions).toBe(true);
+	});
+
+	// A yes counts only once the re-read starts: refused, the question stays to be asked again, and the
+	// notice says why. The real refusal, not a stub: this vault is not connected.
+	it("keeps the question open when a yes cannot start the re-read, and says why", async () => {
+		const { plugin, tab, reRead } = await vault({ deviceToken: null });
+
+		toggle(draw(tab), "Actions").toggle(true);
+		(await asked()).yes.click();
+		const notices: string[] = [];
+		await vi.waitFor(() => expect(notices.push(...takeNotices())).toBeGreaterThan(1));
+		expect(notices).toEqual([NOT_CONNECTED_NOTICE, "You will be asked again after your next Sync now, or when you turn Actions on again."]);
+
+		expect(reRead).not.toHaveBeenCalled();
+		expect(plugin.data.actionsQuestionAsked).toBe(false);
+		expect(plugin.saves.some((saved) => (saved as { actionsQuestionAsked?: boolean }).actionsQuestionAsked === true)).toBe(false);
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await asked();
+	});
+
+	// The switch does not wait for the question, so a failure in it has no caller to reach: the user is told and
+	// it is logged, not left as an unhandled rejection.
+	it("tells the user and logs a question that fails instead of leaving the failure unhandled", async () => {
+		const { plugin, tab } = await vault();
+		const failure = new Error("the vault could not be read");
+		const ask = vi.spyOn(plugin as unknown as { askActionsReRead(): Promise<void> }, "askActionsReRead").mockRejectedValue(failure);
+		const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+		toggle(draw(tab), "Actions").toggle(true);
+
+		await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("Tagged Sync: could not ask whether to read synced pages for Actions", failure));
+		expect(takeNotices()).toEqual(["Could not ask whether to read synced pages for Actions: the vault could not be read"]);
+
+		// A failure that is not an Error is shown as it is.
+		ask.mockRejectedValue("offline");
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("Tagged Sync: could not ask whether to read synced pages for Actions", "offline"));
+		expect(takeNotices()).toEqual(["Could not ask whether to read synced pages for Actions: offline"]);
+		logged.mockRestore();
+	});
+
+	it("asks once when the switch is turned off and on again while the question is open", async () => {
+		const { plugin, tab } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		const question = await asked();
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+		await settle();
+		expect(takeModals()).toEqual([]);
+
+		question.no.click();
+		await vi.waitFor(() => expect(plugin.data.actionsQuestionAsked).toBe(true));
+	});
+
+	it("asks once when the switch is turned off and on again while it is still counting", async () => {
+		const { tab } = await vault();
+
+		toggle(draw(tab), "Actions").toggle(true);
+		toggle(draw(tab), "Actions").toggle(false);
+		toggle(draw(tab), "Actions").toggle(true);
+
+		await asked();
+		await settle();
+		await settle();
+		expect(takeModals()).toEqual([]);
+	});
+
+	// No question where a yes could not list a task, and none about nothing. Asking nothing is not asking:
+	// the question waits for a switch-on it can be asked at.
+	it("asks nothing with a backend that keeps no signs, without Pro, or with no handwritten page synced", async () => {
+		const none = await vault({}, "test-reads-none");
+		toggle(draw(none.tab), "Actions").toggle(true);
+
+		const free = await vault({ licence: { ...NO_LICENCE } });
+		await free.tab.setControlValue("actions", true);
+
+		const empty = await vault({ syncIndex: { rootHash: null, rows: { pdf: ROWS.pdf, edited: ROWS.edited } } });
+		toggle(draw(empty.tab), "Actions").toggle(true);
+
+		await settle();
+		await settle();
+		expect(takeModals()).toEqual([]);
+		for (const { plugin, reRead } of [none, free, empty]) {
+			expect(reRead).not.toHaveBeenCalled();
+			expect(plugin.data.actionsQuestionAsked).toBe(false);
+		}
 	});
 });

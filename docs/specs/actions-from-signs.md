@@ -1,0 +1,308 @@
+# Actions from signs
+
+Status: agreed with the user on 2026-12-26 and 2026-12-27, reviewed by two models on 2026-12-27,
+cut to tasks with tags the same day. Not built. The test-page measurement passed; the questions
+from the review were answered the same day.
+
+## Problem
+
+People write tasks, appointments and follow-ups by hand during meetings, then manage their work
+somewhere else. Tagged Sync brings the page into the vault as a transcript, but a task on page 4
+stays text: Obsidian cannot query it, remind about it or show it in a calendar.
+
+The trigger was a Reddit thread (r/RemarkableTablet, 2026-12) asking for exactly this, in which
+the maintainer said the feature is in the works. The competitor research of the same day (research
+note "Task, event and follow-up extraction from handwritten pages") found no tool that reads
+bullet-journal signs from reMarkable pages and writes the items into an Obsidian vault in a format
+Obsidian plugins can query.
+
+Two facts shape the solution:
+
+- Today the signs do not survive transcription. The transcription prompt knows checkboxes only,
+  and Apple Vision (the macOS default) returns flat text without any sign.
+- A synced note that the user edits stops updating. Ticking a task in Obsidian would freeze the
+  note.
+
+## Solution
+
+### Sign table
+
+A table of signs in the plugin settings, under the Actions switch. Each row has three parts: a
+sign the user draws (at most three characters), a kind (open task or done) and an optional tag.
+Every item is a task in the Tasks format; a tag is how a user adds a meaning of their own, for
+example "! → open task → #wichtig" or "@ → open task → #followup".
+
+The plugin ships a default that the user can change:
+
+| Sign | Kind | Tag |
+|---|---|---|
+| • | open task | — |
+| X | done | — |
+| ○ | open task | `#event` |
+
+A sign that is not in the table gives no item. Moved tasks (`>`, `<`), notes (`—`), struck-through
+lines and unsigned lines therefore need no meaning of their own. Follow-ups are no built-in meaning,
+because a follow-up and a task are not clearly apart for every user: "• @Ben …" is an open task,
+and `@Ben` stays in its text.
+
+The palette also offers an empty and a ticked box, so a user who draws checkboxes can set a box as
+the sign for an open task and a ticked box for done, instead of or beside •. With a box in the
+table, the transcript shows such lines as `☐ text` and `☑ text` rather than Markdown checkboxes, so
+Tasks lists each task once, from the Actions section, where ticking is safe. Without a box in the
+table, drawn boxes stay Markdown checkboxes, exactly as today.
+
+While Actions is on, the transcription prompt for handwritten pages names the measured list of
+common signs plus the table's own, so the signs stay in the transcript in a fixed form (the sign in
+place of the list marker). The prompt names the common signs even when they mean nothing: cut to the
+table's signs, it lost signs in the measurement. While it is off,
+pages are read with today's prompt word for word, so nobody's transcripts change unless they ask
+for the feature. Pages added to a PDF and margin notes never get the extended prompt. Free users
+see the table locked, with a sentence on what it does in Pro.
+
+### Actions section (Pro)
+
+With one global Pro switch "Actions", off by default, every handwritten page note with at least
+one marked item gets one section "Actions", after the transcript: the note reads the embedded PDF,
+the transcript, then the Actions; each item links to its page,
+and the heading is the user's to set. The section is a self-contained block with its own markers,
+so a later note template can place it anywhere. It
+lists the open and done tasks, with their tags, read from the signs in the transcript.
+
+- Lines are written in the Tasks plugin's emoji format with a resolved due date (year, month and
+  day). What other plugins (Reminder, a calendar feed plugin) do with them is stated only as far as
+  checked at build.
+- A check-back needs no sign of its own: an open task with a date ("• Prüfe SEO Ergebnisse am
+  31.12.") gets a due date, so Tasks shows it as due and Reminder alerts that day.
+- An event is an open task with the tag `#event` and its date, so an ICS feed plugin can show it in
+  a calendar. A written time stays in the text. The README's overview query leaves events out, so
+  past events do not pile up as overdue.
+- The item keeps the words as written, date words included, so a wrongly resolved date stays
+  visible next to the words it came from.
+- Moved tasks (`>` and `<`) give no item. Tasks counts an unknown checkbox status such as `[>]` as
+  open, and the moved task appears again where it was carried to.
+- A line without a sign gives no item. The plugin never guesses tasks from sentences. The reading
+  itself can still miss or misread a sign; the settings and the README say so, with the measured
+  rate, and tell the user to check the items against the page.
+- An overview across all notebooks is a Tasks query that the README shows, ready to copy. The
+  plugin writes no central note and nothing into daily notes.
+
+### Ticking
+
+A task can be ticked on the tablet (the done sign) and in Obsidian. A tick made in Obsidian inside
+the Actions section, including the done date the Tasks plugin adds, does not count as an edit of
+the note, and the next rewrite of the note keeps it. Done wins, from either side. A tick in
+Obsidian does not reach the tablet. The note's "generated, do not edit" notice gains one line:
+ticking a task under Actions is safe, any other edit stops updates.
+
+Deleting a task line under Actions is no edit either (decided 2026-12-28): it says "this task is
+done for me", open or ticked, because a tick made and deleted between two syncs cannot be told from
+an open line deleted. The task stays out of every later write while its page shows its words, or
+words a letter or two off; once a reading of its page lacks them, or the page is gone, it is
+forgotten. Adding a task line or changing its words is still an edit. Deleting the whole note deletes
+no single task: when the note is written again, its tasks are listed again.
+
+### Readers
+
+The settings show one of three answers for the current reader: measured (the managed 8B model),
+not measured (the user's own server or a cloud provider with their key: it depends on the model;
+offered, but marked so), or not available (Apple Vision, the smaller managed models). The README states the limit, and the
+hardware the managed 8B needs, next to the feature and before the price.
+
+### Switching on
+
+When the user turns "Actions" on, the plugin asks once whether to re-read the handwritten pages
+already synced: their count, an estimated time, that notes edited by hand are skipped, and how to
+start the re-read later. On yes it starts that re-transcription itself; on no, only new and changed
+pages get the section, and the section names the pages that were read while Actions was off.
+
+A question not yet settled -- the reader could not do Actions at the switch, or a yes could not start
+the re-read -- comes again at the next switch-on, or at the end of the next sync started by hand. Such
+a sync that leaves no page to read again settles it. A note edited while the re-read reads its pages is
+skipped too.
+
+### When Actions stops for a note
+
+With a reader that cannot do Actions, when Pro ends, or when the user switches Actions off, the
+section stays as last written with a line saying since when it no longer updates, and ticking in
+it stays safe. One rule for all three. A reader that cannot run for a while (the downloaded model
+not ready yet, a server without an address) is no such reader: the section stays exactly as it is,
+without the line. In both cases the links to pages that moved in the notebook move along, so a tick
+stays with its page. When Actions runs again, the line goes. Only pages read with
+the current prompt are listed anew; every other page keeps its lines as last written, open ones
+too, until it is read for Actions again.
+
+## Implementation decisions
+
+- Built on a new branch from `main`. Taken from the Intelligence Engine branch: the sign table
+  (its ticket 43 design, already confirmed by the user on 2026-10-14) and the date resolution.
+  Not taken: Profiles, own templates, the item merge with a hidden base, proposals and the review
+  dialog.
+- Extraction is code over the transcript, not a second model call. A sign maps to a kind and a tag
+  by the table; the rest of the line is the item text. A sign counts only with a space after it,
+  except a sign without letters glued to a word (`@Ben`), which stays in the text; so "Xylophon"
+  is no done task. A drawn X read as `x` or `×` counts as done.
+- No global transcript version change: that would make users re-read whole notebooks behind their
+  back. Each stored page records the prompt it was read with, and Actions come only from pages
+  read with the current one. A change to a row's kind or tag needs no re-read. Each stored page
+  also records the day the plugin first saw it.
+- The transcript shows a sign as drawn (decided 2026-12-28): Markdown reads `# text` as a heading,
+  `> text` as a quote and `* text` as a list, so on a page read for Actions the note writes a
+  backslash before such a sign when it is in the table, and before `>` always, as the prompt keeps
+  it. The backslash is the note's: a page read back from the note and the tasks come without it.
+- One function writes the Actions block, on every path that writes a note: the sync, re-transcribing
+  one note, and the switch-on re-read. Reusing an unchanged page gives an identical note.
+- Dates count from a date written at the top of the page, else from the day the plugin first saw
+  the page. A page synced before this version has neither, and its relative dates give no due date.
+  An item without date words gets no due date; an invalid date gives none. A slash date such as
+  "5/1" is read in the day order of the system's region (day first in Austria, month first in the
+  US); the settings show the order found and let the user change it. German and English date words
+  are covered, as in the Intelligence Engine's date tables. Where a date word may be another word, no
+  date wins, as a missing one is seen and a wrong one is trusted: "Fr." before a capital word, a small
+  "so" after "am" or "on", a small "may" before a word or a number, and a two-digit year far off.
+- Ticks from Obsidian carry over to an item with the same normalised text on the same page first;
+  equal lines pair up in page order. Then, decided by the user on 2026-12-28 (replacing "no fuzzy
+  matching"), to an item read a letter or two off: at most two edits and a fifth of the longer text,
+  the same digits, not two different due dates, and only where the pair is each other's one close
+  line among everything still unpaired on the page, open previous lines included. A re-reading after
+  new ink misreads unchanged lines; a wrong pair would hide an open task, so any doubt keeps today's
+  result. The carried line shows the new words and keeps its done date, without a notice.
+- A ticked line whose words were no longer on its page when the note was last written gives its
+  tick to no item: the same words written there later are a new, open task. A page the note showed
+  no text for counts as showing them.
+- A ticked item that matches nothing stays in the section as done, until an item close to it on its
+  page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides. When its
+  page is deleted, it loses its link and stands last: the number in the link becomes another page's.
+- The edit check hashes the managed block without the task lines inside the Actions markers, and
+  compares those lines one by one with the ones written (stored on the row), each without its
+  checkbox state and the done date Tasks adds: a line not written, or one too many, is an edit; a
+  line missing is a deleted task. This follows the markers, not the switch, so a section left in a
+  note after Pro ends stays safe to tick.
+- The table and the Actions section are one Pro capability and go through the existing Pro
+  capability census. The extended prompt runs only while that capability is on and allowed.
+- The Actions block is found by its own markers, never by its position or heading: reading the
+  previous ticks, the edit check, removing it. The code that reads page text back for reuse never
+  takes block lines as page text. A later note template then only decides where the block goes,
+  and nothing built now has to be undone.
+- The README's sentence that nothing the user types reaches a reader is corrected: the sign table
+  does.
+
+## Test decisions
+
+- Main seam: a page goes through the sync with a scripted reader that returns a transcript with
+  signs, and the test reads the finished note. It covers the Actions section and its dates, the
+  Free/Pro split, the reader limit, pages read with an older table, the tick (with the Tasks done
+  date) that survives a rewrite and does not count as an edit, a tick in a section left after Pro
+  ended, re-transcribing a note and the switch-on re-read writing the section, and an unchanged page
+  synced twice giving the identical note.
+- Second seam: the settings tab on the fake Obsidian renderer, for the sign table, the locked Pro
+  switch, the reader notice and the switch-on question.
+- A small prompt test: the extended prompt only with Actions on and allowed, only for handwritten
+  pages; otherwise today's prompt word for word.
+- Whether a real model keeps the signs is measured, not unit-tested: see the gate. Before release
+  the OCR reference pages are rerun with Actions on.
+
+## Measurement gate
+
+The user's real pages and their transcripts never go to a cloud provider, and the agent may not see
+them. So the measurement runs in two steps.
+
+1. **Test pages (passed 2026-12-27).** Invented pages written by the user, plus one page in their
+   own style, read on the managed 8B model and on Apple Vision. With the sign table and two extra
+   prompt sentences (keep @ before a name; never add a Markdown list marker of the model's own, but
+   still write a drawn checkbox as one), the 8B got the kind of item right on 58 of 61 lines; Apple
+   Vision on 36. Counted with the kinds of the cut scope (open task, done, no item), the 8B got 61
+   of 61 and Apple Vision 48. Without the list-marker sentence, the page in the user's own style
+   came out as a plain Markdown list. Three invented pages with drawn checkboxes kept every box with
+   that wording; a first, blunter wording had wiped them.
+   A second run tried two changes on the same pages. A cropped line of handwriting given to the
+   model as an example (the user's idea for showing a notation instead of naming it) lost three
+   kinds and wiped the drawn checkboxes. A prompt naming only • and X lost five. So the prompt keeps
+   the full sign list, and the cropped example was dropped.
+   A third run (2026-12-28) followed a real page that gave no tasks at all: short lines mixing —, •
+   and X came back as a plain Markdown list. On pages composed from the invented handwriting in that
+   style, the prompt above found 25 of 51 tasks. Showing six example lines, saying that a cross
+   without a box is the sign X, and running the managed model with a presence penalty of 1.5 found
+   49 of 51, on pages no wording was chosen on. The 61 of 61 stayed, and so did the character error
+   rate on the OCR reference pages (3.06 % median, 1.79 % without Actions; the difference is mostly
+   line breaks kept from the page). Drawn checkboxes on such pages stay the weak spot: 43 of 52 read
+   as drawn, 40 before. The real page, longer by then, gave its six open tasks, but its one cross
+   between two dashes still came back as a dash, with every wording tried. The cause was the dot the
+   cross was drawn over. So the image of a page read for Actions leaves out a dot that lies under a
+   cross, found from the pen strokes; the transcript itself is never changed. That gave the page all
+   seven tasks. On 20 more composed pages it read 24 of 24 crosses instead of 23, and on 45 local
+   scenes it took out the eight dots under a cross and nothing else. The penalty applies only to pages read for Actions, because the published
+   accuracy of the managed model was measured without it. Own servers and cloud models get the new
+   prompt without the penalty, and were not measured with it.
+   A fourth run (2026-12-28) followed a page the user released for the agent to look at: the model
+   read "action" as "@action" twice, with and without the Actions prompt. It takes a small a drawn
+   with a second loop for an @, and often drops the letter after it ("agenda" became "@gnula"). On 74
+   invented and composed pages it did so on six, and every @ before a small letter was such an a.
+   Making the @ less likely lost a real "@Anna" before it lost the false ones. So the managed model
+   reads such a page a second time without being able to write an @ after a space, and only the
+   doubtful words are replaced, each by the word at its place that now starts with an a. That gave
+   the right word in seven of eight places, the user's two among them, and left every other line as
+   it was; the eighth keeps its @. An @ before a capital letter or at the start of a line is never doubted. The cost: a name
+   written small after a sign or a word ("• @anna") loses its @ when the second reading gives
+   "anna". Other readers were not measured and read once.
+2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
+   re-reads them with the built feature in their own vault, and judges the Actions against a short
+   checklist from the agent. It passes with at most one wrong kind in 20 marked lines per
+   notebook. Release waits on this check.
+
+## Out of scope
+
+- Guessing tasks from lines without a sign.
+- Calendars or task apps outside the vault (Apple Calendar, Reminders, Outlook, Todoist) and email.
+- Kinds beyond open task and done: items that are not tasks (ideas, decisions), a cancelled status,
+  a priority drawn before the sign. Own meanings are tags on tasks.
+- Follow-ups as a built-in meaning (a user adds them as a tag).
+- Showing a notation by a cropped example line instead of naming the sign.
+- A per-tag switch; a central actions note; writing into daily notes or person notes.
+- Weekly or daily summaries.
+- Apple Vision as a reader for Actions.
+- Profiles, own templates and the rest of the Intelligence Engine.
+
+## Decisions log
+
+Decided by the user on 2026-12-26: a narrow new branch instead of reviving the Intelligence Engine;
+a follow-up is a task with a person, marked by a sign the user sets; events are dated lines in the
+vault, no calendar; measure on the user's pages before building; the feature sells Pro to Obsidian
+users who write meeting notes by hand; the user defines their own notation and the plugin ships a
+default; Actions as a section in the page note; ticking on the tablet and in Obsidian; the
+two-step measurement; no items from unsigned lines; Actions only with a reader that keeps signs;
+one global switch; the plugin offers to re-read synced pages when switched on.
+
+Decided by the user on 2026-12-27: `@Name` stays the default follow-up sign, and the user's own
+follow-ups are dated tasks written with • and a date; the extended prompt runs only while Actions
+is on (this replaces "the table works in Free"); the Actions go into a fixed section, not inline in
+the transcript and not through a note template for now, on the condition that the section does not
+stand in the way of a later template; the real-notebook check runs after the build, before release.
+After the review: one section per note, before the transcript; the user sets which notation stands
+for which meaning, a box for tasks included; switching off keeps the sections; readers that are not
+measured are offered, marked so; the real-notebook check passes at one wrong kind in 20 lines;
+slash dates follow the system's region.
+Later the same day the user cut the scope: tasks only, because a follow-up and a task are not
+clearly apart for every user; due dates stay; events come back as a generic row, so a row is a
+sign, a kind (open task or done) and an optional tag, and own meanings are tags; the cropped
+example line was measured and dropped; the switch-on re-read skips notes edited by hand (today
+"Re-transcribe all synced notes" overwrites them).
+On 2026-12-28, after using the build, the user moved the section: first the embedded PDF, then the
+transcript, then the Actions (it had stood under the callout, before the embed). A note written
+with the block on top gets it moved down at its next write.
+
+Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
+tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown
+statuses as open); the date chain; `x` and `×` as done; a sign counts only with a space after it,
+except a sign without letters glued to a word; struck-through lines give no item; the prompt names
+the measured sign list plus the table's own signs; box lines shown as `☐`/`☑` when a box is in the
+table; exact tick matching; extraction as code without a second model call; Free sees the table
+locked.
+
+Review of 2026-12-27: two models (Fable and Codex) read the spec, the code it touches and the
+website, then answered each other. Both found that Actions fits the product: local-first and
+one-way hold, nothing new leaves the machine, and the Pro switch fits the one-time price. Their
+agreed findings are worked in above: the Tasks done date in the edit check, no global version
+change, one path writing the section, no invented dates for old pages, exact tick matching, the
+rule for when Actions stops, three reader answers with a visible accuracy note, the prompt limited
+to handwritten pages. Kept against one reviewer: Free sees the sign table locked, as for other Pro
+features.
