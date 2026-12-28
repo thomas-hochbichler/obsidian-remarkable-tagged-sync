@@ -250,7 +250,7 @@ const READWISE_CAPABILITY: ProCapability = {
  */
 const ACTIONS_CAPABILITY: ProCapability = {
 	id: "actions",
-	label: "Actions: the tasks you marked with a sign on a handwritten page, listed at the top of its note",
+	label: "Actions: the tasks you marked with a sign on a handwritten page, listed in its note after the transcript",
 	locked: (entitlement) => !actionsAllowed(entitlement),
 	// The sync goes on as before -- today's prompt, no block -- and the settings switch says "(Pro)".
 	whenLocked: "falls-back-to-free",

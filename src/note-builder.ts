@@ -118,9 +118,9 @@ const MAX_BASENAME_BYTES = 200;
 // outside the block, hashed to no change, and was silently overwritten. It is now part of the block,
 // so it registers as an edit and freezes the note instead.
 const FENCE_END = "<!-- tagged-sync:end -->";
-// What ends a section: the closing fence, or the Actions block's begin marker. The block sits above
-// the sections today, but it is found by its markers and never by its position, so a later note
-// template may put it below one -- and its lines must then never be read back as page text.
+// What ends a section: the closing fence, or the Actions block's begin marker. The block stands
+// after the sections, but it is found by its markers and never by its position, so a later note
+// template may put it elsewhere -- and its lines must never be read back as page text.
 const SECTION_END = `(?:${ACTIONS_BEGIN}|${FENCE_END})`;
 // The transcript body inside the managed block: everything between the "## Transcript" heading and
 // whatever ends the section. Non-greedy so it stops at the first one (see buildManagedBlock).

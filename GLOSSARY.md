@@ -66,7 +66,7 @@ the person using it lives in [README.md](README.md).
   to the next word, and then stays in the item text (`@Ben Angebot`); a sign with letters never
   does, so "Xylophon" is no done task. Every other line gives no item. Not *legend* or *notation
   settings*.
-- **Actions** — the Pro block at the top of a handwritten page's note that lists what the sign table
+- **Actions** — the Pro block after the transcript in a handwritten page's note that lists what the sign table
   found on its pages: one task line per item, open or done, each linked to its page, in the format
   the Tasks plugin reads. The plugin makes it from the transcript, without a second model call, and
   it does not replace the transcript: the signed lines stay there as written. Beside the task lines
