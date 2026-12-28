@@ -3174,7 +3174,7 @@ describe("the sign table and the Actions heading", () => {
 		signRow(draw(tab), 4).pick("*");
 		await settle();
 		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "*", kind: "open", tag: null }]);
-		expect(signRow(draw(tab), 4).desc()).toBe("Not measured: a model may not keep this sign. Check its tasks against the page.");
+		expect(signRow(draw(tab), 4).desc()).toBe("");
 
 		// A tag is stored with its #, typed with or without it; a blank field is no tag.
 		const tagged = signRow(draw(tab), 4);
@@ -3184,7 +3184,7 @@ describe("the sign table and the Actions heading", () => {
 		expect((plugin.data.signTable as { tag: string | null }[])[3].tag).toBeNull();
 	});
 
-	it("shuts the table to a free vault, defaults the heading to Actions, and marks a sign the measurement did not cover", async () => {
+	it("shuts the table to a free vault, defaults the heading to Actions, and puts no note under a stored sign", async () => {
 		const free = draw((await tabWith()).tab);
 		const locked = row(free, "Sign table (Pro)").setting;
 		expect(locked.buttons.every((button) => button.disabled)).toBe(true);
@@ -3201,10 +3201,8 @@ describe("the sign table and the Actions heading", () => {
 		expect(signRow(drawn, 6).sign.value).toBe("->");
 		expect(await signRow(drawn, 6).signs("->")).toEqual(["*", "?", "@", "☑"]);
 		expect(field(drawn, "Actions heading")).toMatchObject({ value: "Actions", disabled: false, placeholder: "Actions" });
-		expect(signRow(drawn, 1).desc()).toBe("");
-		expect(signRow(drawn, 4).desc()).toBe("Not measured: a model may not keep this sign. Check its tasks against the page.");
-		// The model writes a drawn box as a checkbox, which the measurement covered.
-		expect(signRow(drawn, 5).desc()).toBe("");
+		// No stored row carries a note, whether or not the measurement covered its sign.
+		expect([1, 4, 5, 6].map((at) => signRow(drawn, at).desc())).toEqual(["", "", "", ""]);
 
 		field(drawn, "Actions heading").type("Aufgaben");
 		expect(plugin.data.actionsHeading).toBe("Aufgaben");

@@ -466,7 +466,8 @@ list that opens under its field. The default:
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open
   task → `#followup`, and query the tag in Tasks.
 - **Drawn checkboxes** can be signs too: the list offers an empty and a ticked box.
-- A sign settings calls *not measured* may not survive the reading as reliably as the defaults.
+- A sign the list marks *Not measured*, or one it does not offer, may not survive the reading as
+  reliably as the defaults.
 
 ### Due dates
 

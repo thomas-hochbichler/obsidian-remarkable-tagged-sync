@@ -228,9 +228,6 @@ class SignSuggest extends AbstractInputSuggest<string> {
 /** The row to type a new sign into holds this until the table takes what is typed (`newSignRow`). */
 const NEW_SIGN_ROW: SignRow = { sign: "", kind: "open", tag: null };
 
-/** What a sign's row says while nothing is refused: that the measurement did not cover the sign, or nothing. */
-const signRowNote = (sign: string): string => (measuredSign(sign) ? "" : "Not measured: a model may not keep this sign. Check its tasks against the page.");
-
 /** The table with the rows at `a` and `b` swapped. */
 const swapped = (table: readonly SignRow[], a: number, b: number): SignRow[] => table.map((row, at) => (at === a ? table[b] : at === b ? table[a] : row));
 
@@ -897,7 +894,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			const name = `Sign ${index + 1}`;
 			return {
 				name,
-				desc: index < table.length ? signRowNote(row.sign) : "Pick a sign from the list, or type your own.",
+				desc: index < table.length ? "" : "Pick a sign from the list, or type your own.",
 				aliases: ["sign table", row.sign],
 				render: this.guarded(name, (setting) => this.renderSignRow(setting, index, replace, unlocked)),
 			};
@@ -945,7 +942,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				moveUp.setDisabled(!unlocked || index === 0);
 				this.signRowDowns[index - 1]?.setDisabled(!unlocked);
 			}
-			setting.setDesc(signRowNote(next.sign));
+			setting.setDesc("");
 			return true;
 		};
 		// Set by the up button below, drawn before anything can change.
