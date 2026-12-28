@@ -51,6 +51,8 @@ import {
 	tasksEdited,
 	withBoxes,
 	withoutBoxes,
+	withoutPlainSigns,
+	withPlainSigns,
 } from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
@@ -656,8 +658,9 @@ async function reusablePageTranscripts(
 
 	const content = await noteStore.read(row.notePath);
 	const reusable = reusableTranscripts({ with: row.transcribedWith, pages: row.transcribedPages }, fingerprint, content && readTranscript(content), candidates);
-	// As the model wrote it: the boxes the note shows under a sign table are this write's to choose again.
-	return new Map([...reusable].map(([id, text]) => [id, withoutBoxes(text)]));
+	// As the model wrote it: the boxes and backslashes the note shows under a sign table are this write's to
+	// choose again. Only a page read for Actions has the backslashes; any other's are the page's own.
+	return new Map([...reusable].map(([id, text]) => [id, withoutBoxes(row.pagePrompts?.[id] === undefined ? text : withoutPlainSigns(text))]));
 }
 
 /** Raw error text for `SyncResult.skipErrors` -- the same shape main.ts records for a whole-sync failure. */
@@ -1576,7 +1579,9 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	const lines = taskLines(actions);
 	const remembered = rendered?.deleted ?? deleted;
 	return {
-		pages,
+		// After the tasks are taken from them, on every page ever read for Actions: one kept with an earlier
+		// sign table shows its signs as drawn too.
+		pages: settings === null ? pages : (pages?.map((page) => (recordOf.get(page.pageLabel) === undefined ? page : { ...page, text: withPlainSigns(page.text, settings.signTable) })) ?? null),
 		actions,
 		row: {
 			firstSeen: input.pdfBacked ? undefined : Object.fromEntries(seen.map((page) => [page.id, page.day])),

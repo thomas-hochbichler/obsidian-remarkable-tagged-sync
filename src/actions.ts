@@ -165,6 +165,25 @@ export function withoutBoxes(text: string): string {
 	return BOX_FORMS.reduce((plain, { back, written }) => plain.replace(back, `$1${written}`), text);
 }
 
+// A sign Markdown reads as the start of a heading or a list when a space follows it.
+const MARKDOWN_SIGN = /^(?:#{1,3}|[*+-])$/;
+
+/**
+ * A page's text as the note shows it under a sign table: a backslash before each sign that Markdown would
+ * read as a heading or a list, so Obsidian shows it as drawn. Before `>` always, as the prompt keeps that
+ * sign whatever the table holds. A drawn checkbox stays one.
+ */
+export function withPlainSigns(text: string, table: readonly SignRow[]): string {
+	const signs = table.map((row) => row.sign).filter((sign) => MARKDOWN_SIGN.test(sign));
+	const spaced = signs.map((sign) => `${escapeRegExp(sign)} (?!\\[[ xX]\\] )`);
+	return text.replace(new RegExp(`^([ \\t]*)(?=${[">", ...spaced].join("|")})`, "gmu"), "$1\\");
+}
+
+/** {@link withPlainSigns} undone: the text as the model wrote it, so the page is the same whatever the table held. */
+export function withoutPlainSigns(text: string): string {
+	return text.replace(/^([ \t]*)\\(?=>|(?:#{1,3}|[*+-]) )/gmu, "$1");
+}
+
 /**
  * Whether ticket 01's measurement covered a sign: one the measured prompt names, or a box, which the
  * prompt has the model write as a checkbox. Whether a model keeps any other sign is not known.
