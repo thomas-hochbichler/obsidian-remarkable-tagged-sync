@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isOfflineError } from "./explain-error";
 import { MAX_REQUESTS_IN_FLIGHT, obsidianFetch } from "./obsidian-fetch";
 import { openSession } from "./remarkable-session";
 
@@ -20,6 +21,10 @@ const cloud = vi.hoisted(() => ({
 	peakInFlight: 0,
 	/** The next request for this URL's last part is never answered; the one after it is. */
 	silentOnce: null as string | null,
+	/** The root and its list are answered, and nothing after them. */
+	silentAfterRoot: false,
+	/** How many requests have arrived. */
+	asked: 0,
 }));
 
 vi.mock("obsidian", async (importOriginal) => {
@@ -31,6 +36,8 @@ vi.mock("obsidian", async (importOriginal) => {
 			cloud.peakInFlight = Math.max(cloud.peakInFlight, cloud.inFlight);
 			try {
 				if (cloud.inFlight > CONCURRENT_REQUESTS_THE_RUNTIME_ALLOWS) throw new Error("net::ERR_INSUFFICIENT_RESOURCES");
+				cloud.asked++;
+				if (cloud.silentAfterRoot && !options.url.endsWith("/sync/v4/root") && !options.url.endsWith(cloud.rootHash)) await new Promise(() => undefined);
 				if (cloud.silentOnce !== null && options.url.endsWith(cloud.silentOnce)) {
 					cloud.silentOnce = null;
 					await new Promise(() => undefined);
@@ -85,6 +92,8 @@ beforeEach(() => {
 	cloud.inFlight = 0;
 	cloud.peakInFlight = 0;
 	cloud.silentOnce = null;
+	cloud.silentAfterRoot = false;
+	cloud.asked = 0;
 	// esbuild rewrites rmapi-js's free `fetch` to the shim at build time (see fetch-shim.ts); the test
 	// runner does not bundle, so the same routing is done here by hand.
 	vi.stubGlobal("fetch", obsidianFetch);
@@ -124,5 +133,24 @@ describe("listing a large account", () => {
 		for (let second = 0; second < 90; second++) await vi.advanceTimersByTimeAsync(1_000);
 
 		expect(listed).toBe(3);
+	});
+
+	// Every retry queued behind all the documents still waiting, so each round took as long as the
+	// account is large: 85 minutes for 223 documents.
+	it("ends within five minutes when the cloud falls silent in the middle, however large the account", async () => {
+		fillAccount(DOCUMENTS_IN_THE_ACCOUNT);
+		cloud.silentAfterRoot = true;
+		vi.useFakeTimers();
+		const api = openSession(`header.${Buffer.from(JSON.stringify({ "device-id": "device-1" })).toString("base64url")}.signature`);
+
+		let failure: unknown = null;
+		void api.listItems().catch((error: unknown) => (failure = error));
+		for (let second = 0; second < 300; second++) await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(isOfflineError(failure)).toBe(true);
+		// Nothing is left asking, or the next sync would queue behind it.
+		const asked = cloud.asked;
+		for (let second = 0; second < 300; second++) await vi.advanceTimersByTimeAsync(1_000);
+		expect(cloud.asked).toBe(asked);
 	});
 });

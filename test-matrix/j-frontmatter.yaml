@@ -367,6 +367,27 @@
       file: src/frontmatter-toggle.test.ts
       test: "the backfill that runs at the end of a sync > keeps a clean run's error empty, which is what diagnostics reads"
 
+    - id: J6.17
+      scenario: The backfill reaches several documents
+      expect: The index is saved after each, with the tags the plugin added to its notes. A pass cut off half-way leaves no note whose keys no row knows of
+      layer: unit
+      file: src/frontmatter-pass.test.ts
+      test: "backfillFrontmatter (toggle on) > has the rows saved after each document, with the keys its notes already carry"
+
+    - id: J6.18
+      scenario: The plugin is turned off in the middle of the backfill
+      expect: The setting stays on and the rows of the notes already written are saved; the next note is not written, and nothing is said. Before, the setting read off and a later clean-up left the plugin's tags behind
+      layer: vault
+      file: src/frontmatter-toggle.test.ts
+      test: "turning the plugin off in the middle of a pass > keeps the setting on and the rows of the notes already written, says nothing, and writes no further"
+
+    - id: J6.19
+      scenario: The plugin is turned off in the middle of the clean-up
+      expect: The clean-up goes on to its end and is saved, without a notice. It needs no device, so it is over in moments and the next instance waits for it
+      layer: vault
+      file: src/frontmatter-toggle.test.ts
+      test: "turning the plugin off in the middle of a pass > finishes a clean-up it has begun and saves it, without a word"
+
 - feature: J7
   name: The device folder path the keys quote
   code: src/remarkable-tags.ts
