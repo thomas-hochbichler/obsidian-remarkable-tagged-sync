@@ -341,6 +341,41 @@
 }
 
 /*
+ * The sign table (Actions): every control has a fixed width, so the rows line up whatever sign and
+ * kind they show -- a dropdown otherwise grows with its choice. A sign is at most three characters,
+ * so its field is narrow, and the row's name keeps room for itself and its note.
+ */
+.setting-item.tagged-sync-sign-row .setting-item-info {
+	min-width: 9em;
+}
+
+.setting-item.tagged-sync-sign-row .setting-item-name {
+	white-space: nowrap;
+}
+
+.setting-item.tagged-sync-sign-row .setting-item-control {
+	flex: 0 0 auto;
+	flex-wrap: nowrap;
+}
+
+.setting-item.tagged-sync-sign-row select.tagged-sync-sign-palette {
+	width: 7.5em;
+}
+
+.setting-item.tagged-sync-sign-row input.tagged-sync-sign-field {
+	width: 3.5em;
+	text-align: center;
+}
+
+.setting-item.tagged-sync-sign-row select.tagged-sync-sign-kind {
+	width: 7.5em;
+}
+
+.setting-item.tagged-sync-sign-row input.tagged-sync-sign-tag {
+	width: 7.5em;
+}
+
+/*
  * A highlight in the digest, in the colour the marker had -- named for the Zotero colour of the
  * same hue (`highlight-color.ts`), so a green mark is the same green in the note and in the
  * library. Zotero's own eight, at the translucency Obsidian gives its default mark

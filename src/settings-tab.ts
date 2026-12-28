@@ -896,8 +896,11 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		// The row's own state first: Obsidian keeps a row across a redraw, and its disabled look with it. Each
 		// control is shut on its own below, as this reaches only the controls already on the row.
 		setting.setDisabled(!unlocked);
+		// Fixed widths in styles.css, so the rows line up whatever sign and kind they show.
+		setting.settingEl.addClass("tagged-sync-sign-row");
 		setting
 			.addDropdown((dropdown) => {
+				dropdown.selectEl.addClass("tagged-sync-sign-palette");
 				palette = dropdown
 					.addOptions({ "": "Other", ...SIGN_PALETTE })
 					.setValue(row.sign in SIGN_PALETTE ? row.sign : "")
@@ -915,8 +918,9 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						}
 					});
 			})
-			.addText((text) =>
-				text
+			.addText((text) => {
+				text.inputEl.addClass("tagged-sync-sign-field");
+				return text
 					.setPlaceholder("Sign")
 					.setValue(row.sign)
 					.setDisabled(!unlocked)
@@ -924,10 +928,11 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						if (offer({ ...rowNow(), sign: typed.trim() })) {
 							this.persistTyped();
 						}
-					}),
-			)
-			.addDropdown((dropdown) =>
-				dropdown
+					});
+			})
+			.addDropdown((dropdown) => {
+				dropdown.selectEl.addClass("tagged-sync-sign-kind");
+				return dropdown
 					.addOptions(SIGN_KINDS)
 					.setValue(row.kind)
 					.setDisabled(!unlocked)
@@ -936,10 +941,11 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						if (offer({ ...rowNow(), kind: kind as ActionKind })) {
 							await this.plugin.saveData(this.plugin.data);
 						}
-					}),
-			)
-			.addText((text) =>
-				text
+					});
+			})
+			.addText((text) => {
+				text.inputEl.addClass("tagged-sync-sign-tag");
+				return text
 					.setPlaceholder("Tag")
 					.setValue(row.tag ?? "")
 					.setDisabled(!unlocked)
@@ -947,8 +953,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						if (offer({ ...rowNow(), tag: signTag(typed) })) {
 							this.persistTyped();
 						}
-					}),
-			)
+					});
+			})
 			.addExtraButton((button) =>
 				button
 					.setIcon("arrow-up")
