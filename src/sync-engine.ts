@@ -33,7 +33,7 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, type ActionsSettings, addedSigns, otherPagesLine, type PageMoves, readActions, renderActions, stoppedActions, withBoxes, withoutBoxes } from "./actions";
+import { actionItems, type ActionsSettings, addedSigns, movedActions, otherPagesLine, type PageMoves, readActions, renderActions, stoppedActions, withBoxes, withoutBoxes } from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -1512,6 +1512,8 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	// keeps the block the note already has. A reader that cannot run keeps the block exactly as it is.
 	// Without Actions otherwise -- a reader that keeps no signs, Pro ended, the switch off -- the block
 	// stays as last written and says since when it no longer updates, the render-only rebuild included.
+	// Either way its links follow pages that moved, as the row stored with this write does.
+	const moves = pageMoves(input.previous, input.ocrPages);
 	const actions =
 		settings !== null
 			? (input.keepActions ??
@@ -1519,14 +1521,14 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 					embedPath: input.embedPath,
 					items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable),
 					previous: readActions(input.previousText),
-					moves: pageMoves(input.previous, input.ocrPages),
+					moves,
 					reread: (page) => rereadPages.has(page),
 					others: otherPagesLine(readWhileOff, readWithEarlierTable),
 					heading: settings.heading,
 				}))
 			: reading.readerDown
-				? readActions(input.previousText)
-				: stoppedActions(readActions(input.previousText), input.today);
+				? movedActions(readActions(input.previousText), moves)
+				: stoppedActions(movedActions(readActions(input.previousText), moves), input.today);
 	return {
 		pages,
 		actions,

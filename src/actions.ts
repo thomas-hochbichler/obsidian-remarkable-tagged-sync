@@ -482,23 +482,33 @@ interface PreviousLine extends Omit<BlockLine, "key"> {
 
 /** The task lines of the previous block, in block order, each with the page it links into moved to where that page is now. */
 function previousLines(previous: string, moves: PageMoves): PreviousLine[] {
-	const lines: PreviousLine[] = [];
-	for (const line of previous.split("\n")) {
-		const match = PREVIOUS_LINE.exec(line);
-		if (match === null) continue;
-		const [, status, text, embedPath, written, rest] = match;
-		const was = Number(written);
-		const page = moves(was);
-		const tick = TICKED.test(status) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
-		if (page === null) {
-			lines.push({ page: was, key: null, line, tick });
-			continue;
-		}
-		// Moved pages are a notebook's, whose link names the page by its place: both numbers follow it.
-		const moved = page === was ? line : `- [${status}] ${text} ${pageLink(embedPath, page, page)}${rest}`;
-		lines.push({ page, key: tickKey(page, text), line: moved, tick });
-	}
-	return lines;
+	return previous.split("\n").flatMap((line) => previousLine(line, moves) ?? []);
+}
+
+/** One line of the previous block as {@link previousLines} gives it, or null for a line that is no task. */
+function previousLine(line: string, moves: PageMoves): PreviousLine | null {
+	const match = PREVIOUS_LINE.exec(line);
+	if (match === null) return null;
+	const [, status, text, embedPath, written, rest] = match;
+	const was = Number(written);
+	const page = moves(was);
+	const tick = TICKED.test(status) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
+	if (page === null) return { page: was, key: null, line, tick };
+	// Moved pages are a notebook's, whose link names the page by its place: both numbers follow it.
+	const moved = page === was ? line : `- [${status}] ${text} ${pageLink(embedPath, page, page)}${rest}`;
+	return { page, key: tickKey(page, text), line: moved, tick };
+}
+
+/**
+ * The block a rewrite keeps while Actions does not run for the note, each task line linking to where its
+ * page is now; every other line as written. The row this rewrite stores names the pages by their new
+ * places, so a link left behind would be read against another page once Actions runs again.
+ */
+export function movedActions(previous: string, moves: PageMoves): string {
+	return previous
+		.split("\n")
+		.map((line) => previousLine(line, moves)?.line ?? line)
+		.join("\n");
 }
 
 /**
