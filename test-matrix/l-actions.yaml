@@ -460,7 +460,7 @@
 
     - id: L6.16
       scenario: A task on page 2 is ticked, then page 2 is deleted on the tablet and a new page with the same words takes its place
-      expect: "The new page's task stays open, and the ticked line stays as it was: the tick of a page that is gone goes to no task"
+      expect: "The new page's task stays open, and the ticked line stays, without its link: the tick of a page that is gone goes to no task"
       layer: engine
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > gives the tick of a page deleted on the tablet to no task of the page now in its place"

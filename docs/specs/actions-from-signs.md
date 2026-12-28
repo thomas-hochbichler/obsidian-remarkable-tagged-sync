@@ -98,7 +98,8 @@ Deleting a task line under Actions is no edit either (decided 2026-12-28): it sa
 done for me", open or ticked, because a tick made and deleted between two syncs cannot be told from
 an open line deleted. The task stays out of every later write while its page shows its words, or
 words a letter or two off; once a reading of its page lacks them, or the page is gone, it is
-forgotten. Adding a task line or changing its words is still an edit.
+forgotten. Adding a task line or changing its words is still an edit. Deleting the whole note deletes
+no single task: when the note is written again, its tasks are listed again.
 
 ### Readers
 
@@ -169,7 +170,8 @@ too, until it is read for Actions again.
   tick to no item: the same words written there later are a new, open task. A page the note showed
   no text for counts as showing them.
 - A ticked item that matches nothing stays in the section as done, until an item close to it on its
-  page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides.
+  page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides. When its
+  page is deleted, it loses its link and stands last: the number in the link becomes another page's.
 - The edit check hashes the managed block without the task lines inside the Actions markers, and
   compares those lines one by one with the ones written (stored on the row), each without its
   checkbox state and the done date Tasks adds: a line not written, or one too many, is an edit; a

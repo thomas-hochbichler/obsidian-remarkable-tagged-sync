@@ -355,7 +355,8 @@ export function stoppedActions(previous: string, today: string): string {
 const TASK_LINE = /^- \[.\] /u;
 // What the Tasks plugin appends at the very end of a line when it ticks it (` ✅ <today>`, Tasks 8.8.0,
 // checked in ticket 05), or when its status menu cancels it (` ❌ <today>`). Unticking takes it off again.
-const TICK_DATES = / [✅❌] \d{4}-\d{2}-\d{2}$/u;
+// Set to its Dataview format, it appends two spaces and a field instead.
+const TICK_DATES = /(?: [✅❌] \d{4}-\d{2}-\d{2}| {2}\[(?:completion|cancelled):: \d{4}-\d{2}-\d{2}\])$/u;
 
 /**
  * A managed block as the hand-edit check hashes it: without the task lines inside the Actions markers.
@@ -555,8 +556,10 @@ const DUE = / 📅 (\d{4}-\d{2}-\d{2})/u;
 // A tick is Tasks' done status, the one its toggle and a checkbox click set. Any other status character
 // means nothing here: the line takes what the tablet says.
 const TICKED = /^[xX]$/u;
-// The done date Tasks put at the very end of the line when it was ticked.
-const DONE_DATE = / ✅ \d{4}-\d{2}-\d{2}$/u;
+// The done date Tasks put at the very end of the line when it was ticked, in either of its formats.
+const DONE_DATE = /(?: ✅ \d{4}-\d{2}-\d{2}| {2}\[completion:: \d{4}-\d{2}-\d{2}\])$/u;
+// The place of a line whose page is gone: after every page of the note.
+const NO_PAGE = Number.MAX_SAFE_INTEGER;
 
 /** A task's words as lines are compared: whitespace runs collapsed, the ends trimmed. Case and punctuation count. */
 export const normal = (text: string): string => text.replace(/\s+/gu, " ").trim();
@@ -623,8 +626,8 @@ interface BlockLine {
 /**
  * A task line of the previous block, with its tick: the done date it ends with ("" without one), or null
  * when it is not ticked. Its page is where that page is now, and its line links there; `label` is the
- * page label it was written with. A line of a page that is gone keeps its page and its line, and has no
- * text: no new line takes its tick.
+ * page label it was written with. A line of a page that is gone loses its link, as the number in it is
+ * another page's sooner or later, and has no text here: no new line takes its tick.
  */
 interface PreviousLine {
 	readonly page: number;
@@ -642,14 +645,17 @@ function previousLines(previous: string, moves: PageMoves): PreviousLine[] {
 
 /** One line of the previous block as {@link previousLines} gives it, or null for a line that is no task. */
 function previousLine(line: string, moves: PageMoves): PreviousLine | null {
+	if (!TASK_LINE.test(line)) return null;
+	const tick = TICKED.test(line.charAt(3)) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
+	const gone = (without: string): PreviousLine => ({ page: NO_PAGE, label: 0, text: null, due: null, line: without, tick });
 	const match = PREVIOUS_LINE.exec(line);
-	if (match === null) return null;
+	// Without its link: an earlier write found its page gone.
+	if (match === null) return gone(line);
 	const [, status, text, embedPath, written, label, rest] = match;
 	const was = Number(written);
 	const page = moves(was);
-	const tick = TICKED.test(status) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
 	const due = DUE.exec(rest)?.[1] ?? null;
-	if (page === null) return { page: was, label: Number(label), text: null, due, line, tick };
+	if (page === null) return gone(`- [${status}] ${text}${rest}`);
 	// Moved pages are a notebook's, whose link names the page by its place: both numbers follow it.
 	const moved = page === was ? line : `- [${status}] ${text} ${pageLink(embedPath, page, page)}${rest}`;
 	return { page, label: Number(label), text: normal(text), due, line: moved, tick };
@@ -657,8 +663,9 @@ function previousLine(line: string, moves: PageMoves): PreviousLine | null {
 
 /**
  * The block a rewrite keeps while Actions does not run for the note, each task line linking to where its
- * page is now; every other line as written. The row this rewrite stores names the pages by their new
- * places, so a link left behind would be read against another page once Actions runs again.
+ * page is now, or without a link when its page is gone; every other line as written. The row this rewrite
+ * stores names the pages by their new places, so a link left behind would be read against another page
+ * once Actions runs again.
  */
 export function movedActions(previous: string, moves: PageMoves): string {
 	return previous
@@ -680,7 +687,7 @@ export function movedActions(previous: string, moves: PageMoves): string {
  * A ticked line that no new line takes stays as it was, after the new lines of its page: a tick is never
  * lost while Actions runs for the note -- until a line close to it on its page is done too, which says
  * the same. So does an open line of a page in the note that was not `reread`; an open line of a page that
- * is gone does not.
+ * is gone does not. A ticked line of a page that is gone stands last, without its link.
  */
 function withPreviousTicks(
 	lines: readonly BlockLine[],

@@ -658,9 +658,16 @@ async function reusablePageTranscripts(
 
 	const content = await noteStore.read(row.notePath);
 	const reusable = reusableTranscripts({ with: row.transcribedWith, pages: row.transcribedPages }, fingerprint, content && readTranscript(content), candidates);
-	// As the model wrote it: the boxes and backslashes the note shows under a sign table are this write's to
-	// choose again. Only a page read for Actions has the backslashes; any other's are the page's own.
-	return new Map([...reusable].map(([id, text]) => [id, withoutBoxes(row.pagePrompts?.[id] === undefined ? text : withoutPlainSigns(text))]));
+	return new Map([...reusable].map(([id, text]) => [id, asRead(row, id, text)]));
+}
+
+/**
+ * A page's text off the note as the model wrote it: the boxes and backslashes the note shows under a sign
+ * table are the next write's to choose again. Only a page read for Actions has them from the plugin; any
+ * other's are the page's own.
+ */
+function asRead(row: SyncIndexRow, pageId: string | undefined, text: string): string {
+	return pageId === undefined || row.pagePrompts?.[pageId] === undefined ? text : withoutBoxes(withoutPlainSigns(text));
 }
 
 /** Raw error text for `SyncResult.skipErrors` -- the same shape main.ts records for a whole-sync failure. */
@@ -1530,7 +1537,8 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	const pages = settings === null ? input.pages : (input.pages?.map((page) => (readForActions(page) ? { ...page, text: withBoxes(page.text, settings.signTable) } : page)) ?? null);
 	// The pages the block lists anew; every other page keeps what the block last listed for it.
 	const reread = (pages ?? []).filter(readForActions);
-	const rereadPages = new Set(reread.map((page) => page.embedPage));
+	// A page with nothing on it to read ("skipped") has no prompt record, but its open tasks are gone from it.
+	const rereadPages = new Set([...reread, ...(pages ?? []).filter((page) => page.status === "skipped")].map((page) => page.embedPage));
 	// The pages read, but not for Actions: the block names them.
 	const others = (pages ?? []).filter((page) => page.status === "ok" && !readForActions(page));
 	const readWhileOff = others.filter((page) => recordOf.get(page.pageLabel) === undefined).map((page) => page.pageLabel);
@@ -1544,8 +1552,10 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	// Either way its links follow pages that moved, as the row stored with this write does.
 	const moves = pageMoves(input.previous, input.ocrPages);
 	const previousBlock = readActions(input.previousText);
-	// The tasks the user deleted: from earlier writes, and the lines written last time that are gone now.
-	const deleted = [...movedDeleted(input.previous?.deletedTasks ?? [], moves), ...deletedTasks(input.previous?.actionsLines ?? [], previousBlock, moves)];
+	// The tasks the user deleted: from earlier writes, and the lines written last time that are gone now. A
+	// note without its block -- deleted by hand, and written again now -- says nothing about its single tasks.
+	const written = previousBlock === "" ? [] : (input.previous?.actionsLines ?? []);
+	const deleted = [...movedDeleted(input.previous?.deletedTasks ?? [], moves), ...deletedTasks(written, previousBlock, moves)];
 	// The pages as the note last showed them, by label: a ticked line whose words are no longer on its page
 	// gives its tick to no new line. A page the note shows no text for -- no section, as in a one-page note,
 	// or a page that could not be read -- counts as showing it: nothing says the words left.
@@ -3524,7 +3534,10 @@ type ReTranscribeRowOutcome =
 	| { kind: "no-pages" }
 	/** Fetching or rendering the pages failed. The error is carried, for a caller that cannot skip it. */
 	| { kind: "fetch-failed"; error: unknown }
-	/** `updateTranscript` refused: a PDF-backed note carrying a digest, or no fence to write into. */
+	/**
+	 * `updateTranscript` refused: a PDF-backed note carrying a digest, or no fence to write into. Or, in the
+	 * re-read on switching Actions on, the note was edited by hand while its pages were read.
+	 */
 	| { kind: "not-written" };
 
 /**
@@ -3598,9 +3611,17 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 		noteHasDigest && !pdfBacked
 			? collectHighlights(ocrPages.map((page) => ({ pageLabel: page.pageLabel, embedPage: page.embedPage, highlights: page.typed === true ? [] : (page.scene?.highlights ?? []) })))
 			: [];
-	const earlier = ocr.pages === null ? null : keepEarlierText(ocr.pages, noteContent, folded);
+	const idOf = new Map(transcribePages.map((page) => [page.pageLabel, page.id]));
+	const earlier = ocr.pages === null ? null : keepEarlierText(ocr.pages, noteContent, folded, (label, text) => asRead(row, idOf.get(label), text));
 	// The pages that kept their earlier text, by id: they keep the prompt they were read with.
 	const restored = new Set(transcribePages.filter((page) => earlier?.restored.has(page.pageLabel) === true).map((page) => page.id));
+	// The note as it stands now, as reading the pages can take minutes: a tick made meanwhile goes into the
+	// new block, and the re-read on switching Actions on skips a note edited meanwhile, as its question said.
+	const previousText = (await noteStore.read(row.notePath)) ?? noteContent;
+	if (editedSincePlan(deps, previousText, row)) {
+		bar.finish();
+		return { kind: "not-written" };
+	}
 	// The Actions block and its row fields, by the sync's own code (`actionsWrite`), so the note is what a
 	// sync of the same pages writes.
 	const { pages, actions, row: actionsRow } = actionsWrite(reading, {
@@ -3609,7 +3630,7 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 		pages: earlier?.pages ?? null,
 		kept: (pageId) => restored.has(pageId),
 		previous: row,
-		previousText: noteContent,
+		previousText,
 		embedPath: embedPath ?? attachmentPath(attachmentsFolder, entry.id, row.pageId),
 		today: localDay(deps.now()),
 		pdfBacked,
@@ -3692,10 +3713,16 @@ function readAnything(ocr: UnitOcr): boolean {
  *
  * Only a unit of two or more pages gets here: a one-page unit whose page failed read nothing, and
  * `reTranscribeRow` has already left it as it was. Quotes folded into a section are counted from this
- * run's scenes, which are the same pages the sync folded them from. `restored` names the pages, by
- * label, that got their earlier text back.
+ * run's scenes, which are the same pages the sync folded them from. `asRead` takes the note's own marks
+ * off a page's text (see the function of that name). `restored` names the pages, by label, that got their
+ * earlier text back.
  */
-function keepEarlierText(pages: TranscriptPage[], noteContent: string, folded: HighlightGroup[]): { pages: TranscriptPage[]; restored: ReadonlySet<number> } {
+function keepEarlierText(
+	pages: TranscriptPage[],
+	noteContent: string,
+	folded: HighlightGroup[],
+	asRead: (pageLabel: number, text: string) => string,
+): { pages: TranscriptPage[]; restored: ReadonlySet<number> } {
 	const restored = new Set<number>();
 	if (!pages.some((page) => page.status === "failed")) return { pages, restored };
 	const sections = transcriptSections(readTranscript(noteContent) ?? "");
@@ -3706,7 +3733,7 @@ function keepEarlierText(pages: TranscriptPage[], noteContent: string, folded: H
 		const text = section === undefined ? null : pageText(section, quotes.get(page.pageLabel) ?? 0);
 		if (text === null) return page;
 		restored.add(page.pageLabel);
-		return { ...page, status: "ok", text };
+		return { ...page, status: "ok", text: asRead(page.pageLabel, text) };
 	});
 	return { pages: kept, restored };
 }

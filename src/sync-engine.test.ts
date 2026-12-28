@@ -8240,7 +8240,8 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 	});
 
 	// A page deleted on the tablet takes its ticks with it from every match: the same words on the page now
-	// in its place are another task. The ticked line stays as it was, like any tick that matches nothing.
+	// in its place are another task. The ticked line stays, like any tick that matches nothing, but without
+	// its link, whose number is the new page's.
 	it("gives the tick of a page deleted on the tablet to no task of the page now in its place", async () => {
 		const deps = { ...baseDeps(notebook("root-move-b", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["Nur Text", "• Angebot einholen"]), actions: actionsWith(actionsOn(true, PRO)) };
 		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
@@ -8250,7 +8251,7 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		const replaced = { ...deps, api: notebook("root-move-b2", "hash-2", { "page-a": "h-a", "page-c": "h-c" }), ocrBackend: scriptedPageBackend(["• Angebot einholen"]) };
 		await runSync(replaced, synced.index);
 
-		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Angebot einholen ${page2}\n- [x] Angebot einholen ${page2} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`);
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Angebot einholen ${page2}\n- [x] Angebot einholen ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`);
 	});
 
 	// The store names only the pages read in the last write. A page that could not be read then is missing
