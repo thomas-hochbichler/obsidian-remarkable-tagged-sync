@@ -17,7 +17,7 @@ import { checkLicence, type LicenceApi, type LicenceContext } from "./licence-ch
 import { createPolarLicenceApi } from "./licence-client";
 import { endedUnannounced, type Entitlement, entitlementOf } from "./licence-state";
 import { attestTrial, createTrialIssuer, TRIAL_PUBLIC_KEY, type TrialIssuer, vaultHashOf } from "./trial-ticket";
-import type { OcrBackend as OcrBackendId } from "./note-builder";
+import type { NoteStore, OcrBackend as OcrBackendId } from "./note-builder";
 import { remapRows, rowForNotePath } from "./note-rename";
 import type { OcrBackend as OcrBackendAdapter } from "./ocr-backend";
 import { isRegisteredOcrBackend, ocrBackendEntries, ocrBackendEntry } from "./ocr-registry";
@@ -155,6 +155,11 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * the next one before it has done anything.
 	 */
 	private stopRequested = false;
+	/**
+	 * Set for good by `onunload`. Obsidian does not end a run with its plugin, and after a reload or an
+	 * update the next instance owns `data.json`: this one may neither save nor write a note from then on.
+	 */
+	private unloaded = false;
 	/** True from the moment `askActionsReRead` counts the pages its question would name until it is answered and done. */
 	private askingActionsQuestion = false;
 	/**
@@ -543,6 +548,40 @@ export default class TaggedSyncPlugin extends Plugin {
 		// One does: the local model's download runs on promises and a `window` interval, and a reload
 		// mid-download used to leave both running with no way to reach them.
 		for (const entry of ocrBackendEntries()) entry.onPluginUnload?.();
+		this.unloaded = true;
+	}
+
+	/** Nothing once unloaded: a run that woke up late put its old index over the next instance's (see `unloaded`). */
+	async saveData(data: unknown): Promise<void> {
+		if (this.unloaded) return;
+		await super.saveData(data);
+	}
+
+	/** Polled by the engine at its unit boundaries. */
+	private shouldStop(): boolean {
+		return this.stopRequested || this.unloaded;
+	}
+
+	/**
+	 * The vault's notes, as every run writes them. Once unloaded it refuses: the row that says the plugin
+	 * owns the note could not be saved, and the next sync would write the note a second time beside it.
+	 */
+	private noteStore(): NoteStore {
+		const store = createNoteStore(this.app);
+		const refuseOnceUnloaded = () => {
+			if (this.unloaded) throw new Error("Tagged Sync was turned off during this run.");
+		};
+		return {
+			...store,
+			write: async (path, content) => {
+				refuseOnceUnloaded();
+				await store.write(path, content);
+			},
+			move: async (fromPath, toPath) => {
+				refuseOnceUnloaded();
+				await store.move(fromPath, toPath);
+			},
+		};
 	}
 
 	/** *Push to Readwise again* (ticket 22): starts a sync that records the document anew and pushes it as a new book. */
@@ -783,7 +822,7 @@ export default class TaggedSyncPlugin extends Plugin {
 					// Both configured folder sets resolve to the vault's real casing here, before any
 					// path is derived from them -- see resolveFolderCasing for why (issue #73).
 					tagRouter: new TagRouter(await resolveTagMapCasing(this.app.vault, this.data.tagFolderMap)),
-					noteStore: createNoteStore(this.app),
+					noteStore: this.noteStore(),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
 					marginNotes: this.data.marginNotes,
@@ -809,7 +848,7 @@ export default class TaggedSyncPlugin extends Plugin {
 					vaultSends: () => this.data.vaultSends,
 					now: () => this.nowIso(),
 					onProgress: (progress) => this.showProgress(progress),
-					shouldStop: () => this.stopRequested,
+					shouldStop: () => this.shouldStop(),
 					// "Sync now" tries a digest whose server did not answer at once, not an hour later: the
 					// user pressing it has likely just started that server.
 					manual: !auto,
@@ -822,6 +861,8 @@ export default class TaggedSyncPlugin extends Plugin {
 				},
 				this.data.syncIndex,
 			);
+			// Nobody to report to, and nothing left to save: the next instance speaks for the plugin now.
+			if (this.unloaded) return false;
 
 			// A background run the user stopped by hand is not a background run any more: they are at the
 			// keyboard, watching, and owed the same reporting a manual sync gets.
@@ -863,7 +904,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			let backfillError: string | null = null;
 			if (frontmatterOn && !result.stopped) {
 				try {
-					await backfillFrontmatter(session.api, createNoteStore(this.app), this.data.syncIndex, { select: isStaleFrontmatter });
+					await backfillFrontmatter(session.api, this.noteStore(), this.data.syncIndex, { select: isStaleFrontmatter });
 				} catch (error) {
 					console.warn("Tagged Sync: frontmatter backfill failed", error);
 					backfillError = `frontmatter backfill failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -901,13 +942,13 @@ export default class TaggedSyncPlugin extends Plugin {
 		} catch (error) {
 			this.lastSyncError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 			this.setStatus("failed", "Tagged Sync: sync failed");
-			if (!auto) new Notice(explainTransportError(transport, error, "sync"));
+			if (!auto && !this.unloaded) new Notice(explainTransportError(transport, error, "sync"));
 		} finally {
 			await session?.close();
 			// After every sync attempt -- one that changed nothing, one whose source could not be opened --
 			// because that is how a failed push is retried (Readwise spec §11 P1, P22). Not on a run the
 			// user stopped: they asked for it to end (§11 P16).
-			if (!this.stopRequested) await this.pushReadwise(!auto);
+			if (!this.shouldStop()) await this.pushReadwise(!auto);
 			this.stopRequested = false;
 			// Re-anchor the interval to this run so the next auto-sync counts from the last sync, not
 			// from load — otherwise the launch sync's few-second offset makes the first tick fall short.
@@ -954,7 +995,8 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.autoSyncIntervalTimer = null;
 		}
 		const { enabled, intervalHours } = this.data.autoSync;
-		if (!enabled || intervalHours === null) return;
+		// Unloaded: a run that ends late re-arms too, and would leave a timer nothing can clear any more.
+		if (!enabled || intervalHours === null || this.unloaded) return;
 		// Deliberately not registerInterval(): that would pile up a leaked interval on every re-arm,
 		// since registered intervals are only cleared on unload. This one id is cleared above and in
 		// onunload.
@@ -1161,14 +1203,14 @@ export default class TaggedSyncPlugin extends Plugin {
 			const { updated, unreadPages, index, stopped, digestRowKeys } = await reTranscribeAll(
 				{
 					api: session.api,
-					noteStore: createNoteStore(this.app),
+					noteStore: this.noteStore(),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
 					actions: this.actionsSettings(),
 					now: () => this.nowIso(),
 					reRead,
 					onProgress: (progress) => this.showProgress(progress),
-					shouldStop: () => this.stopRequested,
+					shouldStop: () => this.shouldStop(),
 					// Checkpoint after each note, so an interrupted re-transcribe can't leave notes whose
 					// stored blockHash no longer describes them -- the next sync would read those as hand
 					// edits and never touch them again.
@@ -1350,13 +1392,13 @@ export default class TaggedSyncPlugin extends Plugin {
 			const { outcome, index, unreadPages } = await reTranscribeNote(
 				{
 					api: session.api,
-					noteStore: createNoteStore(this.app),
+					noteStore: this.noteStore(),
 					...(await this.renderDeps()),
 					ocrBackend: this.countedOcr(backend),
 					actions: this.actionsSettings(),
 					now: () => this.nowIso(),
 					onProgress: (progress) => this.showProgress(progress),
-					shouldStop: () => this.stopRequested,
+					shouldStop: () => this.shouldStop(),
 					confirm: async ({ pageCount, handEdited, rewritesActions }) => {
 						const question = reTranscribeNoteConfirmation({
 							noteName: file.basename,
@@ -1425,7 +1467,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.syncing = true;
 			try {
 				this.data.frontmatter = false;
-				const cleaned = await cleanupFrontmatter(createNoteStore(this.app), this.data.syncIndex);
+				const cleaned = await cleanupFrontmatter(this.noteStore(), this.data.syncIndex);
 				await this.saveData(this.data);
 				new Notice(cleaned === 0 ? "Frontmatter properties are off." : `Frontmatter properties are off. Removed them from ${cleaned} note(s).`);
 			} finally {
@@ -1450,7 +1492,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			// Persisted before the pass rather than after: from here on, every note the pass or an
 			// interrupted retry misses is still picked up the next time its notebook syncs.
 			this.data.frontmatter = true;
-			const result = await backfillFrontmatter(session.api, createNoteStore(this.app), this.data.syncIndex);
+			const result = await backfillFrontmatter(session.api, this.noteStore(), this.data.syncIndex);
 			this.setStatus("ok", `Tagged Sync: frontmatter on ${result.written} note(s)`);
 			new Notice(
 				result.skipped === 0

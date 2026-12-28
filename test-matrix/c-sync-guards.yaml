@@ -46,6 +46,41 @@
   code: src/sync-guards.ts
   tier: free
   scenarios:
+    - id: C2.17
+      scenario: The plugin is turned off, reloaded or updated while a sync is waiting for the cloud
+      expect: The run is told to stop at its next boundary. Obsidian drops the instance but not its promises, so the run would go on beside the next instance's
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > is told to stop"
+
+    - id: C2.18
+      scenario: Such a run checkpoints or ends after the next instance has written `data.json`
+      expect: Nothing is saved. Its old index took the notes synced since out of the new one, and the next sync wrote them again as "… (sync).md" (2026-12-28)
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > never saves over what the next instance wrote"
+
+    - id: C2.19
+      scenario: Such a run comes to write or move a note
+      expect: Refused, and the note stays out of the vault. Its row could not be saved, so the next sync would write it a second time
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > writes and moves no note, because no row could be saved for it"
+
+    - id: C2.20
+      scenario: Such a run ends, or its cloud request fails
+      expect: No notice about a sync nobody is watching, and no interval armed -- a timer on a dropped instance cannot be cleared and would start background syncs with old settings
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > says nothing and arms no timer, whether it ends or fails"
+
+    - id: C2.21
+      scenario: A run writes and moves a note while its plugin is on
+      expect: Both reach the vault as before
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run whose plugin stays on > writes and moves notes as before"
+
     - id: C2.1
       scenario: A second Sync now is pressed while the first run is still going
       expect: Refused with a notice. Two runs would interleave rows in the one sync index

@@ -169,6 +169,48 @@
       file: src/obsidian-fetch.test.ts
       test: "a moment of outage at reMarkable > asks only once for a write, for another server, and for an answer that is no outage"
 
+    - id: A6.23
+      scenario: reMarkable's cloud never answers a read (a sync sat at "scanning…" for minutes on 2026-11-02 and 2026-12-28)
+      expect: The request fails after a minute, as a connection failure, so rmapi-js asks again and the failover and the user's sentence treat it as nobody answering
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > gives up on a read after a minute, as a connection failure"
+
+    - id: A6.24
+      scenario: The request for the session token is never answered
+      expect: Given up on after a minute like a read. It is a POST, but it stores nothing over there, and every sync starts with it
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > gives up on the session token too, though asking for it is a POST"
+
+    - id: A6.25
+      scenario: Every slot is held by a request that is never answered
+      expect: The slots come back after a minute and the requests behind them go out. Otherwise eight silent requests would stall the whole plugin until a restart
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > gives the slot back, so the requests behind it go out"
+
+    - id: A6.26
+      scenario: A PDF or an EPUB takes almost ten minutes to arrive, and another never arrives
+      expect: The slow one is handed back, the dead one fails after ten minutes. `requestUrl` answers only once the whole file is here, so a minute would break a big file on a slow line
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > waits ten minutes for a PDF or an EPUB, which a slow line needs"
+
+    - id: A6.27
+      scenario: An upload to the cloud, or a request to another server, goes unanswered for an hour
+      expect: No limit here. An upload given up on may still arrive, and the callers of the other servers set limits of their own
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > sets no limit on an upload or on another server"
+
+    - id: A6.28
+      scenario: The cloud never answers one request of a listing, and answers the same request the second time
+      expect: The real rmapi-js asks again and the listing completes with every document. Before, that one request held the sync until the plugin was reloaded
+      layer: unit
+      file: src/cloud-listing-fan-out.test.ts
+      test: "listing a large account > finishes when the cloud never answers one of its requests"
+
 - feature: A1
   name: Connect with one-time code -- when the cloud says no
   code: src/remarkable-auth.ts
