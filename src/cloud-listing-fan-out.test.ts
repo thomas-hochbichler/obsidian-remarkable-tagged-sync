@@ -18,6 +18,8 @@ const cloud = vi.hoisted(() => ({
 	rootHash: "",
 	inFlight: 0,
 	peakInFlight: 0,
+	/** The next request for this URL's last part is never answered; the one after it is. */
+	silentOnce: null as string | null,
 }));
 
 vi.mock("obsidian", async (importOriginal) => {
@@ -29,6 +31,10 @@ vi.mock("obsidian", async (importOriginal) => {
 			cloud.peakInFlight = Math.max(cloud.peakInFlight, cloud.inFlight);
 			try {
 				if (cloud.inFlight > CONCURRENT_REQUESTS_THE_RUNTIME_ALLOWS) throw new Error("net::ERR_INSUFFICIENT_RESOURCES");
+				if (cloud.silentOnce !== null && options.url.endsWith(cloud.silentOnce)) {
+					cloud.silentOnce = null;
+					await new Promise(() => undefined);
+				}
 				// A round trip takes time; without it the answers would arrive before the next request left.
 				await new Promise((resolve) => setTimeout(resolve, 1));
 				const text = options.url.endsWith("/sync/v4/root")
@@ -78,13 +84,19 @@ function fillAccount(documents: number): void {
 beforeEach(() => {
 	cloud.inFlight = 0;
 	cloud.peakInFlight = 0;
+	cloud.silentOnce = null;
 	// esbuild rewrites rmapi-js's free `fetch` to the shim at build time (see fetch-shim.ts); the test
 	// runner does not bundle, so the same routing is done here by hand.
 	vi.stubGlobal("fetch", obsidianFetch);
+	vi.stubGlobal("window", {
+		setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+		clearTimeout: (id: number) => clearTimeout(id),
+	});
 });
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.useRealTimers();
 });
 
 describe("listing a large account", () => {
@@ -97,5 +109,20 @@ describe("listing a large account", () => {
 		// Exactly the shim's bound, not merely under the runtime's: with 300 file lists queued at once
 		// the shim is full from the first moment, so a bound that drifted upward would show here.
 		expect(cloud.peakInFlight).toBe(MAX_REQUESTS_IN_FLIGHT);
+	});
+
+	// The sync that sat at "scanning…" on 2026-11-02 and 2026-12-28: one request without an answer held
+	// the whole listing. rmapi-js asks again after a failed request, but nothing ever told it this one had.
+	it("finishes when the cloud never answers one of its requests", async () => {
+		fillAccount(3);
+		cloud.silentOnce = hashOf("doc1meta");
+		vi.useFakeTimers();
+		const api = openSession(`header.${Buffer.from(JSON.stringify({ "device-id": "device-1" })).toString("base64url")}.signature`);
+
+		let listed: number | null = null;
+		void api.listItems().then((items) => (listed = items.length));
+		for (let second = 0; second < 90; second++) await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(listed).toBe(3);
 	});
 });

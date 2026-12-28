@@ -82,6 +82,46 @@ const OUTAGE_STATUSES = new Set([502, 503, 504]);
  */
 const REMARKABLE_URL = /^https:\/\/([^/]+\.)?remarkable\.(com|engineering)(:\d+)?(\/|$)/i;
 
+/**
+ * How long reMarkable's cloud may take to answer before the plugin stops waiting.
+ *
+ * There was no limit, and twice (2026-11-02, 2026-12-28) one request that was never answered held a sync
+ * at "scanning…" for minutes, with the network idle and no error. The failure is what rmapi-js needs: it
+ * asks again up to three times after a failed request, and was never told that this one had failed.
+ *
+ * A PDF or an EPUB gets longer, because `requestUrl` answers only once the whole file is here and a big
+ * one takes minutes on a slow line. Nothing else read from there is more than a page's strokes.
+ */
+const CLOUD_TIMEOUT_MS = 60_000;
+const CLOUD_FILE_TIMEOUT_MS = 600_000;
+
+/**
+ * The limit for a request, or null for none. An upload has none: one given up on may still arrive. The
+ * session token is asked for with a POST that stores nothing, so it is limited like a read. Requests to
+ * other servers are limited by their callers, who know how long an answer may take there.
+ */
+function timeoutFor(url: string, method: string, headers: Record<string, string>): number | null {
+	if (!REMARKABLE_URL.test(url)) return null;
+	if (method !== "GET" && !url.includes("/token/json/")) return null;
+	return /\.(pdf|epub)$/i.test(headers["rm-filename"] ?? "") ? CLOUD_FILE_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
+}
+
+/** Stops waiting after `ms`. The request is abandoned, not cancelled: `requestUrl` has no abort. */
+async function answerWithin<T>(work: Promise<T>, ms: number): Promise<T> {
+	let timer: number | undefined;
+	try {
+		return await Promise.race([
+			work,
+			new Promise<never>((_resolve, reject) => {
+				// Chromium's own word for it, so `isOfflineError` counts it as nobody answering.
+				timer = window.setTimeout(() => reject(new Error(`net::ERR_TIMED_OUT: no answer from reMarkable's cloud within ${ms} ms`)), ms);
+			}),
+		]);
+	} finally {
+		window.clearTimeout(timer);
+	}
+}
+
 export async function obsidianFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 	const headers: Record<string, string> = {};
 	new Headers(init?.headers).forEach((value, key) => {
@@ -90,11 +130,13 @@ export async function obsidianFetch(input: RequestInfo | URL, init?: RequestInit
 	const url = requestUrlOf(input);
 	const method = init?.method ?? "GET";
 	const requestBody = toRequestBody(init?.body);
+	const timeout = timeoutFor(url, method, headers);
 
 	const request = async () => {
 		await takeSlot();
 		try {
-			return await requestUrl({ url, method, headers, body: requestBody, throw: false });
+			const answer = requestUrl({ url, method, headers, body: requestBody, throw: false });
+			return await (timeout === null ? answer : answerWithin(answer, timeout));
 		} finally {
 			giveSlot();
 		}
