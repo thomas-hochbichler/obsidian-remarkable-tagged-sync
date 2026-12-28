@@ -276,12 +276,16 @@ function relative(written: string, anchor: Date): Date | null | undefined {
 	if (holdsAny(text, phrases("never"))) return null;
 	// A named weekday wins over the day words: "Freitag Morgen" is Friday morning, not tomorrow.
 	const weekday = weekdayIn(text, written);
+	const nextMonday = addDays(anchor, 7 - ((anchor.getUTCDay() + 6) % 7));
+	const nextWeek = holdsAny(text, phrases("nextWeek"));
+	// "Next week Tuesday" is that day of next week, which runs from Monday to Sunday.
+	if (weekday !== null && nextWeek) return addDays(nextMonday, (weekday + 6) % 7);
 	// The next such day after the anchor: "bis Fr" written on a Friday is the Friday after.
 	if (weekday !== null) return addDays(anchor, (weekday - anchor.getUTCDay() + 7) % 7 || 7);
 	if (holdsAny(text, phrases("dayAfterTomorrow"))) return addDays(anchor, 2);
 	if (holdsAny(text, phrases("today"))) return anchor;
 	if (holdsAny(text, phrases("tomorrow"))) return addDays(anchor, 1);
-	if (holdsAny(text, phrases("nextWeek"))) return fridayOf(addDays(anchor, 7 - ((anchor.getUTCDay() + 6) % 7)));
+	if (nextWeek) return fridayOf(nextMonday);
 	if (holdsAny(text, phrases("thisWeek"))) return fridayOf(anchor);
 	if (holdsAny(text, phrases("endOfMonth"))) return lastOfMonth(anchor.getUTCFullYear(), anchor.getUTCMonth());
 	if (holdsAny(text, phrases("nextMonth"))) return lastOfMonth(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1);
