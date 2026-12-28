@@ -1,4 +1,4 @@
-// Actions (Pro): the tasks a handwritten page marks with a sign, listed at the top of its note.
+// Actions (Pro): the tasks a handwritten page marks with a sign, listed in its note after the transcript.
 //
 // Spec: `docs/specs/actions-from-signs.md`. The extraction is code over the transcript, never a
 // second model call; what makes it possible is the sign-keeping prompt in `llm-transcript.ts`.

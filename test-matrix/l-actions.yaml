@@ -74,10 +74,10 @@
   scenarios:
     - id: L3.1
       scenario: "A Pro sync with Actions on reads a page holding every default sign, the signs the table leaves out (>, —), a struck task and a plain line"
-      expect: "The page is read with the Actions option, and the note gets a block right after the callout, before the embed, with exactly four lines in page order: two open tasks (one tagged #event) and two done ones (X and x), each linked to its page"
+      expect: "The page is read with the Actions option. The note is the callout, the embed, the transcript, then the block (the user's order of 2026-12-28), last right above the closing fence, with exactly four lines in page order: two open tasks (one tagged #event) and two done ones (X and x), each linked to its page"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Actions (Pro, Actions spec ticket 04) > lists a page's open tasks, done tasks and events in a block right after the callout"
+      test: "Actions (Pro, Actions spec ticket 04) > lists a page's open tasks, done tasks and events in a block after the transcript"
 
     - id: L3.2
       scenario: "A page holds a task with a name after its sign, and an unsigned line that starts with X"
@@ -148,7 +148,7 @@
   tier: pro
   scenarios:
     - id: L4.1
-      scenario: A note whose Actions block follows its transcript (a position a later note template may choose) is read back for reuse
+      scenario: A note whose Actions block follows its transcript, where the sync writes it, is read back for reuse
       expect: Only the page text comes back; the block's begin marker ends the section
       layer: unit
       file: src/note-builder.test.ts
@@ -160,6 +160,20 @@
       layer: unit
       file: src/note-builder.test.ts
       test: "a transcript followed by the Actions block > rewrites and removes the transcript without touching the block"
+
+    - id: L4.4
+      scenario: Re-transcribe writes a new Actions block into a note with a line of the user's own above its callout and the block at its end
+      expect: The block is replaced at the end, found by its markers; the user's line and the callout stay as they were
+      layer: unit
+      file: src/note-builder.test.ts
+      test: "a transcript followed by the Actions block > rewrites the block at the end of a note with text above its callout, leaving the text and the callout"
+
+    - id: L4.3
+      scenario: Re-transcribe grows a transcript into a note that has the Actions block but no transcript section
+      expect: The transcript section goes above the block, so the note reads embed, transcript, Actions
+      layer: unit
+      file: src/note-builder.test.ts
+      test: "a transcript followed by the Actions block > grows a transcript into a note that has none above the block, not below it"
 
 - feature: L5
   name: The Actions switch
@@ -313,7 +327,7 @@
 
     - id: L6.9
       scenario: A Pro sync with Actions on writes a note whose page has a task, and one whose page has none
-      expect: "The first note's callout ends with the line \"Ticking a task under Actions is safe. Any other edit stops updates.\" right above the block; the second keeps today's callout byte for byte"
+      expect: "The first note's callout ends with the line \"Ticking a task under Actions is safe. Any other edit stops updates.\" right above the embed; the second keeps today's callout byte for byte"
       layer: engine
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > says in the callout that ticking is safe, only in a note with an Actions block"
@@ -822,18 +836,18 @@
       test: "reTranscribeAll > a note that carries a digest > records first-seen days for the pages a sync records them for, beside a digest"
 
     - id: L10.17
-      scenario: "A note with an Actions block gets a line of the user's own between the callout and the block; Re-transcribe this note reads its pages again"
-      expect: "The note holds one block, not two: the block is rewritten in place under the user's line, with the new reading"
+      scenario: "A note with its Actions block above the embed, as notes written before the block moved down have it, and a line of the user's own under the block; Re-transcribe this note reads its pages again"
+      expect: "The note holds one block, not two: the block moves to the end of the managed block, right above the closing fence, with the new reading, and the user's line stays under the callout"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > rewrites the block in place when text sits between the callout and the block"
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > moves a block that stands above the embed to the end, and keeps the text written beside it"
 
     - id: L10.18
       scenario: "A note synced with Actions off, so without a block, gets a line of the user's own between the callout and the embed; Re-transcribe this note reads it with Actions on"
-      expect: "The new block goes right under the callout, with the callout's line about ticking, and the user's line stays below it"
+      expect: "The new block goes after the transcript, right above the closing fence; the callout gains its line about ticking, and the user's line stays where it was"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > puts a new block right under the callout when the note has none"
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > on a note edited by hand > puts a new block last in the managed block when the note has none"
 
     - id: L10.19
       scenario: "A note synced with Actions off gets a line of the user's own above its callout, so it has neither block markers nor a callout at its top; Re-transcribe this note runs with Actions on"

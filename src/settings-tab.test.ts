@@ -2519,13 +2519,13 @@ describe("the Tagged Sync Pro section", () => {
 	it("offers Actions off by default, shut with its sentence to a free vault and open to a trial", async () => {
 		const free = draw((await tabWith()).tab);
 		expect(toggle(free, "Actions (Pro)")).toMatchObject({ disabled: true, value: false });
-		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page at the top of its note, by signs you choose.");
+		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page in its note, under the transcript, by signs you choose.");
 
 		const trial = draw((await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } })).tab);
 		expect(toggle(trial, "Actions")).toMatchObject({ disabled: false, value: false });
 		// What it does, and nothing about when: the question asked on switching it on says that (ticket 11).
 		expect(row(trial, "Actions").desc).toBe(
-			"Lists the tasks you marked on a handwritten page at the top of its note, by the signs in the sign table below.",
+			"Lists the tasks you marked on a handwritten page in its note, under the transcript, by the signs in the sign table below.",
 		);
 	});
 

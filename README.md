@@ -411,8 +411,8 @@ strokes. The plugin treats it accordingly:
 ## Actions: tasks from your signs (Pro)
 
 You mark tasks on the page with a sign, as in a bullet journal. With **Actions** on, every
-handwritten page note with at least one marked line gets a section at the top that lists those
-tasks, each linked to its page:
+handwritten page note with at least one marked line gets a section that lists those tasks, each
+linked to its page. The note reads the embedded PDF first, then the transcript, then the Actions:
 
 ```markdown
 ## Actions
@@ -598,7 +598,8 @@ Everything not listed here is free and stays free. These are paid:
 - **[Pushing to Readwise](#readwise)** — your highlights and margin notes go into your Readwise
   library and come up in your Daily Review.
 - **[Actions](#actions-tasks-from-your-signs-pro)** — the tasks you mark on a handwritten page with
-  a sign, listed at the top of its note for the Tasks plugin, with due dates and your own tags.
+  a sign, listed in its note after the transcript for the Tasks plugin, with due dates and your own
+  tags.
   Measured only on the managed Qwen3-VL-8B model.
 
 **€24, once.** No subscription, no renewal, no expiry. The licence is for one person, on up to 50

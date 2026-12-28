@@ -14,7 +14,7 @@ workflow publishes the section as the GitHub release body. See
 
 ### Added
 
-- **Actions (Pro): the tasks you mark on a handwritten page, listed at the top of its note.** Mark
+- **Actions (Pro): the tasks you mark on a handwritten page, listed in its note after the transcript.** Mark
   a line with a sign, as in a bullet journal, and the note gets an Actions section in the format of
   the Tasks plugin, each task linked to its page. A sign table in settings says which sign makes an
   open task, which a done one, and which tag a task gets; by default • is an open task, X a done

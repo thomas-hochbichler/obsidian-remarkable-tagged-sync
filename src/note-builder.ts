@@ -133,6 +133,9 @@ const TRANSCRIPT_SECTION_RE = new RegExp(`\\n## Transcript\\n[\\s\\S]*?(?=\\n${S
 // ends the section -- the transcript heading that may follow it, or the closing fence.
 const DIGEST_BODY_RE = new RegExp(`## Digest\\n([\\s\\S]*?)\\n(?:## |${SECTION_END})`);
 const FRONTMATTER_RE = /^---\n[\s\S]*?\n---\n?/;
+// Where the managed block's sections end: right above the Actions block when it stands last, as
+// `buildManagedBlock` writes it, else right above the closing fence. The block is group 1.
+const SECTIONS_END_RE = new RegExp(`\\n(?:(${ACTIONS_BEGIN}(?:(?!${ACTIONS_BEGIN})[\\s\\S])*?${ACTIONS_END}\\n))?${FENCE_END}`);
 // The whole note is the plugin's, and Reading View has to say so: the fence markers are HTML
 // comments and render as nothing, so a reader saw no line between what a sync rewrites and what it
 // keeps. Collapsed (`]-`), because it sits above the content of every note the user reads daily.
@@ -433,66 +436,67 @@ function buildManagedBlock(fields: NoteFields): string {
 	// that gains its Zotero link -- or loses it -- registers as a change and is rewritten. The origin
 	// line of a sent document goes first, for the same reason, and is the one line the hash leaves out.
 	const lines = [fields.sent?.originLine ?? null, fields.zoteroLine].filter((line): line is string => line !== null);
-	const embed = `${calloutAndActions([OWNERSHIP_CALLOUT, ...lines.map((line) => `> ${line}`)], fields.actions ?? "")}![[${fields.embedPath}]]\n`;
+	const actions = fields.actions ?? "";
+	const embed = `${tickingCallout([OWNERSHIP_CALLOUT, ...lines.map((line) => `> ${line}`)], actions)}\n\n![[${fields.embedPath}]]\n`;
 	const sections = [
 		fields.digest === "" ? renderHighlights(fields.embedPath, fields.highlights) : `## Digest\n${fields.digest}`,
 		// No transcript (backend off/unavailable, or OCR found nothing) -> no empty heading in the note.
 		fields.transcript === "" ? "" : `## Transcript\n${fields.transcript}`,
 	].filter((section) => section !== "");
 
-	return `${embed}${sections.map((section) => `\n${section}`).join("\n")}\n${FENCE_END}`;
+	return `${embed}${sections.map((section) => `\n${section}`).join("\n")}\n${actionsAtEnd(actions)}${FENCE_END}`;
 }
 
 /**
- * The top of a managed block, down to the embed: the callout from its `lines`, and the Actions block
- * under it. A note with an Actions block says in the callout what may be done in it after all, last, so
- * the origin line stays right below the callout's own two, where the hand-edit check finds it. The block
- * goes first, right under the callout: what to do comes before the render, the digest and the
- * transcript, so the reader does not scroll past a page of PDF to find it. Inside the managed block, so
- * its hash covers it.
+ * The Actions block where a managed block holds it: last, right above the closing fence, after the
+ * render and the transcript (the user's order: the PDF, then the transcript, then the Actions). No blank
+ * line above it, as above the fence: the block's begin marker ends the section before it
+ * (`SECTION_END`). Inside the managed block, so its hash covers it.
  */
-function calloutAndActions(lines: readonly string[], actions: string): string {
-	return `${tickingCallout(lines, actions)}\n\n${actions ? `${actions}\n\n` : ""}`;
+function actionsAtEnd(actions: string): string {
+	return actions ? `${actions}\n` : "";
 }
 
-/** The callout from its `lines`, with the line about ticking when the note has an Actions block. */
+/**
+ * The callout from its `lines`, with the line about ticking when the note has an Actions block: last, so
+ * the origin line stays right below the callout's own two, where the hand-edit check finds it.
+ */
 function tickingCallout(lines: readonly string[], actions: string): string {
 	return [...lines, ...(actions ? [`> ${ACTIONS_CALLOUT_LINE}`] : [])].join("\n");
 }
 
-// The callout at the top of a note's body, as `calloutAndActions` writes it: its lines, then the blank line.
+// The callout at the top of a note's body, as `buildManagedBlock` writes it: its lines, then the blank line.
 const TOP_CALLOUT_RE = /^(>[^\n]*(?:\n>[^\n]*)*)\n\n/;
-// The Actions block wherever it stands, found by its markers, with the blank lines after it.
+// The Actions block wherever it stands, found by its markers, with the line breaks after it.
 const ACTIONS_BLOCK_AT_RE = new RegExp(`${ACTIONS_BEGIN}[\\s\\S]*?${ACTIONS_END}(\\n*)`);
 
 /**
  * Whether a note has a place for an Actions block: its block's markers, wherever they are, or the callout
- * at the top of its body. A note with text above its callout and no block, or one from before 1.1.0
- * without the callout, has none.
+ * at the top of its body and the closing fence the block goes above. A note with text above its callout
+ * and no block, or one from before 1.1.0 without the callout, has none.
  */
 export function hasActionsPlace(content: string): boolean {
 	const body = content.slice(content.match(FRONTMATTER_RE)?.[0].length ?? 0);
-	return ACTIONS_BLOCK_AT_RE.test(body) || TOP_CALLOUT_RE.test(body);
+	return ACTIONS_BLOCK_AT_RE.test(body) || (TOP_CALLOUT_RE.test(body) && body.includes(FENCE_END));
 }
 
 /**
- * The note with `actions` as its Actions block, written as a sync writes it: the block, or none for "",
- * and the callout's line about ticking with it. A block is replaced where its markers are, so a hand edit
- * between the callout and the block keeps one block; a new one goes right under the callout. The
- * callout's other lines stay as they are. A note without a place for one (`hasActionsPlace`) stays as it is.
+ * The note with `actions` as its Actions block, written as a sync writes it: the block right above the
+ * closing fence (`actionsAtEnd`), or none for "", and the callout's line about ticking with it. A block
+ * found anywhere else -- above the embed, where notes written before the block moved down have it -- is
+ * taken out, so a note holds one block, in its place. The callout's other lines stay as they are. A note
+ * without a place for one (`hasActionsPlace`) stays as it is.
  */
 function withActions(content: string, actions: string): string {
 	const frontmatter = content.match(FRONTMATTER_RE)?.[0] ?? "";
 	const body = content.slice(frontmatter.length);
+	// Every note an Actions block was ever written into has the fence: one without has no place to move to.
+	if (!hasActionsPlace(content) || !body.includes(FENCE_END)) return content;
 	const top = TOP_CALLOUT_RE.exec(body);
 	const callout = top === null ? "" : `${tickingCallout(top[1].split("\n").filter((line) => line !== `> ${ACTIONS_CALLOUT_LINE}`), actions)}\n\n`;
-	const rest = top === null ? body : body.slice(top[0].length);
-	const placed = ACTIONS_BLOCK_AT_RE.test(rest)
-		? rest.replace(ACTIONS_BLOCK_AT_RE, (_block, gap: string) => (actions ? `${actions}${gap}` : ""))
-		: top !== null && actions
-			? `${actions}\n\n${rest}`
-			: rest;
-	return `${frontmatter}${callout}${placed}`;
+	const rest = (top === null ? body : body.slice(top[0].length)).replace(ACTIONS_BLOCK_AT_RE, "");
+	const end = rest.indexOf(FENCE_END);
+	return `${frontmatter}${callout}${rest.slice(0, end)}${actionsAtEnd(actions)}${rest.slice(end)}`;
 }
 
 /**
@@ -773,7 +777,7 @@ export function readEmbedPath(content: string): string | null {
  * damaged. So the caller, which knows which of the two it holds, decides (ticket 06).
  *
  * `actions`, when given, becomes the note's Actions block in the same write, with the callout's line about
- * ticking, exactly as the sync writes them (`calloutAndActions`); "" leaves the note without one.
+ * ticking, exactly as the sync writes them (`withActions`); "" leaves the note without one.
  */
 export async function updateTranscript(store: NoteStore, path: string, transcript: string, options: { allowDigest?: boolean; actions?: string } = {}): Promise<boolean> {
 	const content = await store.read(path);
@@ -788,8 +792,9 @@ export async function updateTranscript(store: NoteStore, path: string, transcrip
 				? content.replace(TRANSCRIPT_SECTION_RE, () => "")
 				: content.replace(TRANSCRIPT_RE, (_match, heading: string, fenceEnd: string) => `${heading}${transcript}${fenceEnd}`);
 	} else if (transcript !== "" && content.includes(FENCE_END)) {
-		// The note was written while transcription was off: grow the section just above the fence end.
-		newContent = content.replace(`\n${FENCE_END}`, () => `\n## Transcript\n${transcript}\n${FENCE_END}`);
+		// The note was written while transcription was off: grow the section just above the fence end, or
+		// above the Actions block that stands there, so the transcript comes before the Actions.
+		newContent = content.replace(SECTIONS_END_RE, (_match, block: string | undefined) => `\n## Transcript\n${transcript}\n${block ?? ""}${FENCE_END}`);
 	} else {
 		return false;
 	}

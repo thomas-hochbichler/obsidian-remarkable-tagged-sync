@@ -795,8 +795,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		items.push({
 			name: actionsUnlocked ? "Actions" : "Actions (Pro)",
 			desc: actionsUnlocked
-				? "Lists the tasks you marked on a handwritten page at the top of its note, by the signs in the sign table below."
-				: "Lists the tasks you marked on a handwritten page at the top of its note, by signs you choose.",
+				? "Lists the tasks you marked on a handwritten page in its note, under the transcript, by the signs in the sign table below."
+				: "Lists the tasks you marked on a handwritten page in its note, under the transcript, by signs you choose.",
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
 		});
 		// Right under the switch, to a free vault too: how far Actions goes with the selected backend.

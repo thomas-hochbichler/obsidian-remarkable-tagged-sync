@@ -62,7 +62,8 @@ see the table locked, with a sentence on what it does in Pro.
 ### Actions section (Pro)
 
 With one global Pro switch "Actions", off by default, every handwritten page note with at least
-one marked item gets one section "Actions", before the transcript; each item links to its page,
+one marked item gets one section "Actions", after the transcript: the note reads the embedded PDF,
+the transcript, then the Actions; each item links to its page,
 and the heading is the user's to set. The section is a self-contained block with its own markers,
 so a later note template can place it anywhere. It
 lists the open and done tasks, with their tags, read from the signs in the transcript.
@@ -230,6 +231,9 @@ clearly apart for every user; due dates stay; events come back as a generic row,
 sign, a kind (open task or done) and an optional tag, and own meanings are tags; the cropped
 example line was measured and dropped; the switch-on re-read skips notes edited by hand (today
 "Re-transcribe all synced notes" overwrites them).
+On 2026-12-28, after using the build, the user moved the section: first the embedded PDF, then the
+transcript, then the Actions (it had stood under the callout, before the embed). A note written
+with the block on top gets it moved down at its next write.
 
 Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
 tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown

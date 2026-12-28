@@ -7531,22 +7531,24 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		return { ...baseDeps(notebook(rootHash, "hash-1"), { sync: "Target" }), ocrBackend: scriptedPageBackend(answers), actions: actionsWith(actions) };
 	}
 
-	it("lists a page's open tasks, done tasks and events in a block right after the callout", async () => {
+	// The user's order (2026-12-28): the PDF, then the transcript, then the Actions, last in the managed block.
+	it("lists a page's open tasks, done tasks and events in a block after the transcript", async () => {
 		const deps = depsFor("root-actions-a", [SIGNED_PAGE, "Nur Text auf Seite zwei"], actionsOn(true, PRO));
 
 		await runSync(deps, EMPTY_SYNC_INDEX);
 
 		const note = (await deps.noteStore.read(NOTE))!;
 		const link = `[[${EMBED}#page=1|Page 1]]`;
+		expect(note.startsWith(`${CALLOUT}\n> Ticking a task under Actions is safe. Any other edit stops updates.\n\n![[${EMBED}]]\n\n## Transcript\n`)).toBe(true);
 		expect(note).toContain(
-			`${CALLOUT}\n> Ticking a task under Actions is safe. Any other edit stops updates.\n\n<!-- tagged-sync:actions -->\n## Actions\n` +
+			`Nur Text auf Seite zwei\n<!-- tagged-sync:actions -->\n## Actions\n` +
 				`- [ ] Fundament ausmessen ${link}\n` +
 				`- [x] Werkzeugliste schreiben ${link}\n` +
 				`- [x] Mails beantworten ${link}\n` +
 				// Tuesday after the day the page was first seen (ticket 07): `NOW` is 1 January 2026, or still
 				// 31 December 2025 west of UTC, and the Tuesday after either is 6 January.
 				`- [ ] Lieferung Holz Di 14:00 ${link} #event 📅 2026-01-06\n` +
-				`<!-- tagged-sync:actions-end -->\n\n![[${EMBED}]]\n`,
+				`<!-- tagged-sync:actions-end -->\n<!-- tagged-sync:end -->`,
 		);
 		// The page itself is read with the sign-keeping prompt: the run asked the reader for it.
 		expect((deps.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls[0].slice(2)).toEqual(["page", { actions: true }]);
@@ -8263,7 +8265,7 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		const top = async (store: NoteStore, length: number) => (await store.read(NOTE))!.slice(0, length);
 
 		const withBlock = await syncedOnce("root-callout-a", "• Fundament ausmessen");
-		const told = `${callout}\n> Ticking a task under Actions is safe. Any other edit stops updates.\n\n<!-- tagged-sync:actions -->\n`;
+		const told = `${callout}\n> Ticking a task under Actions is safe. Any other edit stops updates.\n\n![[${EMBED}]]\n`;
 		expect(await top(withBlock.deps.noteStore, told.length)).toBe(told);
 
 		// Actions on, but no item on any page: no block, and today's callout byte for byte.
@@ -8884,32 +8886,39 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 	});
 
 	// Re-transcribe this note also runs on a note edited by hand, and finds the block by its markers wherever
-	// the edit left it. Three shapes: text between the callout and the block, text where no block is yet, and
-	// text above the callout, where neither markers nor callout can be found.
+	// the edit left it. Three shapes: a block above the embed, where notes written before the block moved
+	// down have it; text where no block is yet; and text above the callout, where neither markers nor
+	// callout can be found.
 	describe("on a note edited by hand", () => {
 		const OWN = "My own line.\n\n";
 		const again = ["• Fundament genau ausmessen", "Nur Text"];
+		const BLOCK_AT_END = `<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament genau ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->\n<!-- tagged-sync:end -->`;
 
-		it("rewrites the block in place when text sits between the callout and the block", async () => {
+		it("moves a block that stands above the embed to the end, and keeps the text written beside it", async () => {
 			const first = await syncedWith("root-retx-i", ["• Fundament ausmessen", "Nur Text"], FIRST, ON);
-			await first.deps.noteStore.write(NOTE, (await first.deps.noteStore.read(NOTE))!.replace("\n\n<!-- tagged-sync:actions -->", `\n\n${OWN}<!-- tagged-sync:actions -->`));
+			const synced = (await first.deps.noteStore.read(NOTE))!;
+			const block = synced.slice(synced.indexOf("<!-- tagged-sync:actions -->"), synced.indexOf("<!-- tagged-sync:actions-end -->") + "<!-- tagged-sync:actions-end -->".length);
+			// The layout before the move, and a line of the user's own under the block.
+			const before = synced.replace(`${block}\n`, "").replace("\n\n![[", `\n\n${block}\n\n${OWN}![[`);
+			await first.deps.noteStore.write(NOTE, before);
 
 			await reTranscribeNote(reTranscribing(first.deps.noteStore, "root-retx-i", again), first.index.rows[KEY], first.index);
 
 			const note = (await first.deps.noteStore.read(NOTE))!;
 			expect(note.split("<!-- tagged-sync:actions -->")).toHaveLength(2);
-			expect(note).toContain(`${OWN}<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament genau ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->\n\n![[`);
+			expect(note).toContain(`> Ticking a task under Actions is safe. Any other edit stops updates.\n\n${OWN}![[`);
+			expect(note).toContain(BLOCK_AT_END);
 		});
 
-		it("puts a new block right under the callout when the note has none", async () => {
+		it("puts a new block last in the managed block when the note has none", async () => {
 			const first = await syncedWith("root-retx-j", ["• Fundament ausmessen", "Nur Text"]);
 			await first.deps.noteStore.write(NOTE, (await first.deps.noteStore.read(NOTE))!.replace("\n\n![[", `\n\n${OWN}![[`));
 
 			await reTranscribeNote(reTranscribing(first.deps.noteStore, "root-retx-j", again), first.index.rows[KEY], first.index);
 
-			expect(await first.deps.noteStore.read(NOTE)).toContain(
-				`> Ticking a task under Actions is safe. Any other edit stops updates.\n\n<!-- tagged-sync:actions -->\n## Actions\n- [ ] Fundament genau ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->\n\n${OWN}![[`,
-			);
+			const note = (await first.deps.noteStore.read(NOTE))!;
+			expect(note).toContain(`> Ticking a task under Actions is safe. Any other edit stops updates.\n\n${OWN}![[`);
+			expect(note).toContain(`Nur Text\n${BLOCK_AT_END}`);
 		});
 
 		// Nowhere to put a block: the transcript is rewritten as before Actions, and the pages stay read while
@@ -8934,7 +8943,7 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		// writes one, and not where the note has no place for it.
 		it("tells the dialog whether the run rewrites the Actions list", async () => {
 			const placed = await syncedWith("root-retx-l", ["• Fundament ausmessen", "Nur Text"], FIRST, ON);
-			await placed.deps.noteStore.write(NOTE, (await placed.deps.noteStore.read(NOTE))!.replace("\n\n<!-- tagged-sync:actions -->", `\n\n${OWN}<!-- tagged-sync:actions -->`));
+			await placed.deps.noteStore.write(NOTE, (await placed.deps.noteStore.read(NOTE))!.replace("\n\n![[", `\n\n${OWN}![[`));
 			const nowhere = await syncedWith("root-retx-m", ["• Fundament ausmessen", "Nur Text"]);
 			await nowhere.deps.noteStore.write(NOTE, `${OWN}${(await nowhere.deps.noteStore.read(NOTE))!}`);
 			const asked: unknown[] = [];
