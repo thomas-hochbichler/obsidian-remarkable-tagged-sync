@@ -212,6 +212,26 @@ describe("a run that outlives its plugin", () => {
 		await syncing;
 	});
 
+	it("is waited for by a third instance too, and the second, turned off while it waited, sets nothing up", async () => {
+		const { plugin, deps, syncing, finish } = await unloadMidNote();
+		const { default: TaggedSyncPlugin } = await import("./entry");
+		const second = new (TaggedSyncPlugin as unknown as new (a: unknown, m: unknown) => Plugin & { commands: unknown[]; onload(): Promise<void> })(plugin.app, { id: "tagged-sync", name: "Tagged Sync", version: "0.0.0" });
+		(second as unknown as { scheduler: FakeClock }).scheduler = clock;
+		const secondLoad = second.onload();
+		second.onunload();
+		const third = loading(plugin.app);
+		await settle();
+		expect(third.loaded).toBe(false);
+
+		await deps.saveIndex?.(indexWithNote());
+		await secondLoad;
+		await settle();
+		expect(third.loaded).toBe(true);
+		expect(second.commands).toEqual([]);
+		finish();
+		await syncing;
+	});
+
 	it("says nothing when it was a re-transcribe, and starts no sync after it", async () => {
 		for (const end of ["finish", "fail"] as const) {
 			engine.runs.length = 0;

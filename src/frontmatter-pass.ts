@@ -30,6 +30,11 @@ export interface BackfillOptions {
 	select?: (row: SyncIndexRow) => boolean;
 	/** Mints a missing `noteId`; injectable like `SyncDeps.newNoteId`. Defaults to `crypto.randomUUID`. */
 	newNoteId?: () => string;
+	/**
+	 * Saves the index after each document, as a sync does after each note: a pass cut off half-way must not
+	 * leave notes with keys and tags that no row says are the plugin's.
+	 */
+	saveIndex?: () => Promise<void>;
 }
 
 /**
@@ -108,6 +113,7 @@ export async function backfillFrontmatter(api: PassApi, noteStore: NoteStore, in
 			index.rows[syncKey] = { ...row, frontmatterTags: applied.ownTags, noteId, frontmatterVersion: FRONTMATTER_KEYS_VERSION };
 			result.written++;
 		}
+		await options.saveIndex?.();
 	}
 
 	return result;

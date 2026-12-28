@@ -89,24 +89,67 @@ const REMARKABLE_URL = /^https:\/\/([^/]+\.)?remarkable\.(com|engineering)(:\d+)
  * at "scanning…" for minutes, with the network idle and no error. The failure is what rmapi-js needs: it
  * asks again up to three times after a failed request, and was never told that this one had failed.
  *
- * A PDF or an EPUB gets longer, because `requestUrl` answers only once the whole file is here and a big
- * one takes minutes on a slow line. Nothing else read from there is more than a page's strokes.
+ * A PDF, an EPUB or a picture on a page gets longer, because `requestUrl` answers only once the whole
+ * file is here and a big one takes minutes on a slow line. The rest is lists and a page's strokes.
  */
 const CLOUD_TIMEOUT_MS = 60_000;
 const CLOUD_FILE_TIMEOUT_MS = 600_000;
 
 /**
- * The limit for a request, or null for none. An upload has none: one given up on may still arrive. The
- * session token is asked for with a POST that stores nothing, so it is limited like a read. Requests to
- * other servers are limited by their callers, who know how long an answer may take there.
+ * The limit for a request, or null for none. An upload has none: one given up on may still arrive. Nor
+ * has registering a device, which spends the user's one-time code. The session token is asked for with a
+ * POST that stores nothing, so it is limited like a read. Requests to other servers are limited by their
+ * callers, who know how long an answer may take there.
  */
 function timeoutFor(url: string, method: string, headers: Record<string, string>): number | null {
 	if (!REMARKABLE_URL.test(url)) return null;
-	if (method !== "GET" && !url.includes("/token/json/")) return null;
-	return /\.(pdf|epub)$/i.test(headers["rm-filename"] ?? "") ? CLOUD_FILE_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
+	if (method !== "GET" && !url.endsWith("/user/new")) return null;
+	return /\.(pdf|epub|png|jpe?g)$/i.test(headers["rm-filename"] ?? "") ? CLOUD_FILE_TIMEOUT_MS : CLOUD_TIMEOUT_MS;
 }
 
-export function expectCloudAnswers(): void {}
+/**
+ * How many minutes in a row may pass with every read unanswered before the cloud counts as silent.
+ *
+ * Then every further read is refused at once. rmapi-js repeats a failed request behind all the documents
+ * still queued, so without this a cloud that fell silent in the middle of a listing held a sync with 223
+ * documents for 85 minutes. Four, as rmapi-js asks four times: one request that is silent by itself still
+ * gets all of its tries.
+ */
+const SILENT_MINUTES = 4;
+let silentMinutes = 0;
+/** Moves on with each answer and each silent minute, so the reads that ran out side by side count as one. */
+let period = 0;
+
+/** The cloud counts as answering again: it just did, or a new session starts and asks afresh. */
+export function expectCloudAnswers(): void {
+	period++;
+	silentMinutes = 0;
+}
+
+/** Chromium's own word for it, so `isOfflineError` counts it as nobody answering. */
+class NoAnswerError extends Error {
+	constructor(detail: string) {
+		super(`net::ERR_TIMED_OUT: ${detail}`);
+	}
+}
+
+/** One read from the cloud within its limit, or a refusal once the cloud counts as silent. */
+async function readFromCloud<T>(ask: () => Promise<T>, limit: number): Promise<T> {
+	if (silentMinutes >= SILENT_MINUTES) throw new NoAnswerError("reMarkable's cloud has stopped answering");
+	const askedIn = period;
+	try {
+		const answer = await answerWithin(ask(), limit);
+		expectCloudAnswers();
+		return answer;
+	} catch (error) {
+		// A big file that ran out says the line is slow, not that nobody answers.
+		if (error instanceof NoAnswerError && limit === CLOUD_TIMEOUT_MS && askedIn === period) {
+			period++;
+			silentMinutes++;
+		}
+		throw error;
+	}
+}
 
 /** Stops waiting after `ms`. The request is abandoned, not cancelled: `requestUrl` has no abort. */
 async function answerWithin<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -115,8 +158,7 @@ async function answerWithin<T>(work: Promise<T>, ms: number): Promise<T> {
 		return await Promise.race([
 			work,
 			new Promise<never>((_resolve, reject) => {
-				// Chromium's own word for it, so `isOfflineError` counts it as nobody answering.
-				timer = window.setTimeout(() => reject(new Error(`net::ERR_TIMED_OUT: no answer from reMarkable's cloud within ${ms} ms`)), ms);
+				timer = window.setTimeout(() => reject(new NoAnswerError(`no answer from reMarkable's cloud within ${ms} ms`)), ms);
 			}),
 		]);
 	} finally {
@@ -137,8 +179,8 @@ export async function obsidianFetch(input: RequestInfo | URL, init?: RequestInit
 	const request = async () => {
 		await takeSlot();
 		try {
-			const answer = requestUrl({ url, method, headers, body: requestBody, throw: false });
-			return await (timeout === null ? answer : answerWithin(answer, timeout));
+			const ask = async () => await requestUrl({ url, method, headers, body: requestBody, throw: false });
+			return await (timeout === null ? ask() : readFromCloud(ask, timeout));
 		} finally {
 			giveSlot();
 		}
