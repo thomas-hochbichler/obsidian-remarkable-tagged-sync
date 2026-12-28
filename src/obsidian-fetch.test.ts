@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { isOfflineError } from "./explain-error";
 import { MAX_REQUESTS_IN_FLIGHT, obsidianFetch, OUTAGE_RETRY_DELAYS_MS } from "./obsidian-fetch";
 
 // Gap G30. This is the single point every cloud request in the plugin passes through -- reMarkable,
@@ -236,7 +237,10 @@ describe("a moment of outage at reMarkable", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		// The wait is the renderer's timer; read at call time, so it is the faked one.
-		vi.stubGlobal("window", { setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args) });
+		vi.stubGlobal("window", {
+			setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+			clearTimeout: (id: number) => clearTimeout(id),
+		});
 		return () => {
 			vi.unstubAllGlobals();
 			vi.useRealTimers();
@@ -277,5 +281,94 @@ describe("a moment of outage at reMarkable", () => {
 			expect((await response).status, url).toBe(status);
 			expect(requested.calls, url).toHaveLength(1);
 		}
+	});
+});
+
+// 2026-11-02 and 2026-12-28: a sync sat at "scanning…" for minutes with the network idle and no error,
+// waiting for an answer from the cloud that never came.
+describe("a request reMarkable never answers", () => {
+	const HOST = "https://eu.tectonic.remarkable.com";
+	const MINUTE = 60_000;
+
+	/** Follows a request without awaiting it: one that never settles has to fail an assertion, not hang the test. */
+	function follow(request: Promise<Response>): { outcome: "waiting" | "answered" | Error } {
+		const followed: { outcome: "waiting" | "answered" | Error } = { outcome: "waiting" };
+		request.then(
+			() => (followed.outcome = "answered"),
+			(error: Error) => (followed.outcome = error),
+		);
+		return followed;
+	}
+
+	beforeEach(() => {
+		requested.held = [];
+		vi.useFakeTimers();
+		vi.stubGlobal("window", {
+			setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+			clearTimeout: (id: number) => clearTimeout(id),
+		});
+		return () => {
+			vi.unstubAllGlobals();
+			vi.useRealTimers();
+		};
+	});
+
+	it("gives up on a read after a minute, as a connection failure", async () => {
+		const read = follow(obsidianFetch(`${HOST}/sync/v4/root`));
+		await vi.advanceTimersByTimeAsync(MINUTE - 1);
+		expect(read.outcome).toBe("waiting");
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(read.outcome).toBeInstanceOf(Error);
+		// What the failover to the tablet and the sentence the user reads both turn on.
+		expect(isOfflineError(read.outcome)).toBe(true);
+	});
+
+	it("gives up on the session token too, though asking for it is a POST", async () => {
+		const token = follow(obsidianFetch("https://webapp-prod.cloud.remarkable.engineering/token/json/2/user/new", { method: "POST" }));
+		await vi.advanceTimersByTimeAsync(MINUTE);
+
+		expect(token.outcome).toBeInstanceOf(Error);
+	});
+
+	it("gives the slot back, so the requests behind it go out", async () => {
+		for (let i = 0; i < MAX_REQUESTS_IN_FLIGHT; i++) follow(obsidianFetch(`${HOST}/sync/v3/files/${i}`));
+		await vi.advanceTimersByTimeAsync(0);
+		requested.held = null;
+		const next = follow(obsidianFetch(`${HOST}/sync/v3/files/next`));
+		await vi.advanceTimersByTimeAsync(MINUTE - 1);
+		expect(next.outcome).toBe("waiting");
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(next.outcome).toBe("answered");
+	});
+
+	it("waits ten minutes for a PDF or an EPUB, which a slow line needs", async () => {
+		for (const name of ["doc.pdf", "doc.epub"]) {
+			const init = { headers: { "rm-filename": name } };
+			const slow = follow(obsidianFetch(`${HOST}/sync/v3/files/slow`, init));
+			await vi.advanceTimersByTimeAsync(10 * MINUTE - 1);
+			expect(slow.outcome, name).toBe("waiting");
+			requested.held?.shift()?.();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(slow.outcome, name).toBe("answered");
+
+			const dead = follow(obsidianFetch(`${HOST}/sync/v3/files/dead`, init));
+			await vi.advanceTimersByTimeAsync(10 * MINUTE);
+			expect(dead.outcome, name).toBeInstanceOf(Error);
+			requested.held = [];
+		}
+	});
+
+	it("sets no limit on an upload or on another server", async () => {
+		// An upload given up on may still arrive, and the other servers' callers bring limits of their own.
+		const upload = follow(obsidianFetch(`${HOST}/sync/v3/files/abc`, { method: "PUT", body: "x" }));
+		const model = follow(obsidianFetch("http://127.0.0.1:1234/v1/chat/completions", { method: "POST", body: "{}" }));
+		await vi.advanceTimersByTimeAsync(60 * MINUTE);
+
+		expect(upload.outcome).toBe("waiting");
+		expect(model.outcome).toBe("waiting");
+		requested.held?.forEach((letGo) => letGo());
+		await vi.advanceTimersByTimeAsync(0);
 	});
 });
