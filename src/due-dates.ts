@@ -245,28 +245,37 @@ function withoutTimes(text: string): string {
 	return text.replace(new RegExp(`(?<![\\d.])${TIME}(?=\\s*(?:uhr|h)(?![\\p{L}]))`, "gu"), (time: string) => " ".repeat(time.length));
 }
 
+// Short weekdays that are words of their own when written small: "Wir lassen es so.", "do 2 h of training".
+const SMALL_WORDS = /(?<!\p{L})(?:so|do|sun|sat|wed)(?!\p{L})/gu;
+
 /**
  * The weekday the text names. A full name anywhere; a short form ("Fr", "Di") only with a dot, after
- * a word such as "bis" or "by", or right before a time -- "do" and "so" are words of their own too.
+ * a word such as "bis" or "by", or right before a time -- "do" and "so" are words of their own too, and
+ * those count with a dot or a time only when `written`, the text before it was lower-cased, has a capital.
  */
-function weekdayIn(text: string): number | null {
+function weekdayIn(text: string, written: string): number | null {
+	const capital = written.replace(SMALL_WORDS, "_").toLowerCase();
 	for (let day = 0; day < 7; day++) if (holdsAny(text, weekdayNames(day).full)) return day;
 	for (let day = 0; day < 7; day++) {
 		for (const short of weekdayNames(day).short) {
 			const dotted = new RegExp(`(?<![\\p{L}])${short}\\.`, "u");
 			const led = new RegExp(`(?<![\\p{L}])(?:${BEFORE_DAY.join("|")})\\s+${short}(?![\\p{L}])`, "u");
 			const timed = new RegExp(`(?<![\\p{L}])${short},?\\s+(?:${TIME}|\\d{1,2}\\s*(?:uhr|h)(?![\\p{L}]))`, "u");
-			if (dotted.test(text) || led.test(text) || timed.test(text)) return day;
+			if (dotted.test(capital) || led.test(text) || timed.test(capital)) return day;
 		}
 	}
 	return null;
 }
 
+// "Morgen" as the morning, not as tomorrow.
+const MORNING = /(?<!\p{L})(?:jeden|am|guten)\s+morgen(?!\p{L})/gu;
+
 /** The day the text names relative to `anchor`, null for a word that names none, undefined when it holds no such word. */
-function relative(text: string, anchor: Date): Date | null | undefined {
+function relative(written: string, anchor: Date): Date | null | undefined {
+	const text = written.toLowerCase().replace(MORNING, " ");
 	if (holdsAny(text, phrases("never"))) return null;
 	// A named weekday wins over the day words: "Freitag Morgen" is Friday morning, not tomorrow.
-	const weekday = weekdayIn(text);
+	const weekday = weekdayIn(text, written);
 	// The next such day after the anchor: "bis Fr" written on a Friday is the Friday after.
 	if (weekday !== null) return addDays(anchor, (weekday - anchor.getUTCDay() + 7) % 7 || 7);
 	if (holdsAny(text, phrases("dayAfterTomorrow"))) return addDays(anchor, 2);
@@ -301,7 +310,7 @@ export function dueDate(text: string, anchor: Date | null, yearFrom: Date, order
 	const date = absolute(withoutTimes(lower), (month, day) => dueWithoutYear(month, day, anchor ?? yearFrom), order);
 	if (date !== undefined) return date === null ? null : isoDay(date);
 	if (anchor === null) return null;
-	const day = relative(lower, anchor);
+	const day = relative(text, anchor);
 	return day ? isoDay(day) : null;
 }
 

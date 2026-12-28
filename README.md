@@ -469,7 +469,8 @@ date read wrong is visible next to the words it came from. A line without a date
 - Dates such as `31.12.`, `2027-01-05`, `5 January`, a weekday ("Fri.", "by Friday", "bis
   Freitag"), and words such as "tomorrow", "next week", "morgen" or "nächste Woche", in English and
   German. A short weekday needs its dot, a word such as "by" before it, or a time after it ("Thu
-  12:30").
+  12:30"). "So", "Do", "Sun", "Sat" and "Wed" also need their capital there, because "so." can
+  just end a sentence.
 - **Relative words count from a date written at the top of the page**, else from the day the plugin
   first saw the page. A page synced by an earlier version of the plugin, with no date at its top,
   has neither, so its relative words give no date.
