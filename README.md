@@ -453,7 +453,7 @@ list that opens under its field. The default:
 - **A sign counts at the start of a line, with a space after it.** "Xylophone" is no done task. A
   sign without letters or digits, such as `@`, also counts glued to the next word and stays in the
   task: "@Ben send the slides".
-- **An X read as `x` or `×` counts as X.**
+- **An X read as `x` or `×` counts as X**, so neither can have a row of its own beside X.
 - **A line without a sign in the table gives no task.** The plugin never guesses tasks from
   sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open

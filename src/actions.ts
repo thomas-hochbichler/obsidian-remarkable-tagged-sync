@@ -69,6 +69,9 @@ export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
  */
 const READINGS: Readonly<Record<string, readonly string[]>> = { X: ["x", "×"] };
 
+/** Whether one of two signs is what a model may write for the other, so two rows could not be told apart. */
+const readAlike = (a: string, b: string): boolean => READINGS[a]?.includes(b) === true || READINGS[b]?.includes(a) === true;
+
 /** A sign has at most this many characters (spec: "at most three characters"). */
 const MAX_SIGN_LENGTH = 3;
 // A tag Obsidian reads as one: letters, digits, `_`, `-` and `/`, the `#` before it.
@@ -76,14 +79,16 @@ const TAG = /^#[\p{L}\p{N}_/-]+$/u;
 const DIGITS_ONLY = /^#\d+$/u;
 
 /**
- * Why the sign table cannot take `row` in place `index`, or null when it can: one sign in two rows, an
- * empty sign, a sign over three characters, a tag Obsidian would not read as one. Two rows with the
+ * Why the sign table cannot take `row` in place `index`, or null when it can: one sign in two rows, x or
+ * × beside X, an empty sign, a sign over three characters, a tag Obsidian would not read as one. Two rows with the
  * same kind and tag are fine.
  */
 export function signRowRefusal(table: readonly SignRow[], index: number, row: SignRow): string | null {
 	if (row.sign === "") return "A sign cannot be empty.";
 	if ([...row.sign].length > MAX_SIGN_LENGTH) return "A sign has three characters at most.";
 	if (table.some((other, at) => at !== index && other.sign === row.sign)) return `${row.sign} is already the sign of another row.`;
+	const same = table.find((other, at) => at !== index && readAlike(other.sign, row.sign));
+	if (same !== undefined) return `${row.sign} is read the same as ${same.sign}, the sign of another row.`;
 	if (row.tag !== null && (!TAG.test(row.tag) || DIGITS_ONLY.test(row.tag))) return "A tag is one word of letters, digits, _, - or /, and not only digits.";
 	return null;
 }
