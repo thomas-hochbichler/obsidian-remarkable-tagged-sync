@@ -8296,6 +8296,116 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] Fundament ausmessen ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
 
+	/** Syncs once more with the first page changed again, read as `page1`. */
+	function inkedThird(first: Awaited<ReturnType<typeof syncedOnce>>, index: SyncIndex, rootHash: string, page1: string) {
+		return runSync({ ...first.deps, api: notebook(rootHash, "hash-3", { "page-a": "h-a3", "page-b": "h-b" }), ocrBackend: scriptedPageBackend([page1]), actions: actionsWith(actionsOn(true, PRO)) }, index);
+	}
+
+	const tick = (text: string) => [`- [ ] ${text} ${LINK}\n`, `- [x] ${text} ${LINK} ✅ 2027-01-08\n`] as const;
+
+	// A re-reading after new ink may read an unchanged line with a letter or two off. The tick goes along
+	// when nothing else on the page is that close: the line shows the new words and keeps its done date.
+	it("carries a tick to its line read again with a letter off", async () => {
+		const first = await syncedOnce("root-near-a", "• Fundament ausmessen");
+		await edit(first.deps.noteStore, ...tick("Fundament ausmessen"));
+
+		await inkedAgain(first, "root-near-a2", "• Fundament ausmesen\n• Schalung bestellen");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] Fundament ausmesen ${LINK} ✅ 2027-01-08\n- [ ] Schalung bestellen ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	// Each case below must keep the tick where it was, the new line open: a wrong match hides an open task.
+	it("does not carry a tick when two new lines are close to it", async () => {
+		const first = await syncedOnce("root-near-b", "• Mama anrufen bitte");
+		await edit(first.deps.noteStore, ...tick("Mama anrufen bitte"));
+
+		await inkedAgain(first, "root-near-b2", "• Mami anrufen bitte\n• Mamu anrufen bitte");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Mami anrufen bitte ${LINK}\n- [ ] Mamu anrufen bitte ${LINK}\n- [x] Mama anrufen bitte ${LINK} ✅ 2027-01-08\n`,
+		);
+	});
+
+	it("does not carry a tick to a line with other digits", async () => {
+		const first = await syncedOnce("root-near-c", "• Bestellung 12 abholen");
+		await edit(first.deps.noteStore, ...tick("Bestellung 12 abholen"));
+
+		await inkedAgain(first, "root-near-c2", "• Bestellung 13 abholen");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Bestellung 13 abholen ${LINK}\n- [x] Bestellung 12 abholen ${LINK} ✅ 2027-01-08\n`);
+	});
+
+	it("does not carry a tick to a line due on another day", async () => {
+		const first = await syncedOnce("root-near-d", "• Bericht schreiben Mo");
+		const note = (await first.deps.noteStore.read(NOTE))!;
+		const line = note.split("\n").find((l) => l.startsWith("- [ ] Bericht schreiben Mo "))!;
+		await edit(first.deps.noteStore, line, `${line.replace("- [ ]", "- [x]")} ✅ 2027-01-08`);
+
+		await inkedAgain(first, "root-near-d2", "• Bericht schreiben Mi");
+
+		const after = (await first.deps.noteStore.read(NOTE))!;
+		expect(after).toMatch(/- \[ \] Bericht schreiben Mi /u);
+		expect(after).toMatch(/- \[x\] Bericht schreiben Mo .* ✅ 2027-01-08/u);
+	});
+
+	it("does not carry a tick when an open line of the page is just as close", async () => {
+		const first = await syncedOnce("root-near-e", "• Anruf bei Ben machen\n• Anruf bei Jen machen");
+		await edit(first.deps.noteStore, ...tick("Anruf bei Ben machen"));
+
+		await inkedAgain(first, "root-near-e2", "• Anruf bei Jem machen");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Anruf bei Jem machen ${LINK}\n- [x] Anruf bei Ben machen ${LINK} ✅ 2027-01-08\n`);
+	});
+
+	// A ticked line kept after its words left the page is history, not a task waiting: the same words
+	// written there later are a new task, open.
+	it("gives the tick of a line gone from the page to no task written there later", async () => {
+		const first = await syncedOnce("root-stale-a", "• Fundament ausmessen");
+		await edit(first.deps.noteStore, ...tick("Fundament ausmessen"));
+		const gone = await inkedAgain(first, "root-stale-a2", "• Schalung bestellen");
+
+		await inkedThird(first, gone.index, "root-stale-a3", "• Schalung bestellen\n• Fundament ausmessen");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Schalung bestellen ${LINK}\n- [ ] Fundament ausmessen ${LINK}\n- [x] Fundament ausmessen ${LINK} ✅ 2027-01-08\n`,
+		);
+	});
+
+	// A ticked line left behind goes once a line close to it on its page is done too: nothing open hides.
+	it("drops a left-behind ticked line once a close line of its page is done", async () => {
+		const first = await syncedOnce("root-clean-a", "• Mama anrufen bitte");
+		await edit(first.deps.noteStore, ...tick("Mama anrufen bitte"));
+		const twice = await inkedAgain(first, "root-clean-a2", "• Mami anrufen bitte\n• Mamu anrufen bitte");
+
+		await inkedThird(first, twice.index, "root-clean-a3", "X Mami anrufen bitte\n• Mamu anrufen bitte");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] Mami anrufen bitte ${LINK}\n- [ ] Mamu anrufen bitte ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	// Deleting a task line in the block says "this one is done for me": no edit, and it does not come
+	// back while its page shows the same words, or words a letter off.
+	it("does not count a deleted task line as an edit, and does not bring it back", async () => {
+		const first = await syncedOnce("root-del-a", "• Fundament ausmessen\n• Schalung bestellen");
+		await edit(first.deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, "");
+
+		const second = await inkedAgain(first, "root-del-a2", "• Fundament ausmessen\n• Schalung bestellen\n• Holz kaufen");
+		expect(second.editedNotesSkipped).toBe(0);
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Schalung bestellen ${LINK}\n- [ ] Holz kaufen ${LINK}\n<!-- tagged-sync:actions-end -->`);
+
+		const third = await inkedThird(first, second.index, "root-del-a3", "• Fundament ausmesen\n• Schalung bestellen\n• Holz kaufen");
+		expect(third.editedNotesSkipped).toBe(0);
+		expect(await first.deps.noteStore.read(NOTE)).not.toContain("Fundament");
+	});
+
+	it("still freezes the note when a task line is added by hand", async () => {
+		const first = await syncedOnce("root-del-b", "• Fundament ausmessen");
+		await edit(first.deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, `- [ ] Fundament ausmessen ${LINK}\n- [ ] Eigene Aufgabe ${LINK}\n`);
+
+		const result = await inkedAgain(first, "root-del-b2", "• Fundament ausmessen\n• Schalung bestellen");
+
+		expect(result.editedNotesSkipped).toBe(1);
+	});
+
 	it("says in the callout that ticking is safe, only in a note with an Actions block", async () => {
 		const callout =
 			"> [!info]- Generated by Tagged Sync — do not edit\n" +
