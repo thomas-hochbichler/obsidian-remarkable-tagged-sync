@@ -199,6 +199,9 @@ function signForms(table: readonly SignRow[]): SignForm[] {
 
 // A sign with a letter or digit in it never counts glued to a word: "Xylophon" is no done task.
 const WORDLIKE = /[\p{L}\p{N}]/u;
+// What a sign glued to a word is followed by: the word, or a quote, a bracket, @ or # opening it. Any other
+// character makes it part of something else: "!!" and "!?" are other signs, "**Agenda**" is bold.
+const WORD_START = /^["'„“”»«([@#]*[\p{L}\p{N}]/u;
 
 /**
  * The row of the table a line starts with, and the item text after it; null for a line no row counts.
@@ -212,7 +215,7 @@ function signedBy(table: readonly SignRow[], line: string): { row: SignRow; text
 	const forms = signForms(table);
 	const spaced = forms.find(({ sign }) => start.startsWith(`${sign} `));
 	if (spaced !== undefined) return { row: spaced.row, text: start.slice(spaced.sign.length).trim() };
-	const glued = forms.find(({ row, sign }) => !WORDLIKE.test(row.sign) && start.startsWith(sign) && start.length > sign.length);
+	const glued = forms.find(({ row, sign }) => !WORDLIKE.test(row.sign) && start.startsWith(sign) && WORD_START.test(start.slice(sign.length)));
 	return glued === undefined ? null : { row: glued.row, text: start.trim() };
 }
 
