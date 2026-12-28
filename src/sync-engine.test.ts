@@ -7995,6 +7995,45 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		expect(await taskLines(deps)).toEqual(lines.map((words) => `- [ ] ${words} ${link(1)}`));
 	});
 
+	// The page is dated a Monday, so the weekday of this week and that of the next are both ahead.
+	it("reads a weekday beside \"next week\" as that day of next week, before or after the words", async () => {
+		const table: [string, string][] = [
+			["Bericht nächste Woche Dienstag", "2026-12-29"],
+			["Bericht Dienstag nächster Woche", "2026-12-29"],
+			["report next week on Tuesday", "2026-12-29"],
+			["Bericht nächste Woche Montag", "2026-12-28"],
+			["Grillen nächste Woche Sonntag", "2027-01-03"],
+			["Bericht Dienstag", "2026-12-22"],
+			["Bericht nächste Woche", "2027-01-01"],
+		];
+		const deps = depsFor("root-due-g", [["21.12.2026", ...table.map(([words]) => `• ${words}`)].join("\n"), "Nur Text"]);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual(table.map(([words, due]) => `- [ ] ${words} ${link(1)} 📅 ${due}`));
+	});
+
+	// "so", "do", "sun", "sat" and "wed" are words of their own when written small, at the end of a
+	// sentence or before a number too; the weekday is written with a capital, or after a word such as "bis".
+	it("reads a small \"so.\" or \"sun.\" as a word and a capital one as the weekday", async () => {
+		const words = ["Wir lassen es so.", "Buy cream for the sun.", "do 2 h of training"];
+		const days: [string, string][] = [["Grillen So.", "2027-01-10"], ["Lunch Sun.", "2027-01-10"], ["Training Do 18 h", "2027-01-14"], ["grillen bis so", "2027-01-10"], ["Termin fr.", "2027-01-15"]];
+		const deps = depsFor("root-due-h", [["Fr 8.1.2027", ...[...words, ...days.map(([line]) => line)].map((line) => `• ${line}`)].join("\n"), "Nur Text"]);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual([...words.map((line) => `- [ ] ${line} ${link(1)}`), ...days.map(([line, due]) => `- [ ] ${line} ${link(1)} 📅 ${due}`)]);
+	});
+
+	it("reads \"Morgen\" after \"jeden\" or \"am\" as the morning, not as tomorrow", async () => {
+		const mornings = ["Jeden Morgen Vitamine nehmen", "Am Morgen lüften"];
+		const deps = depsFor("root-due-i", [["Fr 8.1.2027", ...mornings.map((line) => `• ${line}`), "• Bis morgen Angebot"].join("\n"), "Nur Text"]);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual([...mornings.map((line) => `- [ ] ${line} ${link(1)}`), `- [ ] Bis morgen Angebot ${link(1)} 📅 2027-01-09`]);
+	});
+
 	// A number above 12 cannot be the month, so it decides the order; only when both could be does the
 	// setting. The page is dated 27.12.2026, so 5 January and May 1 both lie ahead.
 	it("reads a slash date by the date order when both numbers could be the month, and by the number above 12 otherwise", async () => {
@@ -8360,6 +8399,17 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 
 		expect(await first.deps.noteStore.read(NOTE)).toContain(
 			`## Actions\n- [ ] Steuer machen ${LINK} #dringend\n- [ ] Rechnung schreiben ${LINK} #wichtig\n- [x] Bericht abgegeben ${LINK}\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	// Glued means glued to a word: a longer sign the table does not hold, or Markdown bold, only starts
+	// with the same character. A quote, a bracket or a name's @ may stand before the word.
+	it("gives no task for a longer sign that only starts with a sign of the table", async () => {
+		const table: SignRow[] = [BANG, { sign: "*", kind: "open", tag: null }, { sign: "•", kind: "open", tag: null }];
+		const first = await syncedOnce("root-table-d", ["!! Notruf\n!? Frage\n**Agenda**\n!Steuer machen\n•@Ben anrufen\n•(privat) Zahnarzt", "Nur Text"], table);
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] !Steuer machen ${LINK} #wichtig\n- [ ] •@Ben anrufen ${LINK}\n- [ ] •(privat) Zahnarzt ${LINK}\n<!-- tagged-sync:actions-end -->`,
 		);
 	});
 
@@ -8759,6 +8809,30 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 		const off = await syncedOnce("root-down-b");
 		await runSync({ ...off.deps, ocrBackend: new OffOcrBackend(), api: notebook("root-down-b2", "hash-2", INKED), now: () => JAN_08 }, off.index);
 		expect(await off.deps.noteStore.read(NOTE)).toContain(STOPPED);
+	});
+
+	// While Actions does not run, the row still records where each page is now. A block whose links stayed
+	// behind would be read against the wrong pages once Actions runs again: the tick would stay on the
+	// page now in its page's old place, and its task come back open beside it.
+	it.each<[string, (deps: Awaited<ReturnType<typeof syncedOnce>>["deps"]) => Partial<Awaited<ReturnType<typeof syncedOnce>>["deps"]>]>([
+		["the switch is off", () => ({ ocrBackend: scriptedPageBackend(["Nur Text", "• Fundament ausmessen", "• Holz bestellen"]), actions: actionsWith(false) })],
+		["the reader cannot run", () => ({ ocrBackend: new UnavailableOcrBackend("local", true) })],
+	])("keeps a tick on its page when a page is inserted before it while %s", async (_, paused) => {
+		const deps = { ...baseDeps(notebook("root-shift-a", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Holz bestellen"]), actions: actionsWith(true), now: () => DEC_27 };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		const open = `- [ ] Holz bestellen ${pageLink(2)}\n`;
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain(open);
+		await deps.noteStore.write(NOTE, note.replace(open, `- [x] Holz bestellen ${pageLink(2)} ✅ 2027-01-10\n`));
+
+		const inserted = { "page-new": "h-new", "page-a": "h-a", "page-b": "h-b" };
+		const during = await runSync({ ...deps, ...paused(deps), api: notebook("root-shift-a2", "hash-2", inserted), now: () => JAN_08 }, synced.index);
+		expect(await deps.noteStore.read(NOTE)).toContain(`- [ ] Fundament ausmessen ${pageLink(2)}\n- [x] Holz bestellen ${pageLink(3)} ✅ 2027-01-10\n<!-- tagged-sync:actions-end -->`);
+
+		await runSync({ ...deps, api: notebook("root-shift-a3", "hash-3", { ...inserted, "page-new": "h-new2" }), ocrBackend: scriptedPageBackend(["• Neu"]) }, during.index);
+		expect(await deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] Neu ${pageLink(1)}\n- [ ] Fundament ausmessen ${pageLink(2)}\n- [x] Holz bestellen ${pageLink(3)} ✅ 2027-01-10\n<!-- tagged-sync:actions-end -->`,
+		);
 	});
 
 	// Found in ticket 04: a rebuild for the renderer alone (`keepTranscript`) is a rewrite too. It reads no

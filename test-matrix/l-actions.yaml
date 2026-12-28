@@ -449,6 +449,27 @@
       file: src/frontmatter-toggle.test.ts
       test: "the Actions gate on the sync itself > hands the engine the system's date order under Automatic, and the one the user set otherwise"
 
+    - id: L7.17
+      scenario: "A page dated Monday 21.12.2026 names a weekday beside \"nächste Woche\", \"nächster Woche\" or \"next week\", before or after it; then a weekday alone and \"nächste Woche\" alone"
+      expect: "The weekday beside the words is that day of next week (Tuesday 29 December, Monday 28 December, Sunday 3 January); a weekday alone is the next such day (22 December) and \"nächste Woche\" alone the Friday of next week"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads a weekday beside \"next week\" as that day of next week, before or after the words"
+
+    - id: L7.18
+      scenario: "Lines end in \"so.\" and \"the sun.\" or start with \"do 2 h\", written small; others hold \"So.\", \"Sun.\", \"Do 18 h\", \"bis so\" and \"fr.\""
+      expect: "The small words that are words of their own give no due date; the capital ones, the one after \"bis\" and \"fr.\", which is no word, give the weekday"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads a small \"so.\" or \"sun.\" as a word and a capital one as the weekday"
+
+    - id: L7.19
+      scenario: "Lines read \"Jeden Morgen Vitamine nehmen\", \"Am Morgen lüften\" and \"Bis morgen Angebot\""
+      expect: "The first two mean the morning and give no due date; the third is due tomorrow"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads \"Morgen\" after \"jeden\" or \"am\" as the morning, not as tomorrow"
+
 - feature: L8
   name: Which readers can do Actions, and when Actions stops for a note
   code: src/actions.ts
@@ -587,6 +608,20 @@
       file: src/settings-tab.test.ts
       test: "the Tagged Sync Pro section > draws only the backend's own rows again when they redraw and the notice still holds"
 
+    - id: L8.20
+      scenario: "A task on page 2 is ticked in Obsidian; a page is inserted at the front while the switch is off; then Actions runs again after ink was added on the new page"
+      expect: "The rewrite in between moves the block's links along with their pages; afterwards the ticked task stands once, done, on page 3, and no open copy of it comes back"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps a tick on its page when a page is inserted before it while the switch is off"
+
+    - id: L8.21
+      scenario: "The same as L8.20, the page inserted while the reader cannot run"
+      expect: "The same: the links move with their pages, and the ticked task stands once, done, on page 3"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Readers and when Actions stops (Pro, Actions spec ticket 10) > keeps a tick on its page when a page is inserted before it while the reader cannot run"
+
 - feature: L9
   name: The user's own sign table, boxes and the Actions heading
   code: src/actions.ts
@@ -717,6 +752,20 @@
       layer: vault
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > says next to the heading field why a heading is not taken, and what the section is headed instead"
+
+    - id: L9.19
+      scenario: "With \"!\", \"*\" and \"•\" in the table, a page reads \"!! Notruf\", \"!? Frage\", \"**Agenda**\", \"!Steuer machen\", \"•@Ben anrufen\" and \"•(privat) Zahnarzt\""
+      expect: "The first three give no task, as the sign is not glued to a word; the last three do, the sign kept in the text"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Own sign table and heading (Pro, Actions spec ticket 08) > gives no task for a longer sign that only starts with a sign of the table"
+
+    - id: L9.20
+      scenario: "In a trial vault \"x\" and \"×\" are typed into a row beside the X row; another vault's table holds x without X, and \"X\" is typed into its second row"
+      expect: "Each is refused with \"… is read the same as …, the sign of another row.\" and nothing is saved; the x row without an X row is kept"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the sign table and the Actions heading > refuses x and × beside an X row, and X beside an x row, and takes x alone"
 
 - feature: L10
   name: Re-transcribing writes the Actions block as the sync does, and the question when Actions is switched on

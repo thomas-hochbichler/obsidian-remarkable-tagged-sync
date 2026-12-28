@@ -3109,6 +3109,25 @@ describe("the sign table and the Actions heading", () => {
 		expect(signRows(draw(full.tab))).toHaveLength(3);
 	});
 
+	// A drawn X comes back from the model as X, x or ×, so the three are one sign: a row for x beside the
+	// X row would be taken and never used. Without an X row, x is a sign like any other.
+	it("refuses x and × beside an X row, and X beside an x row, and takes x alone", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const first = signRow(draw(tab), 1);
+		for (const sign of ["x", "×"]) {
+			first.sign.type(sign);
+			expect(first.setting.desc).toBe(`${sign} is read the same as X, the sign of another row.`);
+		}
+		await settle();
+		expect(plugin.data.signTable).toEqual(DEFAULT_TABLE);
+
+		const own = await tabWith({ ...TRIAL, signTable: [{ sign: "x", kind: "open", tag: null }, { sign: "•", kind: "open", tag: null }] });
+		const second = signRow(draw(own.tab), 2);
+		second.sign.type("X");
+		expect(second.setting.desc).toBe("X is read the same as x, the sign of another row.");
+		expect((own.plugin.data.signTable as unknown[])[0]).toEqual({ sign: "x", kind: "open", tag: null });
+	});
+
 	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {
 		const { plugin, tab } = await tabWith(TRIAL);
 		const first = signRow(draw(tab), 1);
