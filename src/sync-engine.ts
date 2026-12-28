@@ -33,7 +33,25 @@ import {
 	writeNote,
 } from "./note-builder";
 import type { OcrBackend, OcrPageResult, OcrResult, RecognizeOptions } from "./ocr-backend";
-import { actionItems, type ActionsSettings, addedSigns, movedActions, otherPagesLine, type PageMoves, readActions, renderActions, stoppedActions, withBoxes, withoutBoxes } from "./actions";
+import {
+	actionItems,
+	type ActionsSettings,
+	addedSigns,
+	type DeletedTask,
+	deletedTasks,
+	movedActions,
+	movedDeleted,
+	normal as normalWords,
+	otherPagesLine,
+	type PageMoves,
+	readActions,
+	renderActions,
+	stoppedActions,
+	taskLines,
+	tasksEdited,
+	withBoxes,
+	withoutBoxes,
+} from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
@@ -219,6 +237,14 @@ export interface SyncIndexRow {
 	 * Absent while no page was read for Actions, and on rows written before it existed.
 	 */
 	pagePrompts?: Record<string, string>;
+	/**
+	 * The task lines of the note's Actions block as this write left them (`taskLines`), for the hand-edit
+	 * check, which hashes the block without them: a line not among these is an edit, a line missing is a
+	 * task the user deleted. Absent when the note has no block.
+	 */
+	actionsLines?: string[];
+	/** The tasks the user deleted from the block, kept out of every later write (`deletedTasks`). Absent for none. */
+	deletedTasks?: DeletedTask[];
 	/**
 	 * The local day (`YYYY-MM-DD`) of the first write that found a page with no first-seen day (null in
 	 * `firstSeen`), kept by every later write while such a page is left. A date without a year on those
@@ -1480,7 +1506,7 @@ interface ActionsWriteInput {
 interface ActionsWrite {
 	readonly pages: TranscriptPage[] | null;
 	readonly actions: string;
-	readonly row: Pick<SyncIndexRow, "firstSeen" | "pagePrompts" | "yearAnchor">;
+	readonly row: Pick<SyncIndexRow, "firstSeen" | "pagePrompts" | "yearAnchor" | "actionsLines" | "deletedTasks">;
 }
 
 /**
@@ -1514,21 +1540,41 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	// stays as last written and says since when it no longer updates, the render-only rebuild included.
 	// Either way its links follow pages that moved, as the row stored with this write does.
 	const moves = pageMoves(input.previous, input.ocrPages);
-	const actions =
-		settings !== null
-			? (input.keepActions ??
-				renderActions({
+	const previousBlock = readActions(input.previousText);
+	// The tasks the user deleted: from earlier writes, and the lines written last time that are gone now.
+	const deleted = [...movedDeleted(input.previous?.deletedTasks ?? [], moves), ...deletedTasks(input.previous?.actionsLines ?? [], previousBlock, moves)];
+	// The pages as the note last showed them, by label: a ticked line whose words are no longer on its page
+	// gives its tick to no new line. A page the note shows no text for -- no section, as in a one-page note,
+	// or a page that could not be read -- counts as showing it: nothing says the words left.
+	const shown = transcriptSections(readTranscript(input.previousText) ?? "");
+	const fresh = (label: number, text: string): boolean => {
+		const section = shown.get(label);
+		return section === undefined || section.startsWith("> [!") || section.split("\n").some((line) => normalWords(line).endsWith(text));
+	};
+	const rendered =
+		settings !== null && input.keepActions === undefined
+			? renderActions({
 					embedPath: input.embedPath,
 					items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable),
-					previous: readActions(input.previousText),
+					previous: previousBlock,
 					moves,
 					reread: (page) => rereadPages.has(page),
 					others: otherPagesLine(readWhileOff, readWithEarlierTable),
 					heading: settings.heading,
-				}))
-			: reading.readerDown
-				? movedActions(readActions(input.previousText), moves)
-				: stoppedActions(movedActions(readActions(input.previousText), moves), input.today);
+					fresh,
+					deleted,
+				})
+			: null;
+	const actions =
+		rendered !== null
+			? rendered.block
+			: settings !== null
+				? input.keepActions!
+				: reading.readerDown
+					? movedActions(previousBlock, moves)
+					: stoppedActions(movedActions(previousBlock, moves), input.today);
+	const lines = taskLines(actions);
+	const remembered = rendered?.deleted ?? deleted;
 	return {
 		pages,
 		actions,
@@ -1536,6 +1582,8 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 			firstSeen: input.pdfBacked ? undefined : Object.fromEntries(seen.map((page) => [page.id, page.day])),
 			pagePrompts: promptsOf(records),
 			yearAnchor: seen.some((page) => page.day === null) ? yearAnchor : undefined,
+			actionsLines: lines.length === 0 ? undefined : lines,
+			deletedTasks: remembered.length === 0 ? undefined : remembered,
 		},
 	};
 }
@@ -1841,7 +1889,7 @@ function blockEditedIn(content: string | null, row: SyncIndexRow): boolean {
 	if (content === null || row.blockHash === undefined) return false;
 	const block = extractManagedBlock(content);
 	if (block === null) return false;
-	return blockHashOf(block) !== row.blockHash;
+	return blockHashOf(block) !== row.blockHash || tasksEdited(block, row.actionsLines ?? []);
 }
 
 /**

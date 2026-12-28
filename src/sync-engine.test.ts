@@ -8336,16 +8336,17 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 	});
 
 	it("does not carry a tick to a line due on another day", async () => {
-		const first = await syncedOnce("root-near-d", "• Bericht schreiben Mo");
+		const first = await syncedOnce("root-near-d", "• Bericht schreiben bis Mo");
 		const note = (await first.deps.noteStore.read(NOTE))!;
-		const line = note.split("\n").find((l) => l.startsWith("- [ ] Bericht schreiben Mo "))!;
+		const line = note.split("\n").find((l) => l.startsWith("- [ ] Bericht schreiben bis Mo "))!;
+		expect(line).toContain("📅");
 		await edit(first.deps.noteStore, line, `${line.replace("- [ ]", "- [x]")} ✅ 2027-01-08`);
 
-		await inkedAgain(first, "root-near-d2", "• Bericht schreiben Mi");
+		await inkedAgain(first, "root-near-d2", "• Bericht schreiben bis Mi");
 
 		const after = (await first.deps.noteStore.read(NOTE))!;
-		expect(after).toMatch(/- \[ \] Bericht schreiben Mi /u);
-		expect(after).toMatch(/- \[x\] Bericht schreiben Mo .* ✅ 2027-01-08/u);
+		expect(after).toMatch(/- \[ \] Bericht schreiben bis Mi .*📅/u);
+		expect(after).toMatch(/- \[x\] Bericht schreiben bis Mo .* ✅ 2027-01-08/u);
 	});
 
 	it("does not carry a tick when an open line of the page is just as close", async () => {
@@ -8394,7 +8395,47 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 
 		const third = await inkedThird(first, second.index, "root-del-a3", "• Fundament ausmesen\n• Schalung bestellen\n• Holz kaufen");
 		expect(third.editedNotesSkipped).toBe(0);
-		expect(await first.deps.noteStore.read(NOTE)).not.toContain("Fundament");
+		expect(await first.deps.noteStore.read(NOTE)).not.toContain("- [ ] Fundament");
+	});
+
+	// A deleted task is remembered by its page: through syncs that do not read that page again, and
+	// forgotten with the page once it is deleted on the tablet.
+	it("remembers a deleted task while its page is not read, and forgets it with its page", async () => {
+		const page2 = `[[${EMBED}#page=2|Page 2]]`;
+		const deps = { ...baseDeps(notebook("root-del-c", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Angebot einholen"]), actions: actionsWith(actionsOn(true, PRO)) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		await edit(deps.noteStore, `- [ ] Angebot einholen ${page2}\n`, "");
+
+		const inked = await runSync({ ...deps, api: notebook("root-del-c2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Holz kaufen"]) }, synced.index);
+		expect(inked.index.rows[KEY].deletedTasks).toEqual([{ page: 2, text: "Angebot einholen" }]);
+
+		const reread = await runSync({ ...deps, api: notebook("root-del-c3", "hash-3", { "page-a": "h-a2", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["• Angebot einholen"]) }, inked.index);
+		expect(reread.editedNotesSkipped).toBe(0);
+		expect(await deps.noteStore.read(NOTE)).not.toContain(`- [ ] Angebot einholen`);
+
+		const removed = await runSync({ ...deps, api: notebook("root-del-c4", "hash-4", { "page-a": "h-a3" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen"]) }, reread.index);
+		expect(removed.index.rows[KEY].deletedTasks).toBeUndefined();
+	});
+
+	it("forgets a deleted task once its page is read without it", async () => {
+		const first = await syncedOnce("root-del-e", "• Fundament ausmessen\n• Schalung bestellen");
+		await edit(first.deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, "");
+
+		const result = await inkedAgain(first, "root-del-e2", "• Schalung bestellen");
+
+		expect(result.index.rows[KEY].deletedTasks).toBeUndefined();
+	});
+
+	it("forgets a task deleted from a page that is deleted on the tablet in the same sync", async () => {
+		const page2 = `[[${EMBED}#page=2|Page 2]]`;
+		const deps = { ...baseDeps(notebook("root-del-d", "hash-1", FIRST), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen", "• Angebot einholen"]), actions: actionsWith(actionsOn(true, PRO)) };
+		const synced = await runSync(deps, EMPTY_SYNC_INDEX);
+		await edit(deps.noteStore, `- [ ] Angebot einholen ${page2}\n`, "");
+
+		const result = await runSync({ ...deps, api: notebook("root-del-d2", "hash-2", { "page-a": "h-a2" }), ocrBackend: scriptedPageBackend(["• Fundament ausmessen"]) }, synced.index);
+
+		expect(result.editedNotesSkipped).toBe(0);
+		expect(result.index.rows[KEY].deletedTasks).toBeUndefined();
 	});
 
 	it("still freezes the note when a task line is added by hand", async () => {

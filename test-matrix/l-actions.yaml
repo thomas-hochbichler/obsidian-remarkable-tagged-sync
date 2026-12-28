@@ -332,6 +332,90 @@
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > says in the callout that ticking is safe, only in a note with an Actions block"
 
+    - id: L6.30
+      scenario: A task ticked in Obsidian is read again with one letter off after ink was added on its page
+      expect: The tick and its done date go to the line as read now; no ticked line is left behind
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick to its line read again with a letter off"
+
+    - id: L6.19
+      scenario: A ticked task's page is read again with two new lines, each a letter off from it
+      expect: Neither takes the tick; the ticked line stays as it was, both new lines open
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not carry a tick when two new lines are close to it"
+
+    - id: L6.20
+      scenario: "A ticked \"Bestellung 12 abholen\" is read again as \"Bestellung 13 abholen\""
+      expect: Other digits are another task; the new line stays open
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not carry a tick to a line with other digits"
+
+    - id: L6.21
+      scenario: "A ticked task due Monday is read again a letter off, due Wednesday"
+      expect: Two different due dates are two tasks; the new line stays open
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not carry a tick to a line due on another day"
+
+    - id: L6.22
+      scenario: "Of two open tasks, one is ticked; the page is read again with one line as close to the open one as to the ticked one"
+      expect: The open rival blocks the match; the new line stays open
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not carry a tick when an open line of the page is just as close"
+
+    - id: L6.23
+      scenario: A ticked task's words leave the page; a later sync reads the same words on the page again
+      expect: The new task is open; the old ticked line stays, history only
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > gives the tick of a line gone from the page to no task written there later"
+
+    - id: L6.24
+      scenario: A ticked line was left behind beside two close open lines; then the tablet marks one of them done
+      expect: The left-behind ticked line goes; nothing open is hidden
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > drops a left-behind ticked line once a close line of its page is done"
+
+    - id: L6.25
+      scenario: A task line is deleted from the block; the page is read again with the same words, then with a letter off
+      expect: No edit; the task does not come back either time
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a deleted task line as an edit, and does not bring it back"
+
+    - id: L6.26
+      scenario: A task on page 2 is deleted; a sync reads only page 1, the next reads page 2 with the same words, then page 2 is deleted on the tablet
+      expect: The row remembers the deleted task until its page is gone; it never comes back meanwhile
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > remembers a deleted task while its page is not read, and forgets it with its page"
+
+    - id: L6.29
+      scenario: A task line is deleted from the block; the page is read again without those words
+      expect: The row forgets the deleted task
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > forgets a deleted task once its page is read without it"
+
+    - id: L6.27
+      scenario: A task on page 2 is deleted, and in the same sync page 2 is deleted on the tablet
+      expect: No edit, and nothing is remembered
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > forgets a task deleted from a page that is deleted on the tablet in the same sync"
+
+    - id: L6.28
+      scenario: A task line is added to the block by hand
+      expect: The note counts as edited and is not rewritten
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > still freezes the note when a task line is added by hand"
+
 - feature: L7
   name: Due dates of the Actions block
   code: src/due-dates.ts

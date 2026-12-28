@@ -19,7 +19,8 @@ workflow publishes the section as the GitHub release body. See
   the Tasks plugin, each task linked to its page. A sign table in settings says which sign makes an
   open task, which a done one, and which tag a task gets; by default • is an open task, X a done
   one, and ○ an open task tagged `#event`. A date written on the line becomes the task's due date.
-  Ticking a task under Actions does not count as an edit, so the note keeps updating. Actions is
+  Ticking or deleting a task under Actions does not count as an edit, so the note keeps updating; a
+  tick follows its line when a later reading gets a letter or two wrong. Actions is
   measured on the managed Qwen3-VL-8B model, offered but not measured on a server of your own or a
   cloud model, and not available with Apple Vision or the other managed models. Off by default; while it is off, pages are read
   exactly as before. When you turn it on, the plugin asks once whether to read the pages already in

@@ -531,8 +531,17 @@ overdue tasks and the day's own.
   edit either, but the next time that page is read again, the task shows as open.
 - **Done wins, from either side.** A task you tick on the tablet with the done sign shows as done.
 - **A tick in Obsidian does not reach the tablet.** Sync never writes to it.
+- **A tick follows a misread line.** A page is read again only when you add ink to it, and the new
+  reading may get a letter or two of an unchanged line wrong. The tick goes to the line as read now
+  when nothing else on the page is that close, the digits match and no other due date is named.
+  Otherwise the ticked line stays as it was and the new line shows as open beside it; once you tick
+  that one too, the old line goes.
+- **Deleting a task line is safe.** It does not count as an edit, and the task does not come back
+  while its words stay on the page. Use it for a task that is done for you but still open on the
+  tablet.
 - **Any other change is an edit**, and the note stops updating, as every synced note does. That
-  includes moving a due date in Obsidian: rescheduling counts as an edit.
+  includes adding a task line by hand, changing its words, and moving a due date in Obsidian:
+  rescheduling counts as an edit.
 
 ### Switching it on, and off
 
@@ -1243,8 +1252,8 @@ to the synced one.
 
 If you do edit a synced note — for example to fix a misread word — the plugin notices and
 **refuses to overwrite it**, telling you how many notes it skipped. Your edit is never silently
-erased; that note simply stops updating until you undo the change. The one exception is ticking a
-task under [Actions](#actions-tasks-from-your-signs-pro): that is not an edit.
+erased; that note simply stops updating until you undo the change. The one exception is ticking or
+deleting a task under [Actions](#actions-tasks-from-your-signs-pro): that is not an edit.
 
 Notes synced by earlier versions had a free area below the sync block. Anything you wrote there
 stays where it is and is still preserved on every sync — new notes just no longer offer it.

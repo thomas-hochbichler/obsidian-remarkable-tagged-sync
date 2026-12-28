@@ -4,6 +4,7 @@
 // second model call; what makes it possible is the sign-keeping prompt in `llm-transcript.ts`.
 
 import { type DateOrder, dayOf, dueDate, writtenDate } from "./due-dates";
+import { levenshtein } from "./levenshtein";
 import type { Entitlement } from "./licence-state";
 import { MEASURED_SIGNS } from "./llm-transcript";
 import type { TranscriptPage } from "./note-builder";
@@ -338,19 +339,76 @@ const TASK_LINE = /^- \[.\] /u;
 const TICK_DATES = / [✅❌] \d{4}-\d{2}-\d{2}$/u;
 
 /**
- * A managed block as the hand-edit check sees it: inside the Actions markers, each task line without its
- * status character and without a done or cancelled date at its very end, so a tick in Obsidian is no
- * edit. Nothing else is left out -- a changed word or a moved due date still is one. Found by the
- * markers, not by the switch or the licence, so a block left in a note after Pro ended stays safe to
- * tick; a block without markers comes back exactly as it was, and hashes as it always did.
+ * A managed block as the hand-edit check hashes it: without the task lines inside the Actions markers.
+ * Those the check compares one by one (`taskLines`, `tasksEdited`), so a tick or a deleted line is no
+ * edit while a changed word or an added line is. Found by the markers, not by the switch or the licence,
+ * so a block left in a note after Pro ended stays safe to tick; a block without markers comes back
+ * exactly as it was, and hashes as it always did.
  */
-export function withoutTicks(block: string): string {
+export function withoutTasks(block: string): string {
 	return block.replace(ACTIONS_BLOCK_RE, (actions) =>
 		actions
 			.split("\n")
-			.map((line) => (TASK_LINE.test(line) ? line.replace(TASK_LINE, "- [ ] ").replace(TICK_DATES, "") : line))
+			.filter((line) => !TASK_LINE.test(line))
 			.join("\n"),
 	);
+}
+
+/**
+ * The task lines of a note's Actions block, each without its status character and without a done or
+ * cancelled date at its very end: what a tick in Obsidian leaves alone. [] for a note without a block.
+ */
+export function taskLines(content: string): string[] {
+	return readActions(content)
+		.split("\n")
+		.filter((line) => TASK_LINE.test(line))
+		.map((line) => line.replace(TASK_LINE, "- [ ] ").replace(TICK_DATES, ""));
+}
+
+/**
+ * Whether the task lines of a block were edited by hand: a line that is none of those written
+ * (`written`, from `taskLines`), or one more of a line than were written. A line missing is no edit --
+ * the user deleted a task they are done with (`deletedTasks`).
+ */
+export function tasksEdited(content: string, written: readonly string[]): boolean {
+	const left = [...written];
+	return taskLines(content).some((line) => {
+		const at = left.indexOf(line);
+		if (at === -1) return true;
+		left.splice(at, 1);
+		return false;
+	});
+}
+
+/** A task the user deleted from the block: the page it linked into, where that page is now, and its words. */
+export interface DeletedTask {
+	readonly page: number;
+	readonly text: string;
+}
+
+/**
+ * The tasks deleted from a block since it was written: each line of `written` that `current` lacks, its
+ * page moved to where it is now. A line of a page that is gone is forgotten.
+ */
+export function deletedTasks(written: readonly string[], current: string, moves: PageMoves): DeletedTask[] {
+	const left = taskLines(current);
+	return written.flatMap((line) => {
+		const at = left.indexOf(line);
+		if (at !== -1) {
+			left.splice(at, 1);
+			return [];
+		}
+		const read = previousLine(line, moves);
+		return read === null || read.text === null ? [] : [{ page: read.page, text: read.text }];
+	});
+}
+
+/** Deleted tasks remembered from earlier writes, each page moved to where it is now; a gone page's are forgotten. */
+export function movedDeleted(deleted: readonly DeletedTask[], moves: PageMoves): DeletedTask[] {
+	return deleted.flatMap((task) => {
+		const page = moves(task.page);
+		return page === null ? [] : [{ page, text: task.text }];
+	});
 }
 
 /**
@@ -375,6 +433,19 @@ export interface ActionsBlockInput {
 	readonly others: string;
 	/** The user's heading (`TaggedSyncData.actionsHeading`). */
 	readonly heading: string;
+	/**
+	 * Whether a task's words stood on its page, by the page's label, when the note was last written. A
+	 * ticked line kept after its words left the page gives its tick to no new line.
+	 */
+	readonly fresh: (pageLabel: number, text: string) => boolean;
+	/** The tasks the user deleted from the block (`deletedTasks`, `movedDeleted`): none of them comes back. */
+	readonly deleted: readonly DeletedTask[];
+}
+
+/** What {@link renderActions} gives back: the block, and the deleted tasks to remember for the next write. */
+export interface RenderedActions {
+	readonly block: string;
+	readonly deleted: DeletedTask[];
 }
 
 /**
@@ -389,24 +460,28 @@ export interface ActionsBlockInput {
  * note but not read for Actions now -- read while Actions was off, with an earlier sign table, or not
  * read at all this time -- keeps its lines of the previous block as last written, open ones too: its
  * signs were not read again, so nothing says its tasks changed. The block is headed `heading`; the
- * previous one is found by its markers, so a new heading keeps the ticks.
+ * previous one is found by its markers, so a new heading keeps the ticks. A task the user deleted stays
+ * out (`deleted`).
  */
-export function renderActions({ embedPath, items, previous, moves, reread, others, heading }: ActionsBlockInput): string {
-	const lines = items.map((item) => {
+export function renderActions({ embedPath, items, previous, moves, reread, others, heading, fresh, deleted }: ActionsBlockInput): RenderedActions {
+	const all: BlockLine[] = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
 		const tag = item.tag === null ? "" : ` ${item.tag}`;
 		const due = item.due === undefined ? "" : ` 📅 ${item.due}`;
-		return `- ${box} ${item.text} ${pageLink(embedPath, item.embedPage, item.pageLabel)}${tag}${due}`;
+		const line = `- ${box} ${item.text} ${pageLink(embedPath, item.embedPage, item.pageLabel)}${tag}${due}`;
+		return { page: item.embedPage, text: normal(item.text), due: item.due ?? null, line, done: item.kind === "done" };
 	});
-	const block = withPreviousTicks(
-		items.map((item, index) => ({ page: item.embedPage, key: tickKey(item.embedPage, item.text), line: lines[index] })),
-		previousLines(previous, moves),
-		reread,
-	);
-	if (block.length === 0) return "";
+	// A deleted task is remembered while its page shows it, by the words read now, and while its page is
+	// not read again; once a reading of its page lacks it, it is forgotten.
+	const gone = pairs(all, deleted);
+	const lines = all.filter((line) => !gone.has(line));
+	const taken = new Set(gone.values());
+	const remembered = [...[...gone.keys()].map(({ page, text }) => ({ page, text })), ...deleted.filter((task) => !taken.has(task) && !reread(task.page))];
+	const block = withPreviousTicks(lines, previousLines(previous, moves), reread, fresh);
+	if (block.length === 0) return { block: "", deleted: remembered };
 	// The line naming the pages the block does not cover (`otherPagesLine`) goes after the tasks, a blank
 	// line between: right under a task line, Markdown would read it as part of that task.
-	return [ACTIONS_BEGIN, `## ${heading}`, ...block, ...(others === "" ? [] : ["", others]), ACTIONS_END].join("\n");
+	return { block: [ACTIONS_BEGIN, `## ${heading}`, ...block, ...(others === "" ? [] : ["", others]), ACTIONS_END].join("\n"), deleted: remembered };
 }
 
 /**
@@ -455,36 +530,89 @@ const [LINK_OPEN, LINK_PAGE, LINK_LABEL, LINK_CLOSE] = PAGE_LINK.map(escapeRegEx
 // and page its link points into, and what follows the link. The text runs to the last page link, so a
 // link written in the text stays text; what follows the link -- tag, Tasks fields, done date -- is the
 // plugin's and Tasks' own.
-const PREVIOUS_LINE = new RegExp(`^- \\[(.)\\] (.*) ${LINK_OPEN}([^\\]\\n]*)${LINK_PAGE}(\\d+)${LINK_LABEL}\\d+${LINK_CLOSE}(.*)$`, "u");
+const PREVIOUS_LINE = new RegExp(`^- \\[(.)\\] (.*) ${LINK_OPEN}([^\\]\\n]*)${LINK_PAGE}(\\d+)${LINK_LABEL}(\\d+)${LINK_CLOSE}(.*)$`, "u");
+// The due date the plugin wrote on a line.
+const DUE = / 📅 (\d{4}-\d{2}-\d{2})/u;
 // A tick is Tasks' done status, the one its toggle and a checkbox click set. Any other status character
 // means nothing here: the line takes what the tablet says.
 const TICKED = /^[xX]$/u;
 // The done date Tasks put at the very end of the line when it was ticked.
 const DONE_DATE = / ✅ \d{4}-\d{2}-\d{2}$/u;
 
+/** A task's words as lines are compared: whitespace runs collapsed, the ends trimmed. Case and punctuation count. */
+export const normal = (text: string): string => text.replace(/\s+/gu, " ").trim();
+
+const digitRuns = (text: string): string => (text.match(/\d+/gu) ?? []).join(" ");
+
 /**
- * Where a tick may go: the same page, and the same text once whitespace runs are collapsed and the ends
- * trimmed. Case and punctuation count. No fuzzy matching: a wrong match would hide an open task, which
- * is worse than an old ticked line beside a new open one when a re-reading changes a word.
+ * Whether two readings of a page may be one line read twice: the same words, or a letter or two off --
+ * at most two edits and at most a fifth of the longer text -- with the same digits and no two different
+ * due dates. A re-reading after new ink elsewhere on the page can misread a letter; a changed number or
+ * day is another task.
  */
-function tickKey(embedPage: number, text: string): string {
-	return `${embedPage}\n${text.replace(/\s+/gu, " ").trim()}`;
+function near(a: { text: string; due: string | null }, b: { text: string; due: string | null }): boolean {
+	if (a.due !== null && b.due !== null && a.due !== b.due) return false;
+	if (digitRuns(a.text) !== digitRuns(b.text)) return false;
+	const distance = levenshtein(a.text, b.text);
+	return distance <= 2 && distance <= 0.2 * Math.max(a.text.length, b.text.length);
 }
 
-/** A task line of the block: the page it links into, where a tick may go (`tickKey`), and the line itself. */
+/**
+ * Pairs new lines with earlier ones of the same page, each at most once. First the same words, the n-th
+ * new line of a text with the n-th earlier one, in order. Then a line read a letter or two off (`near`),
+ * only where the pair is each other's one close line among all still unpaired on the page (`rivals`,
+ * the earlier lines that compete without being paired themselves): a wrong pair hides an open task.
+ */
+function pairs<E extends { readonly page: number; readonly text: string; readonly due?: string | null }>(
+	lines: readonly BlockLine[],
+	earlier: readonly E[],
+	rivals: readonly { readonly page: number; readonly text: string; readonly due?: string | null }[] = [],
+): Map<BlockLine, E> {
+	const paired = new Map<BlockLine, E>();
+	const taken = new Set<E>();
+	for (const line of lines) {
+		const pair = earlier.find((candidate) => candidate.page === line.page && candidate.text === line.text && !taken.has(candidate));
+		if (pair === undefined) continue;
+		paired.set(line, pair);
+		taken.add(pair);
+	}
+	const view = (entry: { readonly text: string; readonly due?: string | null }) => ({ text: entry.text, due: entry.due ?? null });
+	const open = lines.filter((line) => !paired.has(line));
+	const others = [...earlier.filter((entry) => !taken.has(entry)), ...rivals];
+	// Judged on the lines as the first pass left them: two mutual pairs never share a line or an entry.
+	for (const entry of others) {
+		if (!earlier.includes(entry as E)) continue;
+		const close = open.filter((line) => line.page === entry.page && near(view(line), view(entry)));
+		if (close.length !== 1) continue;
+		const [line] = close;
+		const competing = others.filter((other) => other.page === line.page && near(view(line), view(other)));
+		if (competing.length !== 1 || competing[0] !== entry) continue;
+		paired.set(line, entry as E);
+	}
+	return paired;
+}
+
+/** A task line of the block: the page it links into, its words (`normal`), its due date, the line itself, and whether it is done. */
 interface BlockLine {
 	readonly page: number;
-	readonly key: string;
+	readonly text: string;
+	readonly due: string | null;
 	readonly line: string;
+	readonly done: boolean;
 }
 
 /**
  * A task line of the previous block, with its tick: the done date it ends with ("" without one), or null
- * when it is not ticked. Its page is where that page is now, and its line links there; a line of a page
- * that is gone keeps its page and its line, and has no key: no new line takes its tick.
+ * when it is not ticked. Its page is where that page is now, and its line links there; `label` is the
+ * page label it was written with. A line of a page that is gone keeps its page and its line, and has no
+ * text: no new line takes its tick.
  */
-interface PreviousLine extends Omit<BlockLine, "key"> {
-	readonly key: string | null;
+interface PreviousLine {
+	readonly page: number;
+	readonly label: number;
+	readonly text: string | null;
+	readonly due: string | null;
+	readonly line: string;
 	readonly tick: string | null;
 }
 
@@ -497,14 +625,15 @@ function previousLines(previous: string, moves: PageMoves): PreviousLine[] {
 function previousLine(line: string, moves: PageMoves): PreviousLine | null {
 	const match = PREVIOUS_LINE.exec(line);
 	if (match === null) return null;
-	const [, status, text, embedPath, written, rest] = match;
+	const [, status, text, embedPath, written, label, rest] = match;
 	const was = Number(written);
 	const page = moves(was);
 	const tick = TICKED.test(status) ? (DONE_DATE.exec(line)?.[0] ?? "") : null;
-	if (page === null) return { page: was, key: null, line, tick };
+	const due = DUE.exec(rest)?.[1] ?? null;
+	if (page === null) return { page: was, label: Number(label), text: null, due, line, tick };
 	// Moved pages are a notebook's, whose link names the page by its place: both numbers follow it.
 	const moved = page === was ? line : `- [${status}] ${text} ${pageLink(embedPath, page, page)}${rest}`;
-	return { page, key: tickKey(page, text), line: moved, tick };
+	return { page, label: Number(label), text: normal(text), due, line: moved, tick };
 }
 
 /**
@@ -522,21 +651,38 @@ export function movedActions(previous: string, moves: PageMoves): string {
 /**
  * The new lines with the ticks of the previous block, in page order.
  *
- * Equal lines pair up in page order: the n-th new line of a key takes the n-th previous line of that key,
- * ticked or not, so the tick of the second of two equal lines goes to the second. A tick turns the new
- * line done and carries its done date to the end of the line; done wins, so a line the tablet marks done
- * stays done whatever the previous line said. A ticked line that no new line takes stays as it was,
- * after the new lines of its page: a tick is never lost while Actions runs for the note. So does an open
- * line of a page in the note that was not `reread`; an open line of a page that is gone does not.
+ * A new line pairs with a previous line of its page (`pairs`): the same words first, equal lines in page
+ * order, so the tick of the second of two equal lines goes to the second; then the same line read a letter
+ * or two off. A tick turns the new line done and carries its done date to the end of the line; done wins,
+ * so a line the tablet marks done stays done whatever the previous line said. A ticked line kept after its
+ * words left its page (not `fresh`) gives its tick to no line, though it still stands in the way of one
+ * read a letter off.
+ *
+ * A ticked line that no new line takes stays as it was, after the new lines of its page: a tick is never
+ * lost while Actions runs for the note -- until a line close to it on its page is done too, which says
+ * the same. So does an open line of a page in the note that was not `reread`; an open line of a page that
+ * is gone does not.
  */
-function withPreviousTicks(lines: readonly BlockLine[], previous: readonly PreviousLine[], reread: (page: number) => boolean): string[] {
-	const taken = new Set<PreviousLine>();
+function withPreviousTicks(
+	lines: readonly BlockLine[],
+	previous: readonly PreviousLine[],
+	reread: (page: number) => boolean,
+	fresh: (pageLabel: number, text: string) => boolean,
+): string[] {
+	type Matchable = PreviousLine & { readonly text: string };
+	const matchable = previous.filter((line): line is Matchable => line.text !== null);
+	const stale = matchable.filter((line) => line.tick !== null && !fresh(line.label, line.text));
+	const paired = pairs(
+		lines,
+		matchable.filter((line) => !stale.includes(line)),
+		stale,
+	);
+	const taken = new Set<PreviousLine>(paired.values());
 	const kept = lines.map((line) => {
-		const pair = previous.find((candidate) => candidate.key === line.key && !taken.has(candidate));
-		if (pair === undefined) return line;
-		taken.add(pair);
-		return pair.tick === null ? line : { ...line, line: `${line.line.replace(TASK_LINE, "- [x] ")}${pair.tick}` };
+		const pair = paired.get(line);
+		return pair === undefined || pair.tick === null ? line : { ...line, done: true, line: `${line.line.replace(TASK_LINE, "- [x] ")}${pair.tick}` };
 	});
-	const left = previous.filter((line) => !taken.has(line) && (line.tick !== null || (line.key !== null && !reread(line.page))));
+	const settled = (line: Matchable): boolean => reread(line.page) && kept.some((done) => done.done && done.page === line.page && near(done, line));
+	const left = previous.filter((line) => !taken.has(line) && (line.text === null ? line.tick !== null : line.tick !== null ? !settled(line as Matchable) : !reread(line.page)));
 	return [...kept, ...left].sort((a, b) => a.page - b.page).map(({ line }) => line);
 }

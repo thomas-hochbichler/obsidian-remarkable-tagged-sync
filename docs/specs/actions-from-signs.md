@@ -94,6 +94,12 @@ the note, and the next rewrite of the note keeps it. Done wins, from either side
 Obsidian does not reach the tablet. The note's "generated, do not edit" notice gains one line:
 ticking a task under Actions is safe, any other edit stops updates.
 
+Deleting a task line under Actions is no edit either (decided 2026-12-28): it says "this task is
+done for me", open or ticked, because a tick made and deleted between two syncs cannot be told from
+an open line deleted. The task stays out of every later write while its page shows its words, or
+words a letter or two off; once a reading of its page lacks them, or the page is gone, it is
+forgotten. Adding a task line or changing its words is still an edit.
+
 ### Readers
 
 The settings show one of three answers for the current reader: measured (the managed 8B model),
@@ -141,14 +147,23 @@ too, until it is read for Actions again.
   "5/1" is read in the day order of the system's region (day first in Austria, month first in the
   US); the settings show the order found and let the user change it. German and English date words
   are covered, as in the Intelligence Engine's date tables.
-- Ticks from Obsidian carry over only to an item with exactly the same normalised text on the same
-  page; equal lines pair up in page order. A ticked item that no longer matches anything stays in
-  the section as done. No fuzzy matching: a wrong match would hide an open task. (A close call:
-  one reviewer left it to the user, because a better re-reading then leaves the old ticked line
-  beside the new open one.)
-- The edit check leaves out, inside the Actions markers only, each line's checkbox state and the
-  done date Tasks adds, and nothing else. This follows the markers, not the switch, so a section
-  left in a note after Pro ends stays safe to tick.
+- Ticks from Obsidian carry over to an item with the same normalised text on the same page first;
+  equal lines pair up in page order. Then, decided by the user on 2026-12-28 (replacing "no fuzzy
+  matching"), to an item read a letter or two off: at most two edits and a fifth of the longer text,
+  the same digits, not two different due dates, and only where the pair is each other's one close
+  line among everything still unpaired on the page, open previous lines included. A re-reading after
+  new ink misreads unchanged lines; a wrong pair would hide an open task, so any doubt keeps today's
+  result. The carried line shows the new words and keeps its done date, without a notice.
+- A ticked line whose words were no longer on its page when the note was last written gives its
+  tick to no item: the same words written there later are a new, open task. A page the note showed
+  no text for counts as showing them.
+- A ticked item that matches nothing stays in the section as done, until an item close to it on its
+  page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides.
+- The edit check hashes the managed block without the task lines inside the Actions markers, and
+  compares those lines one by one with the ones written (stored on the row), each without its
+  checkbox state and the done date Tasks adds: a line not written, or one too many, is an edit; a
+  line missing is a deleted task. This follows the markers, not the switch, so a section left in a
+  note after Pro ends stays safe to tick.
 - The table and the Actions section are one Pro capability and go through the existing Pro
   capability census. The extended prompt runs only while that capability is on and allowed.
 - The Actions block is found by its own markers, never by its position or heading: reading the
