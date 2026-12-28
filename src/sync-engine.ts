@@ -2498,8 +2498,8 @@ function progressTicker(report: (progress: SyncProgress) => void, total: number)
 interface Workload {
 	/** Pages of real work the run will report. 0 means there is nothing to write at all. */
 	total: number;
-	/** Documents whose content could not be read, by id, with the message the run reports. Binding: the run skips them too. */
-	unreadable: Map<string, string>;
+	/** Documents whose content could not be read, by id, with the error. Binding: the run skips them too. */
+	unreadable: Map<string, unknown>;
 	stopped: boolean;
 }
 
@@ -2525,7 +2525,7 @@ async function scanWorkload(
 	sends: StoredVaultSends,
 ): Promise<Workload> {
 	const { api, tagRouter } = deps;
-	const unreadable = new Map<string, string>();
+	const unreadable = new Map<string, unknown>();
 
 	// Local only -- a hash comparison and a few vault reads -- so the candidate count is known almost
 	// at once, and the user is not left watching a spinner while the counting itself is counted.
@@ -2556,7 +2556,7 @@ async function scanWorkload(
 				content = (await api.getContent(entry)) as DocumentContent | LegacyDocumentContent;
 			} catch (error) {
 				console.warn(`Tagged Sync: failed to read "${entry.visibleName}" during sync, skipping`, error);
-				unreadable.set(entry.id, `failed to read "${entry.visibleName}" during sync: ${errorText(error)}`);
+				unreadable.set(entry.id, error);
 				return 0;
 			}
 
@@ -2642,6 +2642,15 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const untouchedKeys = new Set<string>();
 	const skippedDocIds = new Set<string>();
 	const skipErrors: string[] = [];
+	// Nobody answered for some document. Like a stopped run, this one then keeps the previous rootHash:
+	// with the new one, the next sync would call the vault up to date without that document. Not for a
+	// document that fails for a reason of its own, which would have every sync list the whole account.
+	let unanswered = false;
+	const skipDocument = (docId: string, message: string, error: unknown): void => {
+		skipErrors.push(`${message}: ${errorText(error)}`);
+		skippedDocIds.add(docId);
+		if (isOfflineError(error)) unanswered = true;
+	};
 	const backendWarnings: string[] = [];
 	const zoteroNotices: string[] = [];
 	/**
@@ -2767,10 +2776,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	// Nothing has been written yet, so there is nothing to checkpoint -- but the caller still has to
 	// hear that this run was stopped rather than finished.
 	if (workload.stopped) return stopHere();
-	for (const [docId, message] of workload.unreadable) {
-		skipErrors.push(message);
-		skippedDocIds.add(docId);
-	}
+	for (const [docId, error] of workload.unreadable) skipDocument(docId, `failed to read "${entriesById.get(docId)?.visibleName}" during sync`, error);
 
 	const bar = progressTicker(report, workload.total);
 
@@ -2789,8 +2795,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			content = (await api.getContent(entry)) as DocumentContent | LegacyDocumentContent;
 		} catch (error) {
 			console.warn(`Tagged Sync: failed to read "${entry.visibleName}" during sync, skipping`, error);
-			skipErrors.push(`failed to read "${entry.visibleName}" during sync: ${errorText(error)}`);
-			skippedDocIds.add(entry.id);
+			skipDocument(entry.id, `failed to read "${entry.visibleName}" during sync`, error);
 			continue;
 		}
 
@@ -3105,10 +3110,9 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 				}
 			} catch (error) {
 				console.warn(`Tagged Sync: failed to render "${entry.visibleName}" for tag "${tag}", skipping`, error);
-				skipErrors.push(`failed to render "${entry.visibleName}" for tag "${tag}": ${errorText(error)}`);
+				skipDocument(entry.id, `failed to render "${entry.visibleName}" for tag "${tag}"`, error);
 				// Keeps its old entry hash, which is what reopens the document on the next run.
 				untouchedKeys.add(notebookSyncKey(entry.id, tag));
-				skippedDocIds.add(entry.id);
 				// The bar counted these pages before anything went wrong, and the failure is already in
 				// the run's own report -- so they count as done rather than stranding the bar short.
 				bar.finish();
@@ -3267,9 +3271,8 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 				}
 			} catch (error) {
 				console.warn(`Tagged Sync: failed to render page ${pageIndex} of "${entry.visibleName}" for tag "${tag}", skipping`, error);
-				skipErrors.push(`failed to render page ${pageIndex} of "${entry.visibleName}" for tag "${tag}": ${errorText(error)}`);
+				skipDocument(entry.id, `failed to render page ${pageIndex} of "${entry.visibleName}" for tag "${tag}"`, error);
 				untouchedKeys.add(pageSyncKey(entry.id, unit.pageId, tag)); // see the notebook-tag branch
-				skippedDocIds.add(entry.id);
 				bar.finish(); // see the notebook-tag branch
 				continue;
 			}
@@ -3377,7 +3380,8 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 		if (row.status === "active" && !liveDocIds.has(row.docId)) rows[row.syncKey] = { ...row, status: "orphaned", entryHash: "" };
 	}
 
-	return { index: { rootHash, mappings, rows }, documentIds, stopped: false, notesWritten, unavailableOcrUnits, failedOcrUnits, editedNotesSkipped, documentsSkipped: skippedDocIds.size, shrunkNotes, relaidDocuments, reusedPageTranscriptions, pageTranscriptionsConsidered, textLayer, skipErrors, backendWarnings, zoteroNotices, vaultSendNotices, screenSeen, sendMarks };
+	const reached = unanswered ? { rootHash: previousIndex.rootHash, mappings: previousIndex.mappings } : { rootHash, mappings };
+	return { index: { ...reached, rows }, documentIds, stopped: false, notesWritten, unavailableOcrUnits, failedOcrUnits, editedNotesSkipped, documentsSkipped: skippedDocIds.size, shrunkNotes, relaidDocuments, reusedPageTranscriptions, pageTranscriptionsConsidered, textLayer, skipErrors, backendWarnings, zoteroNotices, vaultSendNotices, screenSeen, sendMarks };
 }
 
 export interface ReTranscribeDeps {
