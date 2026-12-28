@@ -39,8 +39,10 @@ workflow publishes the section as the GitHub release body. See
   background and could save over newer settings. Notes synced since were then written a second time, with
   the tag in the name, such as "Meeting — Page 1 (sync)". The note being written at that moment is
   still finished.
-- **A picture on a notebook page is no longer lost when the connection drops.** The page was drawn
-  without it, and later syncs did not fetch it. Now the document waits for the next sync.
+- **A dropped connection no longer loses a document or a picture.** When reMarkable's cloud stopped
+  answering in the middle of a sync, the documents not read yet stayed out of your vault until something
+  changed on the tablet, and a notebook page could be drawn without its picture. The next sync now
+  reads them again.
 - **The managed Qwen3-VL-8B model rarely reads a small a as an @ now.** Handwriting with a second loop
   in its a came out as "@action" for "action" or "@gnula" for "agenda". A page with such a word is now
   read a second time without the @, and only that word is replaced. An @ before a capital letter, as
