@@ -81,6 +81,62 @@
       file: src/unload-mid-run.test.ts
       test: "a run whose plugin stays on > writes and moves notes as before"
 
+    - id: C2.22
+      scenario: The plugin is turned off when a note is written but its row is not saved yet
+      expect: That note is finished and its row saved; the note after it is refused, and so is every later save
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > finishes the note it has begun, saves its row, and writes nothing after"
+
+    - id: C2.23
+      scenario: The next instance loads while the old one still finishes such a note
+      expect: It waits for the save of the index, not for any save, before it reads `data.json`. Otherwise it would work with an index that lacks the note
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > is waited for by the next instance until that row is saved"
+
+    - id: C2.24
+      scenario: The old run fails before the row is saved
+      expect: The next instance goes on at once; there is nothing left to wait for
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > lets the next instance go on when it fails before the row is saved"
+
+    - id: C2.25
+      scenario: The old run never comes to the save, as with a Zotero dialog nobody answers
+      expect: The next instance waits a minute and loads. From then on the old one may neither write nor save, not even for that note
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > is waited for a minute at most, and then writes nothing more"
+
+    - id: C2.26
+      scenario: The plugin is turned off during a re-transcribe that would start a sync after itself
+      expect: No notice, whether it ends or fails -- the failure read as a fault of reMarkable's cloud -- and no sync
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > says nothing when it was a re-transcribe, and starts no sync after it"
+
+    - id: C2.29
+      scenario: The plugin is turned off and on again while an instance still waits for the first one's row
+      expect: The third instance waits too and then loads. The second registers no command and no timer, as nothing would ever remove them
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a run that outlives its plugin > is waited for by a third instance too, and the second, turned off while it waited, sets nothing up"
+
+    - id: C2.27
+      scenario: The real engine writes a new note, the plugin is turned off during Zotero's pass, and the next instance syncs
+      expect: One note. Before, the second sync wrote the document again as "… (sync).md", because no row named the first
+      layer: engine
+      file: src/hand-over.test.ts
+      test: "a plugin turned off between a note and its row > leaves one note, not two, when the note was new"
+
+    - id: C2.28
+      scenario: The same with a note that was there before, and the document edited again
+      expect: The next syncs still update it. Before, its stored hash was the old one, so every later sync took it for a hand edit and skipped it
+      layer: engine
+      file: src/hand-over.test.ts
+      test: "a plugin turned off between a note and its row > leaves a note the next syncs still update, when it was there before"
+
     - id: C2.1
       scenario: A second Sync now is pressed while the first run is still going
       expect: Refused with a notice. Two runs would interleave rows in the one sync index

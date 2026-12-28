@@ -845,6 +845,36 @@ describe("runSync", () => {
 		expect(new TextDecoder().decode(written![1])).toContain("/Image");
 	});
 
+	it("leaves a document for the next sync when nobody answers for its picture", async () => {
+		// Drawn without it, the row counted as current, so the picture never came: nothing on the tablet changes.
+		const api = fakeApi({
+			rootHash: "root-2",
+			entries: [documentEntry({ tags: [{ name: "sync", timestamp: 0 }] })],
+			contentById: { "doc-1": documentContent({ cPages: cPages(["page-a"]) }) },
+			pageHashesByDoc: { "doc-1": { "page-a": "hash-a" } },
+			pageImagesByDoc: { "doc-1": { "page-a": { "picture.png": "hash-picture" } } },
+		});
+		let line = "net::ERR_TIMED_OUT";
+		api.raw.getHash.mockImplementation(async ({ id }: ItemRef) => {
+			if (id.endsWith(".rm")) return PAGE_WITH_IMAGE_BYTES;
+			if (line !== "") throw new Error(line);
+			return PICTURE_BYTES;
+		});
+		const deps = baseDeps(api, { sync: "Target" });
+
+		const cut = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(cut.notesWritten).toBe(0);
+		expect(cut.skipErrors.join("\n")).toContain("ERR_TIMED_OUT");
+
+		line = "";
+		api.raw.getRootHash.mockResolvedValue(["root-3", 1, 4]);
+		expect((await runSync(deps, cut.index)).notesWritten).toBe(1);
+
+		// One the cloud answers for, and does not have, is still drawn without: it will not come later either.
+		line = "failed reMarkable request: 404";
+		expect((await runSync(baseDeps(api, { sync: "Target" }), EMPTY_SYNC_INDEX)).notesWritten).toBe(1);
+	});
+
 	it("creates one notebook-level note embedding all live pages in order", async () => {
 		const entry = documentEntry({ tags: [{ name: "sync", timestamp: 0 }] });
 		const content = documentContent({ cPages: cPages(["page-a", "page-b"]) });

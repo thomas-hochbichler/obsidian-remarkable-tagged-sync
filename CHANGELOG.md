@@ -33,11 +33,14 @@ workflow publishes the section as the GitHub release body. See
 
 - **A sync no longer waits for ever when reMarkable's cloud does not answer.** It could sit at
   "scanning…" until you turned the plugin off and on again. Tagged Sync now stops waiting for a request
-  after a minute, or ten minutes for a PDF or an EPUB, and asks again. If the cloud stays silent, the
-  sync ends and says so.
+  after a minute, or ten minutes for a PDF, an EPUB or a picture, and asks again. If the cloud stays
+  silent, the sync ends and says so.
 - **Turning the plugin off, or updating it, now ends a running sync.** The old sync went on in the
   background and could save over newer settings. Notes synced since were then written a second time, with
-  the tag in the name, such as "Meeting — Page 1 (sync)".
+  the tag in the name, such as "Meeting — Page 1 (sync)". The note being written at that moment is
+  still finished.
+- **A picture on a notebook page is no longer lost when the connection drops.** The page was drawn
+  without it, and later syncs did not fetch it. Now the document waits for the next sync.
 - **The managed Qwen3-VL-8B model rarely reads a small a as an @ now.** Handwriting with a second loop
   in its a came out as "@action" for "action" or "@gnula" for "agenda". A page with such a word is now
   read a second time without the @, and only that word is replaced. An @ before a capital letter, as

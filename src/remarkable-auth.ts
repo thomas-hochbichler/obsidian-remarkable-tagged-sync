@@ -1,4 +1,5 @@
 import { auth, register } from "rmapi-js";
+import { expectCloudAnswers } from "./obsidian-fetch";
 
 export interface AuthStore {
 	getDeviceToken(): string | null;
@@ -26,6 +27,8 @@ export class RemarkableAuth {
 		if (deviceToken === null) {
 			throw new Error("Not connected to reMarkable.");
 		}
+		// Every session starts here, so this is where a cloud found silent is asked again.
+		expectCloudAnswers();
 		return auth(deviceToken);
 	}
 }

@@ -1,5 +1,6 @@
 import type { DocumentContent, Entry, LegacyDocumentContent, RawRemarkableApi, RemarkableApi } from "rmapi-js";
 import { attachmentPath, DEFAULT_ATTACHMENTS_FOLDER, type AttachmentStore, writeAttachment } from "./attachment-writer";
+import { isOfflineError } from "./explain-error";
 import { md5Hex } from "./file-md5";
 import { pushUnique } from "./push-unique";
 import { buildDigest, type DigestPageInput, worstOcrStatus } from "./digest-pipeline";
@@ -801,6 +802,9 @@ async function renderPage(api: SyncApi, docId: string, pageId: string, pageHash:
  * without it -- exactly what every such page looked like before this existed. It is not worth a
  * `skipErrors` line: the note is complete and correct except for one illustration, and the reader
  * can see the gap.
+ *
+ * Unless nobody answered: then the picture is there and only the line was not. Drawn without it, the row
+ * would count as current and the picture never come, so the document fails and the next sync takes it.
  */
 async function fetchPageImages(api: SyncApi, scenes: RmPage[], files: DocumentFiles["images"]): Promise<Map<string, Uint8Array>> {
 	const wanted = new Set(scenes.flatMap((scene) => (scene.images ?? []).map((image) => image.fileName)));
@@ -815,6 +819,7 @@ async function fetchPageImages(api: SyncApi, scenes: RmPage[], files: DocumentFi
 			try {
 				fetched.set(fileName, await api.raw.getHash(file));
 			} catch (error) {
+				if (isOfflineError(error)) throw error;
 				console.warn(`Tagged Sync: couldn't fetch ${fileName}, so the page is drawn without it`, error);
 			}
 		}),

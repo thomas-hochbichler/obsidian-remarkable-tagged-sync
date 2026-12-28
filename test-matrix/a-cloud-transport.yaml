@@ -191,11 +191,11 @@
       test: "a request reMarkable never answers > gives the slot back, so the requests behind it go out"
 
     - id: A6.26
-      scenario: A PDF or an EPUB takes almost ten minutes to arrive, and another never arrives
+      scenario: A PDF, an EPUB or a picture on a page takes almost ten minutes to arrive, and another never arrives
       expect: The slow one is handed back, the dead one fails after ten minutes. `requestUrl` answers only once the whole file is here, so a minute would break a big file on a slow line
       layer: unit
       file: src/obsidian-fetch.test.ts
-      test: "a request reMarkable never answers > waits ten minutes for a PDF or an EPUB, which a slow line needs"
+      test: "a request reMarkable never answers > waits ten minutes for a PDF, an EPUB or a picture, which a slow line needs"
 
     - id: A6.27
       scenario: An upload to the cloud, or a request to another server, goes unanswered for an hour
@@ -210,6 +210,41 @@
       layer: unit
       file: src/cloud-listing-fan-out.test.ts
       test: "listing a large account > finishes when the cloud never answers one of its requests"
+
+    - id: A6.29
+      scenario: Registering a device goes unanswered for an hour
+      expect: No limit. The request spends the user's one-time code, so one given up on may have used it
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > sets no limit on registering a device, whose one-time code is spent once it arrives"
+
+    - id: A6.30
+      scenario: Four minutes in a row pass with every read from the cloud unanswered, and then another read comes
+      expect: Refused at once, as a connection failure, without being sent. Asked again as soon as a new session starts
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > refuses every read once four minutes in a row brought no answer, until a new session starts"
+
+    - id: A6.31
+      scenario: Some reads go unanswered over eight minutes, and others are answered in between
+      expect: Nothing is refused. An answer starts the count afresh, so a few lost requests never end a working sync
+      layer: unit
+      file: src/obsidian-fetch.test.ts
+      test: "a request reMarkable never answers > goes on asking as long as something is answered in between"
+
+    - id: A6.32
+      scenario: The cloud answers the root of an account with 300 documents and nothing after it
+      expect: The listing fails within five minutes, whatever the size of the account, and nothing goes on asking. Before, each retry queued behind every document still waiting, 85 minutes for 223 of them
+      layer: unit
+      file: src/cloud-listing-fan-out.test.ts
+      test: "listing a large account > ends within five minutes when the cloud falls silent in the middle, however large the account"
+
+    - id: A6.33
+      scenario: Nobody answers for a picture on a notebook page, or the cloud answers that it does not have it
+      expect: Unanswered, the document fails and the next sync takes it; drawn without the picture, its row would count as current and the picture never come. Answered with a 404, the page is drawn without it
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "runSync > leaves a document for the next sync when nobody answers for its picture"
 
 - feature: A1
   name: Connect with one-time code -- when the cloud says no

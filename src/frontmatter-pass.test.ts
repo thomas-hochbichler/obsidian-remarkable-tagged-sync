@@ -114,6 +114,25 @@ describe("backfillFrontmatter (toggle on)", () => {
 		expect(index.rows["doc-gone:sync"].frontmatterTags).toBeUndefined();
 	});
 
+	it("has the rows saved after each document, with the keys its notes already carry", async () => {
+		const store = fakeNoteStore({ "Target/Notebook.md": BODY, "Target/Other.md": BODY });
+		const index: SyncIndex = {
+			rootHash: "r",
+			rows: {
+				"doc-1:sync": row({}),
+				"doc-2:sync": row({ syncKey: "doc-2:sync", docId: "doc-2", notePath: "Target/Other.md" }),
+			},
+		};
+		const api = fakeApi([documentEntry(), documentEntry({ id: "doc-2" }), folderEntry()], { "doc-1": {}, "doc-2": {} });
+		const saved: string[][] = [];
+
+		await backfillFrontmatter(api, store, index, {
+			saveIndex: async () => void saved.push(Object.keys(index.rows).filter((key) => index.rows[key].frontmatterTags !== undefined)),
+		});
+
+		expect(saved).toEqual([["doc-1:sync"], ["doc-1:sync", "doc-2:sync"]]);
+	});
+
 	it("skips a document whose content cannot be read, and still writes the rest", async () => {
 		const store = fakeNoteStore({ "Target/Notebook.md": BODY, "Target/Other.md": BODY });
 		const index: SyncIndex = {
