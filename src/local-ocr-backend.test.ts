@@ -52,7 +52,7 @@ describe("LocalOcrBackend", () => {
 	it("reads a margin note as a note: with quiet space around the ink, and the note prompt", async () => {
 		const { backend, runPage } = backendOver([textOutcome("Nachfragen")]);
 		await backend.recognize([page()], undefined, "note");
-		expect(runPage).toHaveBeenCalledWith(ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT);
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT, false);
 	});
 
 	/** A note goes alone, so the page index is always 1 -- which named the wrong page of the PDF. */
@@ -65,13 +65,22 @@ describe("LocalOcrBackend", () => {
 	it("reads a page with the page prompt, as before", async () => {
 		const { backend, runPage } = backendOver([textOutcome("text")]);
 		await backend.recognize([page()]);
-		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), TRANSCRIPTION_PROMPT);
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), TRANSCRIPTION_PROMPT, false);
 	});
 
 	it("reads a page with the Actions prompt when the run asks for it", async () => {
 		const { backend, runPage } = backendOver([textOutcome("• Fundament ausmessen")]);
 		await backend.recognize([page()], undefined, "page", { actions: true });
-		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT);
+		expect(runPage).toHaveBeenCalledWith(ocrImage(page()), ACTIONS_TRANSCRIPTION_PROMPT, true);
+	});
+
+	// Both go on to Zotero and Readwise and are read as with Actions off, so the run must be the same too.
+	it("runs an added page or a margin note as without Actions, even when the run asks for them", async () => {
+		const { backend, runPage } = backendOver([textOutcome("text"), textOutcome("text")]);
+		await backend.recognize([page()], undefined, "added-page", { actions: true });
+		await backend.recognize([page()], undefined, "note", { actions: true });
+		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(page(), "added-page"), TRANSCRIPTION_PROMPT, false);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT, false);
 	});
 
 	it("names the model generation it runs for the diagnostics", () => {
@@ -371,6 +380,13 @@ describe("pageArgs", () => {
 		expect(args.filter((a) => a === "--image")).toHaveLength(1);
 		expect(args[args.indexOf("--temp") + 1]).toBe("0");
 		expect(args[args.indexOf("--seed") + 1]).toBe("42");
+	});
+
+	// The accuracy on the model card was measured without the penalty, so a read without Actions must not get it.
+	it("asks for less repetition only when the page is read for its signs", () => {
+		const signs = pageArgs(paths, "/tmp/page.png", withContext, ACTIONS_TRANSCRIPTION_PROMPT, true);
+		expect(signs[signs.indexOf("--presence-penalty") + 1]).toBe("1.5");
+		expect(pageArgs(paths, "/tmp/page.png", withContext, TRANSCRIPTION_PROMPT)).not.toContain("--presence-penalty");
 	});
 
 	// #218: Qwen2.5-VL's vision encoder on Metal (M5 Max, macOS 27) reads every page as "@@@@".

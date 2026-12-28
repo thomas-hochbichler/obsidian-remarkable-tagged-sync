@@ -85,18 +85,21 @@ describe("TRANSCRIPTION_PROMPT", () => {
 });
 
 describe("what a handwritten page is sent with when Actions is on", () => {
-	// Ticket 01's measured arm `8b-table-v2`, copied byte for byte from ticket 04 rather than from the
-	// production constant: a tidy-up of that constant must turn this red, because the measurement
-	// (61 of 61 task kinds) was made with exactly this string.
+	// The arm `18pp` of ticket 15's measurement, copied byte for byte from the file it was measured with
+	// rather than from the production constant: a tidy-up of that constant must turn this red, because
+	// the figures (49 of 51 tasks on pages no prompt was chosen on) were made with exactly this string.
 	const MEASURED =
 		TRANSCRIPTION_PROMPT +
 		" Keep what the writer marked. Write struck-through text as ~~text~~. Write a drawn checkbox as - [ ] when it is empty " +
 		"and as - [x] when it holds a tick or a cross. Copy the sign a line starts with exactly as drawn: •, X, >, <, ○, —, @. " +
-		"The sign stands in place of the list marker: write • text, never - • text; a list line without a sign starts with - as usual. " +
+		"The sign stands in place of the list marker: write • text, never - • text. " +
 		"Keep @ before a name exactly as written, as in @Anna. " +
 		"Transcribe exactly what is written; do not correct spelling or wording." +
 		" Never add a Markdown list marker of your own: a line that starts with a drawn sign starts with that sign." +
-		" A drawn checkbox is still written as - [ ] or - [x].";
+		" A drawn checkbox is still written as - [ ] or - [x]." +
+		" A cross without a box around it is the sign X: write X text, never - text or - [x] text." +
+		" For example, six drawn lines, the last two with a box, come out as:\n" +
+		"— first note\nX buy milk\n— second note\n• call Anna\n- [ ] water plants\n- [x] pack bags";
 
 	const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
 	const TRIAL: Entitlement = { tier: "trial", endsAt: "2027-01-10T00:00:00.000Z" };

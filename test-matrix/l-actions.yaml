@@ -67,6 +67,20 @@
       file: src/local-ocr-backend.test.ts
       test: "LocalOcrBackend > reads a page with the Actions prompt when the run asks for it"
 
+    - id: L2.4
+      scenario: The managed local model reads a page with Actions, and one without
+      expect: "`--presence-penalty 1.5` is passed only for the first: it keeps more of the signs a line starts with, and the accuracy on the model card was measured without it"
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "pageArgs > asks for less repetition only when the page is read for its signs"
+
+    - id: L2.5
+      scenario: A run with Actions on reaches the managed local model with a page added to a PDF, and with a margin note
+      expect: Both are read exactly as without Actions, prompt and sampling alike
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > runs an added page or a margin note as without Actions, even when the run asks for them"
+
 - feature: L3
   name: The Actions block in a page note
   code: src/actions.ts
