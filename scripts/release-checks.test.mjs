@@ -47,8 +47,14 @@ function write(dir, { version, minApp = "1.5.7", versions, frozen = "1.10.0", ni
 	writeFileSync(join(dir, ".nightly-verdict.json"), nightly);
 }
 
+/**
+ * The environment without git's own variables. Under `git rebase --exec` or a hook, git exports
+ * GIT_DIR and friends, and a child that inherits them works on that repository, not the fixture.
+ */
+const ownEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+
 function run(dir, ...args) {
-	const r = spawnSync("node", [SCRIPT, ...args], { cwd: dir, encoding: "utf8" });
+	const r = spawnSync("node", [SCRIPT, ...args], { cwd: dir, encoding: "utf8", env: ownEnv() });
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
@@ -61,9 +67,9 @@ function repository({ main, branch, head = "main" }) {
 	roots.push(root);
 	const origin = join(root, "origin.git");
 	const dir = join(root, "clone");
-	execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
-	execFileSync("git", ["init", "--quiet", "--initial-branch=main", dir]);
-	const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+	execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin], { env: ownEnv() });
+	execFileSync("git", ["init", "--quiet", "--initial-branch=main", dir], { env: ownEnv() });
+	const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: ownEnv() }).trim();
 	git("config", "user.email", "fixture@example.invalid");
 	git("config", "user.name", "Fixture");
 	git("remote", "add", "origin", origin);
@@ -225,9 +231,9 @@ describe("nightly gate: a maintenance release reads main's verdict", () => {
 		git("commit", "--quiet", "--allow-empty", "-m", "More of main's history");
 		git("push", "--quiet", "origin", "main");
 		const checkout = join(root, "checkout");
-		execFileSync("git", ["clone", "--quiet", "--depth=1", "--branch=1.10.1", `file://${origin}`, checkout], { stdio: "ignore" });
+		execFileSync("git", ["clone", "--quiet", "--depth=1", "--branch=1.10.1", `file://${origin}`, checkout], { stdio: "ignore", env: ownEnv() });
 		expect(run(checkout, "nightly").status).toBe(0);
-		const fetched = execFileSync("git", ["rev-list", "--count", "FETCH_HEAD"], { cwd: checkout, encoding: "utf8" }).trim();
+		const fetched = execFileSync("git", ["rev-list", "--count", "FETCH_HEAD"], { cwd: checkout, encoding: "utf8", env: ownEnv() }).trim();
 		expect(fetched).toBe("1");
 	});
 
@@ -244,6 +250,36 @@ describe("nightly gate: a maintenance release reads main's verdict", () => {
 		const { status, out } = run(dir, "nightly");
 		expect(out).toContain("older than 72 h");
 		expect(status).toBe(1);
+	});
+});
+
+describe("fixtures under a git hook or git rebase --exec", () => {
+	it("leave the repository named in GIT_DIR alone", () => {
+		const root = mkdtempSync(join(tmpdir(), "tagged-sync-git-dir-"));
+		roots.push(root);
+		const sacrificial = join(root, "sacrificial");
+		execFileSync("git", ["init", "--quiet", sacrificial], { env: ownEnv() });
+		const config = () => execFileSync("git", ["config", "--file", join(sacrificial, ".git/config"), "--list"], { encoding: "utf8" });
+		const before = config();
+
+		const saved = process.env.GIT_DIR;
+		process.env.GIT_DIR = join(sacrificial, ".git");
+		let result;
+		let error;
+		try {
+			const { dir } = repository({ main: MAIN_1_11 });
+			result = run(dir, "tag", "1.11.0");
+		} catch (e) {
+			error = e;
+		} finally {
+			if (saved === undefined) delete process.env.GIT_DIR;
+			else process.env.GIT_DIR = saved;
+		}
+
+		expect(config()).toBe(before);
+		expect(error).toBeUndefined();
+		expect(result.out).toContain("HEAD is origin/main");
+		expect(result.status).toBe(0);
 	});
 });
 

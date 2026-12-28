@@ -495,3 +495,10 @@
       layer: unit
       file: scripts/release-checks.test.mjs
       test: "nightly gate: a maintenance release reads main's verdict > says it could not read main's verdict when origin is out of reach"
+
+    - id: R12.26
+      scenario: The release-checks suite runs inside `git rebase --exec` or a git hook, so `GIT_DIR` names the real repository
+      expect: The fixtures build and check their own throw-away repositories, and the repository in `GIT_DIR` keeps its config. An inherited `GIT_DIR` once set `core.bare = true` and a Fixture user in the plugin's own `.git/config`
+      layer: unit
+      file: scripts/release-checks.test.mjs
+      test: "fixtures under a git hook or git rebase --exec > leave the repository named in GIT_DIR alone"
