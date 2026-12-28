@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
 import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, OCR_REQUEST_TIMEOUT_MS, TRANSCRIPTION_PROMPT } from "./llm-transcript";
 import { tallyOcr } from "./ocr-tally";
 import { ocrImage } from "./ocr-backend";
@@ -84,6 +85,16 @@ describe("OpenAiCompatOcrBackend", () => {
 
 		const content = requestBody().messages[0].content as { type: string; text?: string }[];
 		expect(content[0].text).toBe(ACTIONS_TRANSCRIPTION_PROMPT);
+	});
+
+	it("shows the model a crossed-out dot as a cross alone when the run asks for Actions", async () => {
+		fetchMock.mockResolvedValueOnce(chatResponse("X text"));
+		const backend = new OpenAiCompatOcrBackend({ id: "ollama", baseURL: "http://localhost:11434/v1", model: "qwen3-vl:8b", fetchFn: fetchMock });
+
+		await backend.recognize([pageOf(DOT, FALLING, RISING, WORDS)], undefined, "page", { actions: true });
+
+		const content = requestBody().messages[0].content as { type: string; image_url?: { url: string } }[];
+		expect(content[1].image_url?.url).toBe(`data:image/png;base64,${Buffer.from(ocrImage(pageOf(FALLING, RISING, WORDS))).toString("base64")}`);
 	});
 
 	it("names its model for the diagnostics", () => {

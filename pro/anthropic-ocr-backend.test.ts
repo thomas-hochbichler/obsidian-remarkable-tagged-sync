@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
 import { AnthropicOcrBackend } from "./anthropic-ocr-backend";
 import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, OCR_REQUEST_TIMEOUT_MS } from "../src/llm-transcript";
 import { ocrImage } from "../src/ocr-backend";
@@ -64,6 +65,16 @@ describe("AnthropicOcrBackend", () => {
 
 		const content = requestBody().messages[0].content as { type: string; text?: string }[];
 		expect(content[0].text).toBe(ACTIONS_TRANSCRIPTION_PROMPT);
+	});
+
+	it("shows the model a crossed-out dot as a cross alone when the run asks for Actions", async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse(200, { content: [{ type: "text", text: "X text" }] }));
+		const backend = new AnthropicOcrBackend({ apiKey: "k", model: "claude-x", fetchFn: fetchMock });
+
+		await backend.recognize([pageOf(DOT, FALLING, RISING, WORDS)], undefined, "page", { actions: true });
+
+		const content = requestBody().messages[0].content as { type: string; source?: { data: string } }[];
+		expect(content[1].source?.data).toBe(Buffer.from(ocrImage(pageOf(FALLING, RISING, WORDS))).toString("base64"));
 	});
 
 	it("skips OCR for an empty page list without making a request", async () => {

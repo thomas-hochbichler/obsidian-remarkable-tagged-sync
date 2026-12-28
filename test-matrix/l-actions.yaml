@@ -81,6 +81,97 @@
       file: src/local-ocr-backend.test.ts
       test: "LocalOcrBackend > runs an added page or a margin note as without Actions, even when the run asks for them"
 
+    - id: L2.6
+      scenario: The managed local model reads a page with a cross drawn over a dot, with Actions, without, and as a page added to a PDF
+      expect: Only with Actions the image leaves the dot out, because the model read a cross with a dot in it as a list dash
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > shows the model a crossed-out dot as a cross alone when the run asks for Actions, and as drawn otherwise"
+
+    - id: L2.7
+      scenario: An OpenAI-compatible reader gets a page with a cross drawn over a dot, with Actions
+      expect: The image leaves the dot out
+      layer: unit
+      file: src/openai-compat-ocr-backend.test.ts
+      test: "OpenAiCompatOcrBackend > shows the model a crossed-out dot as a cross alone when the run asks for Actions"
+
+    - id: L2.8
+      scenario: The Anthropic reader gets a page with a cross drawn over a dot, with Actions
+      expect: The image leaves the dot out
+      layer: unit
+      file: pro/anthropic-ocr-backend.test.ts
+      test: "AnthropicOcrBackend > shows the model a crossed-out dot as a cross alone when the run asks for Actions"
+
+    - id: L2.9
+      scenario: A dot with a cross drawn over it, on a page with words
+      expect: The dot goes, the cross and the words stay
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > takes out the dot a cross was drawn over, and nothing else"
+
+    - id: L2.10
+      scenario: The dot on one layer of the page, the cross on another
+      expect: The dot goes, every other stroke stays on its layer
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > finds the cross when it lies on another layer than its dot"
+
+    - id: L2.11
+      scenario: A cross with one line less than twice as long as the dot is wide
+      expect: The dot goes
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > takes out the dot under a small cross"
+
+    - id: L2.12
+      scenario: A dot in front of words, no cross
+      expect: The dot stays, the task is open
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps a dot that marks an open task"
+
+    - id: L2.13
+      scenario: A dot next to a cross
+      expect: The dot stays
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps a dot beside a cross"
+
+    - id: L2.14
+      scenario: One line over a dot, or two that do not cross
+      expect: The dot stays
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps a dot with one line through it, or two that do not cross"
+
+    - id: L2.15
+      scenario: Two lines that meet at their ends near a dot, as in a tick or an arrow
+      expect: The dot stays
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps a dot under two lines that meet only at their ends, as in a tick or an arrow"
+
+    - id: L2.16
+      scenario: A dot inside a curved stroke with a line through it
+      expect: The dot stays
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps a dot inside a curve, as in a letter or a circle"
+
+    - id: L2.17
+      scenario: A drawn box with a cross and a dot in it
+      expect: Everything stays, the box is read as a checkbox
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps what stands in a box with a cross in it"
+
+    - id: L2.18
+      scenario: A stroke without points on the page
+      expect: It is passed over and the dot under the cross still goes
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > passes over a stroke without points"
+
 - feature: L3
   name: The Actions block in a page note
   code: src/actions.ts

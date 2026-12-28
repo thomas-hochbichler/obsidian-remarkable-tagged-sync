@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "../tests/stubs/fake-obsidian";
+import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
 import { MODEL_GENERATIONS } from "./local-model-artefacts";
 import { isLocalModelBusy, pageArgs } from "./local-ocr-runtime";
 import { writeLock } from "./local-model-runtime";
@@ -81,6 +82,18 @@ describe("LocalOcrBackend", () => {
 		await backend.recognize([page()], undefined, "note", { actions: true });
 		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(page(), "added-page"), TRANSCRIPTION_PROMPT, false);
 		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(page(), "note"), NOTE_TRANSCRIPTION_PROMPT, false);
+	});
+
+	it("shows the model a crossed-out dot as a cross alone when the run asks for Actions, and as drawn otherwise", async () => {
+		const { backend, runPage } = backendOver([textOutcome("X text"), textOutcome("text"), textOutcome("text")]);
+		const drawn = pageOf(DOT, FALLING, RISING, WORDS);
+		await backend.recognize([drawn], undefined, "page", { actions: true });
+		await backend.recognize([drawn]);
+		await backend.recognize([drawn], undefined, "added-page", { actions: true });
+		expect(ocrImage(drawn)).not.toEqual(ocrImage(pageOf(FALLING, RISING, WORDS)));
+		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(pageOf(FALLING, RISING, WORDS)), ACTIONS_TRANSCRIPTION_PROMPT, true);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
+		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
 	});
 
 	it("names the model generation it runs for the diagnostics", () => {
