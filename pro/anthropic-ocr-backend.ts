@@ -171,7 +171,7 @@ export class AnthropicOcrBackend implements OcrBackend {
 					source: {
 						type: "base64",
 						media_type: "image/png",
-						data: Buffer.from(ocrImage(page, framing)).toString("base64"),
+						data: Buffer.from(ocrImage(page, framing, options)).toString("base64"),
 					},
 				},
 			];

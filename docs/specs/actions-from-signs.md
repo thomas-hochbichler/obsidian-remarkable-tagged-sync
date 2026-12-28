@@ -213,7 +213,11 @@ them. So the measurement runs in two steps.
    rate on the OCR reference pages (3.06 % median, 1.79 % without Actions; the difference is mostly
    line breaks kept from the page). Drawn checkboxes on such pages stay the weak spot: 43 of 52 read
    as drawn, 40 before. The real page, longer by then, gave its six open tasks, but its one cross
-   between two dashes still came back as a dash, with every wording tried. The penalty applies only to pages read for Actions, because the published
+   between two dashes still came back as a dash, with every wording tried. The cause was the dot the
+   cross was drawn over. So the image of a page read for Actions leaves out a dot that lies under a
+   cross, found from the pen strokes; the transcript itself is never changed. That gave the page all
+   seven tasks. On 20 more composed pages it read 24 of 24 crosses instead of 23, and on 45 local
+   scenes it took out the eight dots under a cross and nothing else. The penalty applies only to pages read for Actions, because the published
    accuracy of the managed model was measured without it. Own servers and cloud models get the new
    prompt without the penalty, and were not measured with it.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,

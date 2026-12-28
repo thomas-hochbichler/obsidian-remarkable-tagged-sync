@@ -1,3 +1,4 @@
+import { withoutCrossedDots } from "./crossed-dots";
 import type { OcrBackend as OcrBackendId, OcrStatus } from "./note-builder";
 import { rasterizePage } from "./page-rasterizer";
 import { encodeGrayscalePng } from "./png-encoder";
@@ -160,9 +161,13 @@ export type SignKeeping = "measured" | "unmeasured" | "none";
  */
 export const NOTE_PADDING_PX = 40;
 
-/** A scene as the PNG a backend sends: a page sized to its ink, a note with quiet space around it. */
-export function ocrImage(scene: RmPage, framing: OcrFraming = "page"): Uint8Array {
-	return encodeGrayscalePng(rasterizePage(scene, framing === "note" ? { paddingPx: NOTE_PADDING_PX } : undefined));
+/**
+ * A scene as the PNG a backend sends: a page sized to its ink, a note with quiet space around it. A page
+ * read for Actions goes without the dots its crosses were drawn over (`withoutCrossedDots`).
+ */
+export function ocrImage(scene: RmPage, framing: OcrFraming = "page", options: RecognizeOptions = {}): Uint8Array {
+	const drawn = framing === "page" && options.actions === true ? withoutCrossedDots(scene) : scene;
+	return encodeGrayscalePng(rasterizePage(drawn, framing === "note" ? { paddingPx: NOTE_PADDING_PX } : undefined));
 }
 
 /**

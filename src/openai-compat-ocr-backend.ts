@@ -279,7 +279,7 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 				{ type: "text", text: transcriptionPrompt(framing, options) },
 				{
 					type: "image_url",
-					image_url: { url: `data:image/png;base64,${Buffer.from(ocrImage(page, framing)).toString("base64")}` },
+					image_url: { url: `data:image/png;base64,${Buffer.from(ocrImage(page, framing, options)).toString("base64")}` },
 				},
 			];
 

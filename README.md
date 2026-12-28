@@ -431,8 +431,7 @@ plugin, so Tasks can list, sort and tick them across your whole vault.
   pages it read 61 of 61 lines as the right kind: open task, done, or no task. On pages put together
   to be harder, with dashes, dots and crosses in turn, it found 49 of 51 tasks. Small drawn
   checkboxes are its weak spot: it read 43 of 52 as drawn, and sometimes took an empty box for a
-  ticked one. A dot is safer. On a real page, a single cross between lines with a dash was read as
-  a dash too, so that done task was missing.
+  ticked one. A dot and a cross are safer, also when you draw the cross over the dot.
 - **Not measured:** a [local server you run yourself](#a-local-server-you-run-yourself), or a
   [cloud backend](#cloud-backends-pro). It depends on the model you name. Actions runs, and settings
   marks it as not measured.
