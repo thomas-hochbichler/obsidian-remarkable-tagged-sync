@@ -1285,7 +1285,7 @@
 
     - id: L10.26
       scenario: "A trial vault that is not connected switches Actions on and answers the question yes; then the switch is turned off and on again"
-      expect: "The run is refused: the notices say \"Connect to reMarkable first.\" and \"You will be asked again the next time you turn on Actions.\"; nothing is re-read, the question is never saved as asked, and the next switch-on asks it again"
+      expect: "The run is refused: the notices say \"Connect to reMarkable first.\" and \"You will be asked again after your next Sync now, or when you turn Actions on again.\"; nothing is re-read, the question is never saved as asked, and the next switch-on asks it again"
       layer: vault
       file: src/settings-tab.test.ts
       test: "the question when Actions is switched on > keeps the question open when a yes cannot start the re-read, and says why"
@@ -1299,7 +1299,7 @@
 
     - id: L10.28
       scenario: "A connected Pro vault with a sync in flight asks the switch-on question and it is answered yes; after the sync it is asked again and answered Skip"
-      expect: "The notices say \"A sync is already running.\" and \"You will be asked again the next time you turn on Actions.\"; the engine is not run and the question is not saved as asked; the second time it is asked, and the Skip saves it as asked"
+      expect: "The notices say \"A sync is already running.\" and \"You will be asked again after your next Sync now, or when you turn Actions on again.\"; the engine is not run and the question is not saved as asked; the second time it is asked, and the Skip saves it as asked"
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > keeps the question open when a sync is running as it is answered yes"
@@ -1313,7 +1313,7 @@
 
     - id: L10.30
       scenario: "A connected vault on a backend only a licence unlocks answers the switch-on question yes, and the licence check before the run finds Pro ended"
-      expect: "Nothing is read and the run lock stays free; the question is not saved as asked, and the notice says \"You will be asked again the next time you turn on Actions.\""
+      expect: "Nothing is read and the run lock stays free; the question is not saved as asked, and the notice says \"You will be asked again after your next Sync now, or when you turn Actions on again.\""
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > reads nothing and keeps the question open when the licence check before the run finds Pro ended"

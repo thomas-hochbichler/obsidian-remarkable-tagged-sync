@@ -690,12 +690,16 @@ export default class TaggedSyncPlugin extends Plugin {
 			new Notice(claim.notice);
 			return;
 		}
+		let completed = false;
 		try {
 			if (claim.refreshLicence) await this.refreshLicence(false);
-			await this.runSyncNow(this.resolveOcrBackend(), false);
+			completed = await this.runSyncNow(this.resolveOcrBackend(), false);
 		} finally {
 			this.syncing = false;
 		}
+		// The reader may have learnt to keep signs since Actions was switched on: a model downloaded, a key
+		// entered, another backend chosen. The question comes now, with the user there to answer it.
+		if (completed) this.offerActionsReRead(true);
 	}
 
 	/**
@@ -743,8 +747,9 @@ export default class TaggedSyncPlugin extends Plugin {
 		return preflight;
 	}
 
-	/** Runs a sync. The caller holds the run lock and releases it; see {@link claimRun}. */
-	private async runSyncNow(backend: OcrBackendAdapter, auto: boolean): Promise<void> {
+	/** Runs a sync; true when it ran to its end. The caller holds the run lock and releases it; see {@link claimRun}. */
+	private async runSyncNow(backend: OcrBackendAdapter, auto: boolean): Promise<boolean> {
+		let completed = false;
 		this.stopRequested = false;
 		if (!auto) new Notice("Syncing…");
 		this.setStatus("busy", "Tagged Sync: starting…");
@@ -892,6 +897,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			if (speak) this.reportPartialOutcomes(result);
 			// Once per sent copy, and already marked said: a background run says these too (send spec §6.5).
 			else for (const notice of vaultSendNoticeTexts(result.vaultSendNotices ?? [])) new Notice(notice.message, notice.timeout);
+			completed = !result.stopped;
 		} catch (error) {
 			this.lastSyncError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 			this.setStatus("failed", "Tagged Sync: sync failed");
@@ -907,6 +913,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			// from load — otherwise the launch sync's few-second offset makes the first tick fall short.
 			this.rearmAutoSyncInterval();
 		}
+		return completed;
 	}
 
 	/**
@@ -1222,11 +1229,15 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * Asked once, and remembered in `data.json`, so turning the switch off and on, or a restart, asks
 	 * nothing. It counts as asked once it is answered Skip (closing the dialog is a Skip) or once the
 	 * re-read has started: a yes the run refuses -- not connected, a sync running, the tablet out of reach
-	 * -- leaves it to be asked at the next switch-on, and says so. Not asked -- and so still to come too --
-	 * where a yes could list no task: Actions not allowed, a reader that keeps no signs (the notice under
-	 * the switch says why), or no handwritten page left to read for Actions.
+	 * -- leaves it to be asked again, and says so. Not asked -- and so still to come too -- where a yes
+	 * could list no task: Actions not allowed, a reader that keeps no signs (the notice under the switch
+	 * says why), or no handwritten page left to read for Actions.
+	 *
+	 * A question still to come is asked at the next switch-on, or `afterSync`: at the end of the next sync
+	 * started by hand. Such a sync that leaves no page to read again settles it, as every page is then read
+	 * for Actions; otherwise a sign added to the table later would bring the question up after a sync.
 	 */
-	async askActionsReRead(): Promise<void> {
+	async askActionsReRead(afterSync = false): Promise<void> {
 		// A switch turned off and on while the pages are counted, or while the question is open, must not ask twice.
 		if (this.askingActionsQuestion || this.data.actionsQuestionAsked || !actionsOn(this.data.actions, this.entitlement())) return;
 		// The adapter the re-read would run, as the sync asks it: one that fell back to Apple Vision keeps none.
@@ -1235,7 +1246,10 @@ export default class TaggedSyncPlugin extends Plugin {
 		this.askingActionsQuestion = true;
 		try {
 			const plan = await planActionsReRead(this.data.syncIndex, createNoteStore(this.app), this.actionsSettings());
-			if (plan.syncKeys.size === 0) return;
+			if (plan.syncKeys.size === 0) {
+				if (afterSync) await this.markActionsQuestionAsked();
+				return;
+			}
 			const question = actionsReReadConfirmation({ pageCount: plan.pages, backendId: backend.id, metered: backend.metered, timeCaveat: this.reTranscribeTime(plan.pages) });
 			if (!(await confirmDialog(this.app, ACTIONS_RE_READ_TITLE, question, "Read again", { cancelText: "Skip" }))) {
 				await this.markActionsQuestionAsked();
@@ -1258,6 +1272,14 @@ export default class TaggedSyncPlugin extends Plugin {
 		} finally {
 			this.askingActionsQuestion = false;
 		}
+	}
+
+	/** Asks {@link askActionsReRead} without making the caller wait; a failure is shown and logged rather than left unhandled. */
+	offerActionsReRead(afterSync = false): void {
+		this.askActionsReRead(afterSync).catch((error: unknown) => {
+			new Notice(`Could not ask whether to read synced pages for Actions: ${error instanceof Error ? error.message : String(error)}`);
+			console.error("Tagged Sync: could not ask whether to read synced pages for Actions", error);
+		});
 	}
 
 	/** Remembers in `data.json` that the question switching Actions on was answered (`askActionsReRead`). */

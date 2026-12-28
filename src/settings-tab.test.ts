@@ -3339,7 +3339,7 @@ describe("the question when Actions is switched on", () => {
 		(await asked()).yes.click();
 		const notices: string[] = [];
 		await vi.waitFor(() => expect(notices.push(...takeNotices())).toBeGreaterThan(1));
-		expect(notices).toEqual([NOT_CONNECTED_NOTICE, "You will be asked again the next time you turn on Actions."]);
+		expect(notices).toEqual([NOT_CONNECTED_NOTICE, "You will be asked again after your next Sync now, or when you turn Actions on again."]);
 
 		expect(reRead).not.toHaveBeenCalled();
 		expect(plugin.data.actionsQuestionAsked).toBe(false);

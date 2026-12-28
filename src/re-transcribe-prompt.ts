@@ -81,7 +81,7 @@ export function reTranscribeConfirmation(cost: ReTranscribeCost): string {
 export const ACTIONS_RE_READ_TITLE = "Read synced pages for Actions";
 
 /** Said after the notice on why a yes to that question could not start the re-read: the question is not used up. */
-export const ACTIONS_ASKED_AGAIN_NOTICE = "You will be asked again the next time you turn on Actions.";
+export const ACTIONS_ASKED_AGAIN_NOTICE = "You will be asked again after your next Sync now, or when you turn Actions on again.";
 
 export interface ActionsReReadQuestion {
 	/** About how many handwritten pages the re-read would read, counted offline (`ActionsReRead.pages`). */

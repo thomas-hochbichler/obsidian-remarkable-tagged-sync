@@ -560,7 +560,9 @@ When you turn Actions on, the plugin asks once whether to read the handwritten p
 your vault again, so their tasks are listed. It names how many pages that is. Notes you edited by
 hand are skipped. With *Skip*, only new and changed pages get tasks, and the section names the pages
 that were read while Actions was off. *Re-transcribe all synced notes* does the rest later, but it
-also rewrites notes you edited by hand.
+also rewrites notes you edited by hand. If your backend cannot do Actions yet when you turn it on,
+such as before the managed model is chosen, the question comes after the first *Sync now* with one
+that can.
 
 While Actions is on, handwritten pages are read with a longer instruction that keeps the signs.
 While it is off, they are read exactly as before. The longer instruction changes plain text a

@@ -1124,7 +1124,7 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 		expect(engine.calls).toBe(0);
 		expect(plugin.isSyncing()).toBe(false);
 		expect(plugin.data.actionsQuestionAsked).toBe(false);
-		expect(takeNotices()).toEqual(["You will be asked again the next time you turn on Actions."]);
+		expect(takeNotices()).toEqual(["You will be asked again after your next Sync now, or when you turn Actions on again."]);
 	});
 
 	// A yes the run refuses is not an answer: the notice says why, and the question comes again.
@@ -1138,7 +1138,7 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 		dialog().confirm.click();
 		await asking;
 
-		expect(takeNotices()).toEqual([ALREADY_RUNNING_NOTICE, "You will be asked again the next time you turn on Actions."]);
+		expect(takeNotices()).toEqual([ALREADY_RUNNING_NOTICE, "You will be asked again after your next Sync now, or when you turn Actions on again."]);
 		expect(engine.calls).toBe(0);
 		expect(plugin.data.actionsQuestionAsked).toBe(false);
 		await finish();

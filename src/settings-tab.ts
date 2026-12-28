@@ -435,12 +435,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		if (TYPED_KEYS.has(key)) this.persistTyped();
 		else await this.plugin.saveData(this.plugin.data);
 		if (head === "autoSync") this.plugin.rearmAutoSyncInterval();
-		// Not awaited, so the switch does not wait for the question; a failure in it is shown and logged rather than left unhandled.
-		if (key === "actions" && stored === true)
-			this.plugin.askActionsReRead().catch((error: unknown) => {
-				new Notice(`Could not ask whether to read synced pages for Actions: ${error instanceof Error ? error.message : String(error)}`);
-				console.error("Tagged Sync: could not ask whether to read synced pages for Actions", error);
-			});
+		if (key === "actions" && stored === true) this.plugin.offerActionsReRead();
 		if (key === "zotero.useWeb" || key === "zotero.useLocal") this.update();
 		if (key === "readwise.push") this.refreshReadwiseLine?.();
 		if (key === "readwise.tokenSecret") {

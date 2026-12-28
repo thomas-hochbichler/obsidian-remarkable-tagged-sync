@@ -114,6 +114,11 @@ already synced: their count, an estimated time, that notes edited by hand are sk
 start the re-read later. On yes it starts that re-transcription itself; on no, only new and changed
 pages get the section, and the section names the pages that were read while Actions was off.
 
+A question not yet settled -- the reader could not do Actions at the switch, or a yes could not start
+the re-read -- comes again at the next switch-on, or at the end of the next sync started by hand. Such
+a sync that leaves no page to read again settles it. A note edited while the re-read reads its pages is
+skipped too.
+
 ### When Actions stops for a note
 
 With a reader that cannot do Actions, when Pro ends, or when the user switches Actions off, the
