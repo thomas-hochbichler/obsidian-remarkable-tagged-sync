@@ -45,9 +45,15 @@ function makeCross(a: Shape, b: Shape): boolean {
 	return [(gapX * ey - gapY * ex) / cross, (gapX * dy - gapY * dx) / cross].every((share) => share > END && share < 1 - END);
 }
 
+// The sizes of a drawn sign, in the tablet's units (a page is 1404 wide). On 45 local pages the dots under
+// a cross were 8 to 11 units and the lines of the crosses 28 to 69. A big cross over a word is no sign, and
+// the letters under it are no dots.
+const DOT_MAX = 20;
+const CROSS_MAX = 100;
+
 /**
  * The page without the dots a cross was drawn over. Such a dot has exactly two bigger strokes around its
- * middle, both lines, that make a cross; a third one, as in a drawn box, and it stays.
+ * middle, both lines, that make a cross of a sign's size; a third one, as in a drawn box, and it stays.
  */
 export function withoutCrossedDots(page: RmPage): RmPage {
 	const shapes = new Map<RmStroke, Shape>();
@@ -57,10 +63,10 @@ export function withoutCrossedDots(page: RmPage): RmPage {
 	const all = [...shapes.values()];
 	const crossedOut = (stroke: RmStroke): boolean => {
 		const dot = shapes.get(stroke);
-		if (dot === undefined) return false;
+		if (dot === undefined || dot.size > DOT_MAX) return false;
 		const [x, y] = [(dot.left + dot.right) / 2, (dot.top + dot.bottom) / 2];
 		const over = all.filter((shape) => shape.size > 1.5 * dot.size && shape.left < x && x < shape.right && shape.top < y && y < shape.bottom);
-		return over.length === 2 && over.every(isLine) && makeCross(over[0], over[1]);
+		return over.length === 2 && over.every((shape) => shape.size <= CROSS_MAX && isLine(shape)) && makeCross(over[0], over[1]);
 	};
 	return { ...page, layers: page.layers.map((layer) => ({ ...layer, strokes: layer.strokes.filter((stroke) => !crossedOut(stroke)) })) };
 }
