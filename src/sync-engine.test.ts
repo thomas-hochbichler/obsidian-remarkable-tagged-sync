@@ -7948,7 +7948,7 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 			["bis Freitag Angebot", "2027-01-15"],
 			["by Friday quote", "2027-01-15"],
 			["by Mon invoice", "2027-01-11"],
-			["Fr. Termin", "2027-01-15"],
+			["Termin Fr.", "2027-01-15"],
 			["am So grillen", "2027-01-10"],
 			["Wed 14:00 call", "2027-01-13"],
 			["diese Woche Rechnung", "2027-01-08"],

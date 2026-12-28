@@ -150,7 +150,9 @@ too, until it is read for Actions again.
   An item without date words gets no due date; an invalid date gives none. A slash date such as
   "5/1" is read in the day order of the system's region (day first in Austria, month first in the
   US); the settings show the order found and let the user change it. German and English date words
-  are covered, as in the Intelligence Engine's date tables.
+  are covered, as in the Intelligence Engine's date tables. Where a date word may be another word, no
+  date wins, as a missing one is seen and a wrong one is trusted: "Fr." before a capital word, a small
+  "so" after "am" or "on", a small "may" before a word or a number, and a two-digit year far off.
 - Ticks from Obsidian carry over to an item with the same normalised text on the same page first;
   equal lines pair up in page order. Then, decided by the user on 2026-12-28 (replacing "no fuzzy
   matching"), to an item read a letter or two off: at most two edits and a fifth of the longer text,

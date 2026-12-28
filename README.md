@@ -477,8 +477,11 @@ date read wrong is visible next to the words it came from. A line without a date
 - Dates such as `31.12.`, `2027-01-05`, `5 January`, a weekday ("Fri.", "by Friday", "bis
   Freitag"), and words such as "tomorrow", "next week", "morgen" or "nächste Woche", in English and
   German. A short weekday needs its dot, a word such as "by" before it, or a time after it ("Thu
-  12:30"). "So", "Do", "Sun", "Sat" and "Wed" also need their capital there, because "so." can
-  just end a sentence.
+  12:30"). "So", "Do", "Sun", "Sat" and "Wed" also need their capital with a dot, a time, "am" or
+  "on", because "so." can just end a sentence.
+- **Some words look like a date and are not read as one.** "Fr." before a word with a capital is a
+  title ("Fr. Müller"), so write "bis Fr. Angebot" for the Friday. A small "may" before another word
+  or a number is the verb. A year of two digits counts only when it is near: "1.8.10" is a version.
 - **Relative words count from a date written at the top of the page**, else from the day the plugin
   first saw the page. A page synced by an earlier version of the plugin, with no date at its top,
   has neither, so its relative words give no date.

@@ -164,7 +164,8 @@ const OVERDUE_DAYS = 31;
 function dueWithoutYear(month: number, day: number, anchor: Date): Date | null {
 	const from = addDays(anchor, -OVERDUE_DAYS);
 	const thisYear = inYear(from.getUTCFullYear(), month, day);
-	if (thisYear === null || thisYear.getTime() >= from.getTime()) return thisYear;
+	if (thisYear !== null && thisYear.getTime() >= from.getTime()) return thisYear;
+	// Also for a day this year does not have: 29 February may be the next year's.
 	return inYear(from.getUTCFullYear() + 1, month, day);
 }
 
@@ -186,8 +187,30 @@ function writtenBefore(month: number, day: number, seen: Date): Date | null {
 /** How a date written without a year gets its year: the full date, or null when that day does not exist. */
 type YearFor = (month: number, day: number) => Date | null;
 
+/** The years a year of two digits may name, first and last: "1.8.10" is a version, not a day in 2010. */
+type Years = readonly [number, number];
+
+/** The first date one of the patterns finds, tried in order, that has no two-digit year outside `years`. */
+function firstDate(text: string, years: Years, patterns: readonly RegExp[]): RegExpMatchArray | undefined {
+	const plausible = (year: string | undefined) => year?.length !== 2 || (2000 + Number(year) >= years[0] && 2000 + Number(year) <= years[1]);
+	for (const pattern of patterns) {
+		const hit = [...text.matchAll(pattern)].find((match) => plausible(match[3]));
+		if (hit !== undefined) return hit;
+	}
+	return undefined;
+}
+
+// "2 may be enough", "we may 2 of us": a small "may" before a word or a number is the verb. Before a year,
+// or at the end of a phrase ("5 may"), it is the month, as a capital one always is.
+const VERB_MAY = /(?<!\p{L})may(?=\s+(?!\d{4}(?!\d))[\p{L}\d])/gu;
+
+/** A line as {@link absolute} reads it: lower-cased, without the verb "may" and without times. */
+const searched = (line: string): string => withoutTimes(line.replace(VERB_MAY, "_").toLowerCase());
+
 // A word that says a day follows, so "bis Fr" counts as Friday.
-const BEFORE_DAY = ["bis", "ab", "am", "by", "on", "until", "till", "til"];
+const SURE_BEFORE_DAY = ["bis", "ab", "by", "until", "till", "til"];
+// "am" and "on" say it too, but not before a small "so": "I am so tired", "work on so called fixes".
+const BEFORE_DAY = [...SURE_BEFORE_DAY, "am", "on"];
 // A word that says a date follows, so "bis 20.1" counts without its closing dot: those before a day,
 // and a few that lead only a date ("vom 3.2.").
 const DATE_LEAD = [...BEFORE_DAY, "vom", "zum", "due"].join("|");
@@ -196,14 +219,16 @@ const DATE_LEAD = [...BEFORE_DAY, "vom", "zum", "due"].join("|");
  * The absolute date in the text: ISO, a slash date, a dotted date, or a day with a month name. Null
  * for a date that does not exist ("31.2."), undefined when the text holds none.
  */
-function absolute(text: string, yearFor: YearFor, order: DateOrder): Date | null | undefined {
+function absolute(text: string, yearFor: YearFor, years: Years, order: DateOrder): Date | null | undefined {
 	const iso = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(text);
 	if (iso) return withYear(iso[1], Number(iso[2]) - 1, Number(iso[3]));
 	// "5/1/2027" anywhere; "5/1" only after a word that leads a date or a weekday, so "1/2 Liter" and
 	// "24/7" are no dates.
 	const leads = [DATE_LEAD, ...DATE_WORDS.flatMap((words) => words.weekdays.flat())].join("|");
-	const slashed =
-		/(?<![\d/.])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\d/])/.exec(text) ?? new RegExp(`(?<![\\p{L}])(?:${leads})\\.?,?\\s+(\\d{1,2})\\/(\\d{1,2})()(?![\\d/])`, "u").exec(text);
+	const slashed = firstDate(text, years, [
+		/(?<![\d/.])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\d/])/g,
+		new RegExp(`(?<![\\p{L}])(?:${leads})\\.?,?\\s+(\\d{1,2})\\/(\\d{1,2})()(?![\\d/])`, "gu"),
+	]);
 	if (slashed) {
 		const [first, second] = [Number(slashed[1]), Number(slashed[2])];
 		// A number above 12 cannot be the month, so it decides; only when both could be does the order.
@@ -213,7 +238,10 @@ function absolute(text: string, yearFor: YearFor, order: DateOrder): Date | null
 	}
 	// "16.1." and "16.1.2027" anywhere; "16.1" only after a word that leads a date, so "Version 1.2"
 	// and "2.5 m" are no dates.
-	const dotted = /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?![\d.])/.exec(text) ?? new RegExp(`(?<![\\p{L}])(?:${DATE_LEAD})\\s+(\\d{1,2})\\.(\\d{1,2})()(?![\\d.])`, "u").exec(text);
+	const dotted = firstDate(text, years, [
+		/(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?![\d.])/g,
+		new RegExp(`(?<![\\p{L}])(?:${DATE_LEAD})\\s+(\\d{1,2})\\.(\\d{1,2})()(?![\\d.])`, "gu"),
+	]);
 	if (dotted) return dotted[3] ? withYear(dotted[3], Number(dotted[2]) - 1, Number(dotted[1])) : yearFor(Number(dotted[2]) - 1, Number(dotted[1]));
 	for (const words of DATE_WORDS) {
 		for (const [month, names] of words.months.entries()) {
@@ -247,21 +275,25 @@ function withoutTimes(text: string): string {
 
 // Short weekdays that are words of their own when written small: "Wir lassen es so.", "do 2 h of training".
 const SMALL_WORDS = /(?<!\p{L})(?:so|do|sun|sat|wed)(?!\p{L})/gu;
+// "Fr. Müller" is a title. "Fr. Morgen" is Friday morning.
+const TITLE_FR = /(?<!\p{L})Fr\.(?=\s+(?!(?:Früh|Morgen|Vormittag|Mittag|Nachmittag|Abend|Nacht)(?!\p{L}))\p{Lu})/gu;
 
 /**
  * The weekday the text names. A full name anywhere; a short form ("Fr", "Di") only with a dot, after
  * a word such as "bis" or "by", or right before a time -- "do" and "so" are words of their own too, and
- * those count with a dot or a time only when `written`, the text before it was lower-cased, has a capital.
+ * those count with a dot, a time or after "am" and "on" only when `written`, the text before it was
+ * lower-cased, has a capital. "Fr." before a word with a capital counts only after a word such as "bis".
  */
 function weekdayIn(text: string, written: string): number | null {
 	const capital = written.replace(SMALL_WORDS, "_").toLowerCase();
+	const untitled = written.replace(SMALL_WORDS, "_").replace(TITLE_FR, "_").toLowerCase();
 	for (let day = 0; day < 7; day++) if (holdsAny(text, weekdayNames(day).full)) return day;
 	for (let day = 0; day < 7; day++) {
 		for (const short of weekdayNames(day).short) {
 			const dotted = new RegExp(`(?<![\\p{L}])${short}\\.`, "u");
-			const led = new RegExp(`(?<![\\p{L}])(?:${BEFORE_DAY.join("|")})\\s+${short}(?![\\p{L}])`, "u");
+			const led = (words: readonly string[]) => new RegExp(`(?<![\\p{L}])(?:${words.join("|")})\\s+${short}(?![\\p{L}])`, "u");
 			const timed = new RegExp(`(?<![\\p{L}])${short},?\\s+(?:${TIME}|\\d{1,2}\\s*(?:uhr|h)(?![\\p{L}]))`, "u");
-			if (dotted.test(capital) || led.test(text) || timed.test(capital)) return day;
+			if (dotted.test(untitled) || led(SURE_BEFORE_DAY).test(text) || led(BEFORE_DAY).test(capital) || timed.test(capital)) return day;
 		}
 	}
 	return null;
@@ -292,7 +324,8 @@ function relative(written: string, anchor: Date): Date | null | undefined {
 	for (const words of DATE_WORDS) {
 		const numberWords = Object.keys(words.numbers).join("|");
 		for (const unit of words.units) {
-			const hit = new RegExp(`(?:^|\\s)(?:in|within|innerhalb)\\s+(\\d+|${numberWords})\\s+(?:${unit.words.join("|")})(?![\\p{L}])`, "u").exec(text);
+			// Three digits at most: a longer number is no span of days, and could name a day no calendar holds.
+			const hit = new RegExp(`(?:^|\\s)(?:in|within|innerhalb)\\s+(\\d{1,3}|${numberWords})\\s+(?:${unit.words.join("|")})(?![\\p{L}])`, "u").exec(text);
 			if (!hit) continue;
 			const count = /^\d+$/.test(hit[1]) ? Number(hit[1]) : words.numbers[hit[1]];
 			return addMonths(addDays(anchor, count * unit.days), count * unit.months);
@@ -310,8 +343,10 @@ function relative(written: string, anchor: Date): Date | null | undefined {
  * stays the same on every rewrite of the page.
  */
 export function dueDate(text: string, anchor: Date | null, yearFrom: Date, order: DateOrder): string | null {
-	const lower = text.toLowerCase();
-	const date = absolute(withoutTimes(lower), (month, day) => dueWithoutYear(month, day, anchor ?? yearFrom), order);
+	const from = anchor ?? yearFrom;
+	// From the year before, for a task long overdue, to ten years ahead.
+	const years: Years = [from.getUTCFullYear() - 1, from.getUTCFullYear() + 10];
+	const date = absolute(searched(text), (month, day) => dueWithoutYear(month, day, from), years, order);
 	if (date !== undefined) return date === null ? null : isoDay(date);
 	if (anchor === null) return null;
 	const day = relative(text, anchor);
@@ -320,6 +355,8 @@ export function dueDate(text: string, anchor: Date | null, yearFrom: Date, order
 
 /** How many lines at the top of a page may hold its date, before the first signed line. */
 const TOP_LINES = 3;
+/** The year the first reMarkable came out: no page is dated earlier. */
+const FIRST_PAGES = 2017;
 
 /**
  * The date written at the top of a page: the first absolute date on its first non-empty lines before
@@ -331,7 +368,7 @@ export function writtenDate(lines: readonly string[], signed: (line: string) => 
 		if (line.trim() === "") continue;
 		if (signed(line) || read === TOP_LINES) return null;
 		read++;
-		const date = absolute(withoutTimes(line.toLowerCase()), (month, day) => writtenBefore(month, day, seen), order);
+		const date = absolute(searched(line), (month, day) => writtenBefore(month, day, seen), [FIRST_PAGES, seen.getUTCFullYear() + 1], order);
 		if (date) return date;
 	}
 	return null;
