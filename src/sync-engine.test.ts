@@ -9478,3 +9478,180 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect(result.index.rows[pdfKey]).toEqual(legacy.rows[pdfKey]);
 	});
 });
+
+describe("Faults the review of the Actions pull request found (#305)", () => {
+	const KEY = notebookSyncKey("doc-1", "sync");
+	const ON = actionsWith(actionsOn(true, PRO));
+	const TICK = " ✅ 2027-01-08";
+
+	async function syncedOnce(rootHash: string, answers: (string | null)[], actions = ON, pages: Record<string, string> = FIRST) {
+		const deps = { ...baseDeps(notebook(rootHash, "hash-1", pages), { sync: "Target" }), ocrBackend: scriptedPageBackend(answers), actions };
+		return { deps, index: (await runSync(deps, EMPTY_SYNC_INDEX)).index };
+	}
+
+	async function edit(store: NoteStore, from: string, to: string): Promise<void> {
+		const note = (await store.read(NOTE))!;
+		expect(note).toContain(from);
+		await store.write(NOTE, note.replace(from, to));
+	}
+
+	/** The block's lines between its heading and its end marker; [] for a note without a block. */
+	async function block(store: NoteStore): Promise<string[]> {
+		const found = /<!-- tagged-sync:actions -->\n## Actions\n([\s\S]*?)\n<!-- tagged-sync:actions-end -->/.exec((await store.read(NOTE)) ?? "");
+		return found === null ? [] : found[1].split("\n");
+	}
+
+	function reTranscribing(noteStore: NoteStore, rootHash: string, ocrBackend: OcrBackend, actions = ON) {
+		return { api: notebook(rootHash, "hash-1"), noteStore, attachmentStore: fakeAttachmentStore(), ocrBackend, actions, now: () => NOW };
+	}
+
+	/** A reader during whose work the user edits the note in Obsidian. */
+	function readerWhile(during: () => Promise<void>, answers: string[]): OcrBackend {
+		const reader = scriptedPageBackend(answers);
+		const recognize = reader.recognize.bind(reader);
+		return {
+			...reader,
+			recognize: async (...asked) => {
+				await during();
+				return recognize(...asked);
+			},
+		};
+	}
+
+	// A note gone from the vault holds no task line, which is not the user deleting each of them.
+	it("lists the tasks again when a note deleted by hand is written again", async () => {
+		const answers = ["• Fundament ausmessen\n• Holz bestellen", "Nur Text"];
+		const { deps, index } = await syncedOnce("root-fault-a", answers);
+		await deps.noteStore.move(NOTE, "Trash/Notebook.md");
+
+		const again = await runSync({ ...deps, api: notebook("root-fault-a2", "hash-1"), ocrBackend: scriptedPageBackend(answers) }, index);
+
+		expect(await block(deps.noteStore)).toEqual([`- [ ] Fundament ausmessen ${LINK}`, `- [ ] Holz bestellen ${LINK}`]);
+		expect(again.index.rows[KEY].deletedTasks).toBeUndefined();
+	});
+
+	it("keeps a tick made while Re-transcribe reads the note's pages", async () => {
+		const answers = ["• Fundament ausmessen", "Nur Text"];
+		const { deps, index } = await syncedOnce("root-fault-b", answers);
+		const ticking = readerWhile(() => edit(deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, `- [x] Fundament ausmessen ${LINK}${TICK}\n`), answers);
+
+		await reTranscribeNote(reTranscribing(deps.noteStore, "root-fault-b", ticking), index.rows[KEY], index);
+
+		expect(await block(deps.noteStore)).toEqual([`- [x] Fundament ausmessen ${LINK}${TICK}`]);
+	});
+
+	// The question on switching Actions on says that notes edited by hand are skipped; the run can take long.
+	it("leaves a note alone that is edited while the re-read on switching on reads its pages", async () => {
+		const { deps, index } = await syncedOnce("root-fault-c", ["• Fundament ausmessen", "Nur Text"], actionsWith(false));
+		const reRead = await planActionsReRead(index, deps.noteStore, ON);
+		const editing = readerWhile(() => edit(deps.noteStore, "Nur Text", "Mein eigener Text"), ["• Fundament ausmessen", "Nur Text"]);
+
+		const result = await reTranscribeAll({ ...reTranscribing(deps.noteStore, "root-fault-c", editing), reRead }, index);
+
+		expect(result.updated).toBe(0);
+		expect(await deps.noteStore.read(NOTE)).toContain("Mein eigener Text");
+		expect(result.index.rows[KEY]).toEqual(index.rows[KEY]);
+	});
+
+	// The number in the link of a deleted page is another page's sooner or later, so the kept line has none.
+	it("gives the tick of a deleted page to no page added later, and keeps the ticked line without its link", async () => {
+		const three = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c" };
+		const { deps, index } = await syncedOnce("root-fault-d", ["Nur Text", "Auch Text", "• Wochenbericht schicken"], ON, three);
+		await edit(deps.noteStore, `- [ ] Wochenbericht schicken ${pageLink(3)}\n`, `- [x] Wochenbericht schicken ${pageLink(3)}${TICK}\n`);
+		const removed = await runSync({ ...deps, api: notebook("root-fault-d2", "hash-2"), ocrBackend: scriptedPageBackend([]) }, index);
+		expect(await block(deps.noteStore)).toEqual([`- [x] Wochenbericht schicken${TICK}`]);
+
+		const added = { "page-a": "h-a", "page-b": "h-b", "page-d": "h-d" };
+		const later = await runSync({ ...deps, api: notebook("root-fault-d3", "hash-3", added), ocrBackend: scriptedPageBackend(["• Wochenbericht schicken"]) }, removed.index);
+		expect(await block(deps.noteStore)).toEqual([`- [ ] Wochenbericht schicken ${pageLink(3)}`, `- [x] Wochenbericht schicken${TICK}`]);
+
+		// Deleting the kept line hides nothing, and is no edit.
+		await edit(deps.noteStore, `- [x] Wochenbericht schicken${TICK}\n`, "");
+		const last = await runSync({ ...deps, api: notebook("root-fault-d4", "hash-4", { ...added, "page-d": "h-d2" }), ocrBackend: scriptedPageBackend(["• Wochenbericht schicken\n• Holz bestellen"]) }, later.index);
+		expect(last.editedNotesSkipped).toBe(0);
+		expect(await block(deps.noteStore)).toEqual([`- [ ] Wochenbericht schicken ${pageLink(3)}`, `- [ ] Holz bestellen ${pageLink(3)}`]);
+	});
+
+	it("gives no due date to a line with a number of days no calendar holds, and goes on", async () => {
+		const lines = ["Zahlen in 100000000 Tagen", "pay in 20000000 weeks", "renew in 4000000 months"];
+		const { deps } = await syncedOnce("root-fault-e", [lines.map((line) => `• ${line}`).join("\n"), "Nur Text"]);
+
+		expect(await block(deps.noteStore)).toEqual(lines.map((line) => `- [ ] ${line} ${LINK}`));
+	});
+
+	it("drops the open tasks of a page that now reads as empty, and keeps a ticked one", async () => {
+		const { deps, index } = await syncedOnce("root-fault-f", ["• Fundament ausmessen\n• Holz bestellen", "• Schalung bauen"]);
+		await edit(deps.noteStore, `- [ ] Holz bestellen ${LINK}\n`, `- [x] Holz bestellen ${LINK}${TICK}\n`);
+		const empty: OcrBackend = {
+			...scriptedPageBackend([]),
+			recognize: async (pages) => ({ status: "ok", pages: pages.map(() => ({ status: "skipped" as const, text: "" })), text: "", confidence: null }),
+		};
+
+		await runSync({ ...deps, api: notebook("root-fault-f2", "hash-2", INKED), ocrBackend: empty }, index);
+
+		expect(await block(deps.noteStore)).toEqual([`- [x] Holz bestellen ${LINK}${TICK}`, `- [ ] Schalung bauen ${pageLink(2)}`]);
+	});
+
+	// The note shows such a sign behind a backslash, which is the note's and not the page's.
+	it("keeps the tasks of a page that fails on Re-transcribe when Markdown would read their sign", async () => {
+		const star = actionsWith(actionsOn(true, PRO), { signTable: [...DEFAULT_SIGN_TABLE, { sign: "*", kind: "open", tag: null }] });
+		const { deps, index } = await syncedOnce("root-fault-g", ["* Statiker anrufen\n• Fundament ausmessen", "• Holz bestellen"], star);
+		const before = await deps.noteStore.read(NOTE);
+
+		await reTranscribeNote(reTranscribing(deps.noteStore, "root-fault-g", scriptedPageBackend([null, "• Holz bestellen"]), star), index.rows[KEY], index);
+
+		expect(await deps.noteStore.read(NOTE)).toBe(before);
+		expect(await block(deps.noteStore)).toContain(`- [ ] Statiker anrufen ${LINK}`);
+	});
+
+	it("keeps drawn boxes in the text of a page never read for Actions as they are", async () => {
+		const { deps, index } = await syncedOnce("root-fault-h", ["☐ Milch kaufen\n☑ Brot", "Nur Text"], actionsWith(false));
+
+		await runSync({ ...deps, api: notebook("root-fault-h2", "hash-2", { "page-a": "h-a", "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["Neuer Text"]) }, index);
+
+		const note = await deps.noteStore.read(NOTE);
+		expect(note).toContain("Neuer Text");
+		expect(note).toContain("☐ Milch kaufen\n☑ Brot");
+	});
+
+	it("reads no date into a version, a small word or a title, and still reads the date beside it", async () => {
+		const none = ["I am so tired, call back", "work on so called fix", "Update auf 1.8.10", "Obsidian 1.12.10 testen", "Fr. Müller anrufen", "Hr. und Fr. Maier einladen", "2 may be enough", "we may 2 of us"];
+		const dated: [string, string][] = [
+			["Update auf 1.8.10 bis 5.2.", "2027-02-05"],
+			["Fr. Müller bis Mo anrufen", "2027-01-11"],
+			["bis Fr. Angebot", "2027-01-08"],
+			["Fr. 14:00 Zahnarzt", "2027-01-08"],
+			["pay rent 5 May", "2027-05-05"],
+			["pay rent by 5 may", "2027-05-05"],
+			["Rechnung 16.1.27", "2027-01-16"],
+		];
+		const page = ["Mo 4.1.2027", ...[...none, ...dated.map(([words]) => words)].map((words) => `• ${words}`)].join("\n");
+		const { deps } = await syncedOnce("root-fault-i", [page, "Nur Text"]);
+
+		expect(await block(deps.noteStore)).toEqual([...none.map((words) => `- [ ] ${words} ${LINK}`), ...dated.map(([words, due]) => `- [ ] ${words} ${LINK} 📅 ${due}`)]);
+	});
+
+	it("does not take a version at the top of a page for its date", async () => {
+		// `NOW` is 1 January 2026, or still 31 December 2025 west of UTC.
+		const { deps } = await syncedOnce("root-fault-j", ["Version 1.2.10\n• heute testen", "Nur Text"]);
+
+		expect((await block(deps.noteStore))[0]).toMatch(/ 📅 (?:2026-01-01|2025-12-31)$/u);
+	});
+
+	it("gives 29 February the next leap year's date when it lies ahead", async () => {
+		const { deps } = await syncedOnce("root-fault-k", ["15.1.2028\n• Abgabe bis 29.2.", "Nur Text"]);
+
+		expect(await block(deps.noteStore)).toEqual([`- [ ] Abgabe bis 29.2. ${LINK} 📅 2028-02-29`]);
+	});
+
+	// What Tasks writes on ticking when its own format is set to Dataview: two spaces, then the field.
+	it("takes a tick with a done date in the Dataview format as a tick, not as an edit", async () => {
+		const { deps, index } = await syncedOnce("root-fault-l", ["• Fundament ausmessen", "Nur Text"]);
+		await edit(deps.noteStore, `- [ ] Fundament ausmessen ${LINK}\n`, `- [x] Fundament ausmessen ${LINK}  [completion:: 2027-01-08]\n`);
+
+		const again = await runSync({ ...deps, api: notebook("root-fault-l2", "hash-2", INKED), ocrBackend: scriptedPageBackend(["• Fundament ausmessen\n• Holz bestellen"]) }, index);
+
+		expect(again.editedNotesSkipped).toBe(0);
+		expect(await block(deps.noteStore)).toEqual([`- [x] Fundament ausmessen ${LINK}  [completion:: 2027-01-08]`, `- [ ] Holz bestellen ${LINK}`]);
+	});
+});

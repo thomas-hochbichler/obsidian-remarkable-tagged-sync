@@ -1148,4 +1148,37 @@ describe("what both re-transcribe commands write the Actions block with", () => 
 		await again;
 		expect(plugin.data.actionsQuestionAsked).toBe(true);
 	});
+
+	// The switch may come first and the reader later: a model still to download, a key still to enter. The
+	// switch alone would then never ask.
+	it("asks after a sync started by hand when the reader could not do Actions at the switch", async () => {
+		const plugin = await actionsVault({ ocrBackend: "off" });
+		await askActionsReRead(plugin);
+		expect(takeModals()).toEqual([]);
+		await (await syncInFlight(plugin))();
+		await settle();
+		expect(takeModals()).toEqual([]);
+
+		plugin.data.ocrBackend = "test-free";
+		await (await syncInFlight(plugin))();
+		await settle();
+
+		const asked = dialog();
+		expect(asked.title).toBe("Read synced pages for Actions");
+		asked.cancel.click();
+		await settle();
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
+	});
+
+	// Otherwise a sign added to the table much later would bring the question up after a sync.
+	it("takes the question as settled when a sync leaves no page to read again", async () => {
+		const plugin = await actionsVault();
+		plugin.data.syncIndex = { rows: {} };
+
+		await (await syncInFlight(plugin))();
+		await settle();
+
+		expect(takeModals()).toEqual([]);
+		expect(plugin.data.actionsQuestionAsked).toBe(true);
+	});
 });

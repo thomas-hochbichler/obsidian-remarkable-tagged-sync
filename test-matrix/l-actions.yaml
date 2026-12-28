@@ -214,6 +214,20 @@
       file: src/local-ocr-backend.test.ts
       test: "pageArgs > rules out an @ after a space only when asked to, with the generation's own token"
 
+    - id: L2.25
+      scenario: Six letters with a cross of 240 pixels over them, as a word crossed out
+      expect: Every stroke stays, since the cross is far bigger than a sign
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps the letters of a word crossed out with a big cross"
+
+    - id: L2.26
+      scenario: A letter of 25 pixels under a cross of a sign's size
+      expect: The letter stays, since it is bigger than any dot
+      layer: unit
+      file: src/crossed-dots.test.ts
+      test: "withoutCrossedDots > keeps a letter under a cross of a sign's size"
+
 - feature: L3
   name: The Actions block in a page note
   code: src/actions.ts
@@ -563,6 +577,41 @@
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > still freezes the note when a task line is added by hand"
 
+    - id: L6.31
+      scenario: A note with two open tasks is deleted in the vault, and the next sync writes it again
+      expect: Both tasks are listed again, and the row remembers no deleted task
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > lists the tasks again when a note deleted by hand is written again"
+
+    - id: L6.32
+      scenario: A task on the last page is ticked and the page deleted on the tablet; later a new last page holds the same words; then the kept line is deleted in Obsidian
+      expect: The kept line loses its page link; the new page's task is open beside it; deleting the kept line is no edit and hides nothing
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > gives the tick of a deleted page to no page added later, and keeps the ticked line without its link"
+
+    - id: L6.33
+      scenario: A page with an open and a ticked task is erased on the tablet, and the reader finds nothing on it
+      expect: The open task goes, the ticked one stays, and the other page keeps its task
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > drops the open tasks of a page that now reads as empty, and keeps a ticked one"
+
+    - id: L6.34
+      scenario: "Tasks, set to its Dataview format, ticks a line and ends it with \"  [completion:: 2027-01-08]\"; the page is read again"
+      expect: The note does not count as edited, and the line stays done with its done date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > takes a tick with a done date in the Dataview format as a tick, not as an edit"
+
+    - id: L6.35
+      scenario: "Actions was never on; one page holds \"☐ Milch kaufen\" and the other page changes"
+      expect: The page kept from the store keeps its text as it is, not as a Markdown checkbox
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > keeps drawn boxes in the text of a page never read for Actions as they are"
+
 - feature: L7
   name: Due dates of the Actions block
   code: src/due-dates.ts
@@ -707,6 +756,34 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads \"til\" before a date and a weekday as it reads \"till\""
+
+    - id: L7.21
+      scenario: "Lines read \"in 100000000 Tagen\", \"in 20000000 weeks\" and \"in 4000000 months\""
+      expect: The sync goes on and writes the lines without a due date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > gives no due date to a line with a number of days no calendar holds, and goes on"
+
+    - id: L7.22
+      scenario: "Lines hold a small \"so\" after \"am\" or \"on\", \"1.8.10\", \"1.12.10\", \"Fr.\" before a capital word, and a small \"may\" before a word or a number; others hold a real date beside such words"
+      expect: The first get no due date, the others get theirs
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > reads no date into a version, a small word or a title, and still reads the date beside it"
+
+    - id: L7.23
+      scenario: "A page starts with \"Version 1.2.10\" and has a task \"heute testen\""
+      expect: "\"heute\" counts from the day the page was first seen, not from 2010"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > does not take a version at the top of a page for its date"
+
+    - id: L7.24
+      scenario: "A page dated 15.1.2028 has a task \"Abgabe bis 29.2.\""
+      expect: It is due 2028-02-29, though the year of the day 31 days before has no such day
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > gives 29 February the next leap year's date when it lies ahead"
 
 - feature: L8
   name: Which readers can do Actions, and when Actions stops for a note
@@ -1254,3 +1331,38 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > neither counts nor reads again on switching on a note with no place for an Actions block"
+
+    - id: L10.41
+      scenario: A task is ticked in Obsidian while Re-transcribe this note reads the pages
+      expect: The rewritten note has the tick and its done date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > keeps a tick made while Re-transcribe reads the note's pages"
+
+    - id: L10.42
+      scenario: The transcript is corrected by hand while the re-read on switching on reads the note's pages
+      expect: The note is skipped with the correction in it, and its row stays as it was
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > leaves a note alone that is edited while the re-read on switching on reads its pages"
+
+    - id: L10.43
+      scenario: "The table has \"*\" as a sign; Re-transcribe fails on the page with \"* Statiker anrufen\" and reads the other page"
+      expect: The note stays as it was, that task included
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Faults the review of the Actions pull request found (#305) > keeps the tasks of a page that fails on Re-transcribe when Markdown would read their sign"
+
+    - id: L10.44
+      scenario: Actions is switched on with a backend that keeps no signs; a sync by hand runs with it, then another after a backend that keeps them is chosen
+      expect: Nothing is asked before; after the second sync the question comes, and a Skip saves it as asked
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "what both re-transcribe commands write the Actions block with > asks after a sync started by hand when the reader could not do Actions at the switch"
+
+    - id: L10.45
+      scenario: A sync by hand ends in a vault with Actions on and no page left to read again
+      expect: No dialog opens and the question is saved as asked, so a later change to the sign table does not bring it up
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "what both re-transcribe commands write the Actions block with > takes the question as settled when a sync leaves no page to read again"

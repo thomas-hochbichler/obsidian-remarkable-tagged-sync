@@ -55,6 +55,17 @@ describe("withoutCrossedDots", () => {
 		expect(left(frame, DOT, FALLING, RISING)).toEqual([frame, DOT, FALLING, RISING]);
 	});
 
+	it("keeps the letters of a word crossed out with a big cross", () => {
+		const letters = [0, 1, 2, 3, 4, 5].map((i) => stroke([60 + 25 * i, 40], [70 + 25 * i, 60], [78 + 25 * i, 42]));
+		const cross = [stroke([10, 5], [250, 95]), stroke([10, 95], [250, 5])];
+		expect(left(...letters, ...cross)).toEqual([...letters, ...cross]);
+	});
+
+	it("keeps a letter under a cross of a sign's size", () => {
+		const letter = stroke([18, 18], [30, 42], [43, 20], [42, 42]);
+		expect(left(letter, FALLING, RISING)).toEqual([letter, FALLING, RISING]);
+	});
+
 	it("passes over a stroke without points", () => {
 		const empty = stroke();
 		expect(left(empty, DOT, FALLING, RISING)).toEqual([empty, FALLING, RISING]);
