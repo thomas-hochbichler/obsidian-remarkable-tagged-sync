@@ -233,7 +233,7 @@ them. So the measurement runs in two steps.
    doubtful words are replaced, each by the word at its place that now starts with an a. That gave
    the right word in seven of eight places, the user's two among them, and left every other line as
    it was; the eighth keeps its @. An @ before a capital letter or at the start of a line is never doubted. The cost: a name
-   written small in the middle of a line ("call @anna") loses its @ when the second reading gives
+   written small after a sign or a word ("• @anna") loses its @ when the second reading gives
    "anna". Other readers were not measured and read once.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short

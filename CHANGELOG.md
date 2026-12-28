@@ -26,6 +26,13 @@ workflow publishes the section as the GitHub release body. See
   exactly as before. When you turn it on, the plugin asks once whether to read the pages already in
   your vault again. See [Actions](README.md#actions-tasks-from-your-signs-pro).
 
+### Fixed
+
+- **The managed Qwen3-VL-8B model no longer reads a small a as an @.** Handwriting with a second loop
+  in its a came out as "@action" for "action" or "@gnula" for "agenda". A page with such a word is now
+  read a second time without the @, and only that word is replaced. An @ before a capital letter, as
+  in "@Anna", stays. A page already in your vault changes when it is read again.
+
 ## [1.12.2] - 2026-12-17
 
 ### Fixed

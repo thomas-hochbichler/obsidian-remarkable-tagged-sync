@@ -6,6 +6,7 @@
 import { splitAtTypedText, transcriptionPrompt } from "./llm-transcript";
 import type { ModelGeneration } from "./local-model-artefacts";
 import { recordPageDuration, startTimingsFor } from "./local-model-settings";
+import { holdsDoubtfulAt, withoutMisreadAt } from "./misread-at";
 import type { BackendSettings } from "./ocr-registry";
 import { type OcrBackend, type OcrFraming, ocrImage, type OcrPageResult, type OcrResult, type RecognizeOptions, type SignKeeping, unitStatus } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
@@ -25,9 +26,10 @@ export type LocalPageOutcome =
 
 /**
  * Runs one page image through the model with the given prompt; `signs` when the page is read for Actions
- * (`pageArgs`). Never throws -- every failure is one of the outcomes.
+ * (`pageArgs`), `withoutAt` to rule out an @ after a space (`misread-at.ts`). Never throws -- every
+ * failure is one of the outcomes.
  */
-export type LocalPageRunner = (image: Uint8Array, prompt: string, signs: boolean) => Promise<LocalPageOutcome>;
+export type LocalPageRunner = (image: Uint8Array, prompt: string, signs: boolean, withoutAt?: boolean) => Promise<LocalPageOutcome>;
 
 /** What one finished `llama-mtmd-cli` process left behind, as {@link classifyRun} needs to read it. */
 export interface FinishedRun {
@@ -156,7 +158,8 @@ export class LocalOcrBackend implements OcrBackend {
 					read.push(part.text);
 					continue;
 				}
-				const outcome = await this.runPage(ocrImage(part.scene, framing, options), transcriptionPrompt(framing, options), framing === "page" && options?.actions === true);
+				const asked = [ocrImage(part.scene, framing, options), transcriptionPrompt(framing, options), framing === "page" && options?.actions === true] as const;
+				const outcome = await this.runPage(...asked);
 
 				if (outcome.kind === "runtime-broken") {
 					this.runtimeBroken = true;
@@ -185,7 +188,14 @@ export class LocalOcrBackend implements OcrBackend {
 					startTimingsFor(this.settings, this.generation.dir);
 					recordPageDuration(this.settings, outcome.durationMs);
 				}
-				if (outcome.text.trim() !== "") read.push(outcome.text.trim());
+				let text = outcome.text.trim();
+				if (this.generation.spacedAtToken !== null && holdsDoubtfulAt(text)) {
+					// The first reading stands when the second fails, whatever the reason: a runtime that broke
+					// says so on the next page.
+					const second = await this.runPage(...asked, true);
+					if (second.kind === "text") text = withoutMisreadAt(text, second.text.trim());
+				}
+				if (text !== "") read.push(text);
 			}
 
 			// A page that failed is still a page that is over, so the bar moves on it too -- once per
