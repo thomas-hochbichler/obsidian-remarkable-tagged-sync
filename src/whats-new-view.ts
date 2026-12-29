@@ -3,7 +3,7 @@ import actionsPage from "./assets/actions-page.webp";
 import type TaggedSyncPlugin from "./main";
 import { selectedKeepsSigns } from "./ocr-registry";
 import type { SettingsGroup } from "./settings-tab";
-import { type ActionsHere, actionsHere, actionsStep, type ActionsStep, type ReleaseTab, WHATS_NEW_RELEASE } from "./whats-new";
+import { type ActionsHere, actionsHere, actionsStep, type ActionsStep, backgroundStep, type BackgroundStep, type ReleaseTab, WHATS_NEW_RELEASE } from "./whats-new";
 
 /**
  * The two tabs of `whats-new.ts`, drawn. Text and picture are in the bundle, so neither tab makes a
@@ -17,6 +17,7 @@ export const RELEASE_VIEW_TYPES: Record<ReleaseTab, string> = {
 };
 
 const REPOSITORY_URL = "https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync";
+const BACKGROUND_GUIDE_URL = `${REPOSITORY_URL}#notebook-background-pro`;
 const ACTIONS_GUIDE_URL = `${REPOSITORY_URL}#actions-tasks-from-your-signs-pro`;
 const SETUP_GUIDE_URL = `${REPOSITORY_URL}#install-and-set-up`;
 const CHANGELOG_URL = `${REPOSITORY_URL}/blob/main/CHANGELOG.md`;
@@ -26,7 +27,18 @@ const CHANGELOG_URL = `${REPOSITORY_URL}/blob/main/CHANGELOG.md`;
 const WELCOME_TITLE = "Welcome to Tagged Sync";
 const WHATS_NEW_TITLE = "What's new in Tagged Sync";
 const ACTIONS_INTRO =
-	"Put a sign in front of a line while you write. After the sync, the note lists it under Actions. It is off until you turn it on. Select a task here to see the line it came from.";
+	"Put a sign in front of a line while you write, or write beside a checkbox of your template. After the sync, the note lists the line under Actions. It is off until you turn it on.";
+const PICTURE_CAPTION =
+	'The meeting is made up, the result is real. Select a task to see the line it came from. I wrote "printer", and the model read "printers".';
+const BOXES_TITLE = "New: the checkboxes of your template count too";
+const BOXES_INTRO =
+	"Write beside a checkbox that your template prints, and the line becomes a task. Tick or cross the box, and the task is done. The box has to stand in front of the line. With a cloud model, what the template prints goes to your provider together with the page.";
+const ACTIONS_HERE_TITLE = "Will Actions work here?";
+const BACKGROUND_TITLE = "New: your template in the PDF ";
+const BACKGROUND_INTRO =
+	"With Notebook background, the PDF of a notebook shows the lines, boxes and headings of your template under your handwriting, as in the picture above. This is off too until you turn it on. Then a sync draws your notebooks' PDFs again and keeps the transcripts.";
+const TEMPLATES_WHICH =
+	"Both work for templates you installed, from Methods or your own, and for the tablet's own common ones in portrait. The PDF of a page on any other template stays white for now.";
 
 /**
  * The invented meeting page in the picture, as a real sync read it -- "printers" is a misreading, kept.
@@ -45,6 +57,7 @@ const SIGNS: readonly [sign: string, meaning: string, tag?: string][] = [
 	["•", "open task"],
 	["X", "done, also drawn over the dot"],
 	["○", "open task with the tag ", "#event"],
+	["☐", "open task, printed by your template"],
 ];
 
 const FIXED: readonly string[] = [
@@ -68,7 +81,16 @@ const LAST_STEP = "Choose a folder for the tag, then sync";
 const ARRIVES_TRANSCRIBED = "The notebook arrives there with its handwriting transcribed.";
 const ARRIVES_DRAWN = "The notebook arrives there as you drew it. To get its text too, choose a model under Transcription in the settings.";
 
-const STEP_BUTTONS: Record<ActionsStep, { text: string; group: SettingsGroup | null }> = {
+/** `group` is the part of the settings a button opens; `null` turns the feature on right here. */
+type StepButton = { text: string; group: SettingsGroup | null };
+
+const BACKGROUND_BUTTONS: Record<BackgroundStep, StepButton> = {
+	"get-pro": { text: "Open settings", group: "pro" },
+	"turn-on": { text: "Turn on Notebook background", group: null },
+	"open-settings": { text: "Open background settings", group: "vault" },
+};
+
+const ACTIONS_BUTTONS: Record<ActionsStep, StepButton> = {
 	"get-pro": { text: "Open settings", group: "pro" },
 	"choose-model": { text: "Choose another model", group: "transcription" },
 	"turn-on": { text: "Turn on Actions", group: null },
@@ -135,10 +157,11 @@ export class WelcomeView extends ReleaseView {
 
 export class WhatsNewView extends ReleaseView {
 	icon = "sparkles";
-	private mainButtonEl!: HTMLElement;
+	private backgroundButtonEl!: HTMLElement;
+	private actionsButtonEl!: HTMLElement;
 	private worksHereEl!: HTMLElement;
 	private showAgainEl!: HTMLInputElement;
-	/** What the button and *Will it work here?* were last drawn from; `null` until the tab is drawn at all. */
+	/** What the two buttons and *Will it work here?* were last drawn from; `null` until the tab is drawn at all. */
 	private drawn: string | null = null;
 
 	getViewType(): string {
@@ -155,10 +178,10 @@ export class WhatsNewView extends ReleaseView {
 		heading.createSpan({ text: "Pro", cls: "tagged-sync-release-pill" });
 		page.createEl("p", { text: ACTIONS_INTRO });
 		this.drawSheet(page.createDiv({ cls: "tagged-sync-release-sheet" }));
-		page.createEl("p", { text: 'The meeting is made up, the result is real. I wrote "printer", and the model read "printers".', cls: "tagged-sync-release-small" });
+		page.createEl("p", { text: PICTURE_CAPTION, cls: "tagged-sync-release-small" });
 
 		const bar = page.createDiv({ cls: "tagged-sync-release-bar" });
-		this.mainButtonEl = bar.createDiv();
+		this.actionsButtonEl = bar.createDiv();
 		this.button(bar, "Read about Actions", () => window.open(ACTIONS_GUIDE_URL));
 		const label = bar.createEl("label");
 		this.showAgainEl = label.createEl("input", { attr: { type: "checkbox" } });
@@ -178,10 +201,20 @@ export class WhatsNewView extends ReleaseView {
 		}
 		page.createEl("p", { text: "These are the signs to begin with. You can change them in the settings and add your own, each with a tag." });
 
-		page.createEl("h2", { text: "Will it work here?" });
+		page.createEl("h2", { text: BOXES_TITLE });
+		page.createEl("p", { text: BOXES_INTRO });
+
+		page.createEl("h2", { text: ACTIONS_HERE_TITLE });
 		this.worksHereEl = page.createDiv();
 
-		page.createEl("h2", { text: "Fixed" });
+		page.createEl("h2", { text: BACKGROUND_TITLE }).createSpan({ text: "Pro", cls: "tagged-sync-release-pill" });
+		page.createEl("p", { text: BACKGROUND_INTRO });
+		page.createEl("p", { text: TEMPLATES_WHICH });
+		const backgroundBar = page.createDiv({ cls: "tagged-sync-release-bar" });
+		this.backgroundButtonEl = backgroundBar.createDiv();
+		this.button(backgroundBar, "Read about templates", () => window.open(BACKGROUND_GUIDE_URL));
+
+		page.createEl("h2", { text: "Fixed in 1.13" });
 		const fixed = page.createEl("ul");
 		for (const text of FIXED) fixed.createEl("li", { text });
 
@@ -203,7 +236,7 @@ export class WhatsNewView extends ReleaseView {
 	private drawSheet(sheet: HTMLElement): void {
 		const paper = sheet.createDiv({ cls: "tagged-sync-release-paper" });
 		paper.createEl("img", {
-			attr: { src: actionsPage, alt: "Handwritten meeting page. Tasks start with a dot, a done one with a cross, an event with a circle." },
+			attr: { src: actionsPage, alt: "Handwritten meeting page on a template with lines and a margin. Tasks start with a dot, a done one with a cross, an event with a circle." },
 		});
 		const band = paper.createDiv({ cls: "tagged-sync-release-band" });
 		const list = sheet.createEl("ul", { cls: "tagged-sync-release-tasks" });
@@ -234,7 +267,7 @@ export class WhatsNewView extends ReleaseView {
 	}
 
 	/**
-	 * Draws again what depends on the vault, if that has changed: the licence, the backend and both
+	 * Draws again what depends on the vault, if that has changed: the licence, the backend and the
 	 * switches can all change in the settings while this tab stays open behind them.
 	 */
 	refresh(): void {
@@ -248,17 +281,22 @@ export class WhatsNewView extends ReleaseView {
 			backend: data.ocrBackend,
 			keepsSigns: selectedKeepsSigns(data.ocrBackend, data.llmProviders),
 		};
-		const step = actionsStep(here);
+		const background = backgroundStep(here.entitlement, data.notebookBackground);
+		const actions = actionsStep(here);
 		const lines = actionsHere(here);
-		const drawn = [step, ...lines].join("\n");
+		const drawn = [background, actions, ...lines].join("\n");
 		if (drawn === this.drawn) return;
 		this.drawn = drawn;
 
-		this.mainButtonEl.empty();
-		const { text, group } = STEP_BUTTONS[step];
-		this.button(this.mainButtonEl, text, () => (group === null ? this.plugin.turnOnActions() : this.plugin.openSettings(group)), "mod-cta");
+		this.stepButton(this.actionsButtonEl, ACTIONS_BUTTONS[actions], () => this.plugin.turnOnActions(), "mod-cta");
+		this.stepButton(this.backgroundButtonEl, BACKGROUND_BUTTONS[background], () => this.plugin.turnOnNotebookBackground());
 		this.worksHereEl.empty();
 		for (const line of lines) this.worksHereEl.createEl("p", { text: line });
+	}
+
+	private stepButton(holder: HTMLElement, { text, group }: StepButton, turnOn: () => Promise<void>, cls = ""): void {
+		holder.empty();
+		this.button(holder, text, () => (group === null ? turnOn() : this.plugin.openSettings(group)), cls);
 	}
 }
 

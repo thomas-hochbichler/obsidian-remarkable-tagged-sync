@@ -604,7 +604,7 @@
 
 .tagged-sync-release-signs {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
+	grid-template-columns: repeat(4, 1fr);
 	margin: var(--size-4-3) 0;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
