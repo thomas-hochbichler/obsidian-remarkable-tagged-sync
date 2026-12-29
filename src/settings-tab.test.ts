@@ -2817,6 +2817,38 @@ describe("the Tagged Sync Pro section", () => {
 		expect(pro(draw(tab))).toMatchObject({ heading: "Active", buttons: ["Manage devices", "Deactivate this vault"] });
 	});
 
+	// The other tests stop at the button being there. Both halves matter to a buyer moving to a new
+	// computer: the slot freed at Polar, and the key gone from here even when Polar cannot be reached.
+	it.each([
+		["when Polar frees the slot", async () => undefined],
+		["when Polar cannot be reached", async () => Promise.reject(new Error("offline"))],
+	])("gives the licence up on Deactivate, and re-draws as free, %s", async (_when, answer) => {
+		const trialStartedAt = iso(40 * DAY_MS);
+		const ticket = await ticketFor(await vaultHashOf("3f8a1c9e2b7d4e60"), trialStartedAt);
+		const { plugin, tab } = await tabWith(
+			{ licence: { ...NO_LICENCE, ...BOUGHT, validatedAt: iso(DAY_MS), trialStartedAt, trialSignature: ticket.signature } },
+			appWithId(),
+		);
+		const freed: string[] = [];
+		(plugin as unknown as { licenceApi: unknown }).licenceApi = {
+			activate: async () => ({ outcome: "valid", activationId: "act-9" }),
+			validate: async () => "valid",
+			deactivate: async (key: string, activationId: string) => {
+				freed.push(`${key}|${activationId}`);
+				return answer();
+			},
+		};
+
+		await buttons(draw(tab), "Active")[1].click();
+		await settle();
+
+		expect(freed).toEqual([`${BOUGHT.key}|${BOUGHT.activationId}`]);
+		expect(plugin.saves).toHaveLength(1);
+		// The trial is remembered: giving a licence back does not start a second one.
+		expect(plugin.data.licence).toMatchObject({ key: null, activationId: null, validatedAt: null, trialStartedAt });
+		expect(pro(onScreen(tab)).buttons).not.toContain("Deactivate this vault");
+	});
+
 	it("does nothing at all on an empty field, rather than asking Polar about whitespace", async () => {
 		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(90 * DAY_MS) } });
 		const key = row(draw(tab), "Licence key");

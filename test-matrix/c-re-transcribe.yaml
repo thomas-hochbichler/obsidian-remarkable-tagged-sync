@@ -440,6 +440,27 @@
       file: src/sync-engine.test.ts
       test: "reTranscribeAll > counts the pages it could not read, across every note, and leaves those notes as they were"
 
+    - id: C21.45
+      scenario: Re-transcribe all, two documents, and the first one's content cannot be read while the pages are counted
+      expect: Its note is left as it was and the second note is refreshed. It is not asked for a second time
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "reTranscribeAll > leaves a document it cannot read while the pages are counted as it was, and still refreshes the next"
+
+    - id: C21.46
+      scenario: The same, but the first document was counted and only then stops answering
+      expect: Its note is left as it was and the second note is refreshed
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "reTranscribeAll > leaves a document it cannot read once the run reaches it as it was, and still refreshes the next"
+
+    - id: C21.47
+      scenario: Re-transcribe all is stopped after the first of two notes was rewritten
+      expect: The first keeps its new text, the second its old one, and the next sync does not read the first as a hand edit
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "reTranscribeAll > keeps the note it finished when stopped before the next, and that note is not read as a hand edit"
+
     - id: C21.38
       scenario: The one-note run read nothing
       expect: Nothing is saved and the notice says the note was left as it was and where to find out why
