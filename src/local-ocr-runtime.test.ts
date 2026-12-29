@@ -181,6 +181,52 @@ describe("reading a page with the engine", () => {
 	});
 });
 
+// macOS kills a quarantined binary on its first start. The engine script kills itself the same way.
+describe("an engine macOS kills as it starts", () => {
+	const platform = process.platform;
+	/** The files whose quarantine mark was stripped. */
+	let repaired: string[];
+
+	beforeEach(() => {
+		Object.defineProperty(process, "platform", { value: "darwin" });
+		repaired = [];
+		(childProcess as { execFile: unknown }).execFile = (file: string, args: string[], options: object, done: (error: Error | null, stdout: string, stderr: string) => void) => {
+			if (file !== "xattr") return realExecFile(file, args, options, done);
+			repaired.push(args.join(" "));
+			done(null, "", "");
+		};
+	});
+
+	afterEach(() => {
+		Object.defineProperty(process, "platform", { value: platform });
+	});
+
+	it("strips the quarantine mark, starts it again, and reads the page", async () => {
+		engine(`[ "$(wc -l < '${seen}')" -eq 1 ] && kill -9 $$\necho "Buy milk"`);
+		const broken = vi.fn();
+
+		const result = await createLocalOcrBackend("tagged-sync", {}, broken)!.recognize([page()]);
+
+		expect(repaired).toEqual([`-d com.apple.quarantine ${paths.runtimeExecutable}`]);
+		expect(result).toMatchObject({ status: "ok", text: "Buy milk" });
+		expect(broken).not.toHaveBeenCalled();
+		expectNothingLeftBehind();
+	});
+
+	it("tries that once, then calls the engine broken", async () => {
+		engine("kill -9 $$");
+		const broken = vi.fn();
+
+		const result = await createLocalOcrBackend("tagged-sync", {}, broken)!.recognize([page()]);
+
+		expect(repaired).toHaveLength(1);
+		expect(images()).toHaveLength(2);
+		expect(result.status).toBe("unavailable");
+		expect(broken).toHaveBeenCalledOnce();
+		expectNothingLeftBehind();
+	});
+});
+
 describe("whether there is a local backend to run at all", () => {
 	it("offers none while the engine is missing, though the model is complete", () => {
 		expect(createLocalOcrBackend("tagged-sync", {})).toBeNull();
