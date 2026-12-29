@@ -36,7 +36,7 @@ Details that matter:
   something that is not on `main`.
 - **The pre-check is step 6, not optional.** `release-checks.mjs tag` runs the version, changelog
   and nightly gates on the tree the tag will carry, and refuses two commits no workflow can
-  report on: one whose message carries a skip marker (a coverage-badge commit, for example —
+  report on: one whose message carries a skip marker (`[skip ci]`, for example —
   GitHub then starts *no* workflow for the tag push, silently) and one that is not `origin/main`
   (for a 1.10.x version: `origin/release/1.10.x`, see *Maintenance releases*). 1.10.0 spent three
   tags on these before the check existed. If the pre-check calls the verdict stale, the
