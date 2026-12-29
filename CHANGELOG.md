@@ -47,17 +47,12 @@ workflow publishes the section as the GitHub release body. See
 
 ### Fixed
 
-- **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
-  a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
-  first saw the page.
-
-## [1.13.1] - 2026-12-29
-
-### Fixed
-
 - **Scanning for tags no longer fails on an empty line in a list from reMarkable's cloud.** One such line
   stopped the scan and the sync for the whole account, with "This plugin did not expect the answer it got
   from reMarkable's cloud". The line is now skipped.
+- **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
+  a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
+  first saw the page.
 
 ## [1.13.0] - 2026-12-29
 
