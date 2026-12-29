@@ -26,18 +26,19 @@ const CHANGELOG_URL = `${REPOSITORY_URL}/blob/main/CHANGELOG.md`;
 // have "Tagged Sync" and "Actions", the product's own names, in lower case.
 const WELCOME_TITLE = "Welcome to Tagged Sync";
 const WHATS_NEW_TITLE = "What's new in Tagged Sync";
-const BACKGROUND_INTRO =
-	"The PDF of a notebook can now show the lines, boxes and headings of your page's template under your handwriting. It is off until you turn it on. Then a sync draws your notebooks' PDFs again and keeps the transcripts.";
+const ACTIONS_INTRO =
+	"Put a sign in front of a line while you write, or write beside a checkbox of your template. After the sync, the note lists the line under Actions. It is off until you turn it on.";
 const PICTURE_CAPTION =
-	'The meeting is made up, the result is real: the page in the PDF, and the tasks that Actions made of it. Select a task to see its line. I wrote "printer", and the model read "printers".';
-const BACKGROUND_WHICH =
-	"This works for templates you installed, from Methods or your own, and for the tablet's own lines, margins, grids, dots, Cornell, checklist and planners in portrait. Other templates stay white for now.";
-const BOXES_TITLE = "Printed checkboxes are tasks for Actions";
+	'The meeting is made up, the result is real. Select a task to see the line it came from. I wrote "printer", and the model read "printers".';
+const BOXES_TITLE = "New: the checkboxes of your template count too";
 const BOXES_INTRO =
 	"Write beside a checkbox that your template prints, and the line becomes a task. Tick or cross the box, and the task is done. The box has to stand in front of the line. With a cloud model, what the template prints goes to your provider together with the page.";
-const ACTIONS_TITLE = "Since 1.13: tasks you mark by hand are tasks in Obsidian ";
-const ACTIONS_INTRO = "Put a sign in front of a line while you write. After the sync, the note lists it under Actions. This is off too until you turn it on.";
 const ACTIONS_HERE_TITLE = "Will Actions work here?";
+const BACKGROUND_TITLE = "New: your template in the PDF ";
+const BACKGROUND_INTRO =
+	"With Notebook background, the PDF of a notebook shows the lines, boxes and headings of your template under your handwriting, as in the picture above. This is off too until you turn it on. Then a sync draws your notebooks' PDFs again and keeps the transcripts.";
+const TEMPLATES_WHICH =
+	"Both work for templates you installed, from Methods or your own, and for the tablet's own common ones in portrait. The PDF of a page on any other template stays white for now.";
 
 /**
  * The invented meeting page in the picture, as a real sync read it -- "printers" is a misreading, kept.
@@ -56,6 +57,7 @@ const SIGNS: readonly [sign: string, meaning: string, tag?: string][] = [
 	["•", "open task"],
 	["X", "done, also drawn over the dot"],
 	["○", "open task with the tag ", "#event"],
+	["☐", "open task, printed by your template"],
 ];
 
 const FIXED: readonly string[] = [
@@ -172,15 +174,15 @@ export class WhatsNewView extends ReleaseView {
 
 	protected draw(page: HTMLElement): void {
 		page.createEl("p", { text: `${WHATS_NEW_TITLE} ${WHATS_NEW_RELEASE}`, cls: "tagged-sync-release-small" });
-		const heading = page.createEl("h1", { text: "Your page's template is now in the PDF " });
+		const heading = page.createEl("h1", { text: "Tasks you mark by hand are now tasks in Obsidian " });
 		heading.createSpan({ text: "Pro", cls: "tagged-sync-release-pill" });
-		page.createEl("p", { text: BACKGROUND_INTRO });
+		page.createEl("p", { text: ACTIONS_INTRO });
 		this.drawSheet(page.createDiv({ cls: "tagged-sync-release-sheet" }));
 		page.createEl("p", { text: PICTURE_CAPTION, cls: "tagged-sync-release-small" });
 
 		const bar = page.createDiv({ cls: "tagged-sync-release-bar" });
-		this.backgroundButtonEl = bar.createDiv();
-		this.button(bar, "Read about templates", () => window.open(BACKGROUND_GUIDE_URL));
+		this.actionsButtonEl = bar.createDiv();
+		this.button(bar, "Read about Actions", () => window.open(ACTIONS_GUIDE_URL));
 		const label = bar.createEl("label");
 		this.showAgainEl = label.createEl("input", { attr: { type: "checkbox" } });
 		label.createSpan({ text: "Show this after feature updates" });
@@ -189,14 +191,7 @@ export class WhatsNewView extends ReleaseView {
 			void this.plugin.saveData(this.plugin.data);
 		});
 
-		page.createEl("h2", { text: "Which templates are drawn" });
-		page.createEl("p", { text: BACKGROUND_WHICH });
-
-		page.createEl("h2", { text: BOXES_TITLE });
-		page.createEl("p", { text: BOXES_INTRO });
-
-		page.createEl("h2", { text: ACTIONS_TITLE }).createSpan({ text: "Pro", cls: "tagged-sync-release-pill" });
-		page.createEl("p", { text: ACTIONS_INTRO });
+		page.createEl("h2", { text: "Which signs count" });
 		const signs = page.createDiv({ cls: "tagged-sync-release-signs" });
 		for (const [sign, meaning, tag] of SIGNS) {
 			const cell = signs.createDiv();
@@ -205,12 +200,19 @@ export class WhatsNewView extends ReleaseView {
 			if (tag !== undefined) text.createSpan({ text: tag, cls: "tagged-sync-release-pill" });
 		}
 		page.createEl("p", { text: "These are the signs to begin with. You can change them in the settings and add your own, each with a tag." });
-		const actionsBar = page.createDiv({ cls: "tagged-sync-release-bar" });
-		this.actionsButtonEl = actionsBar.createDiv();
-		this.button(actionsBar, "Read about Actions", () => window.open(ACTIONS_GUIDE_URL));
+
+		page.createEl("h2", { text: BOXES_TITLE });
+		page.createEl("p", { text: BOXES_INTRO });
 
 		page.createEl("h2", { text: ACTIONS_HERE_TITLE });
 		this.worksHereEl = page.createDiv();
+
+		page.createEl("h2", { text: BACKGROUND_TITLE }).createSpan({ text: "Pro", cls: "tagged-sync-release-pill" });
+		page.createEl("p", { text: BACKGROUND_INTRO });
+		page.createEl("p", { text: TEMPLATES_WHICH });
+		const backgroundBar = page.createDiv({ cls: "tagged-sync-release-bar" });
+		this.backgroundButtonEl = backgroundBar.createDiv();
+		this.button(backgroundBar, "Read about templates", () => window.open(BACKGROUND_GUIDE_URL));
 
 		page.createEl("h2", { text: "Fixed in 1.13" });
 		const fixed = page.createEl("ul");
@@ -286,8 +288,8 @@ export class WhatsNewView extends ReleaseView {
 		if (drawn === this.drawn) return;
 		this.drawn = drawn;
 
-		this.stepButton(this.backgroundButtonEl, BACKGROUND_BUTTONS[background], () => this.plugin.turnOnNotebookBackground(), "mod-cta");
-		this.stepButton(this.actionsButtonEl, ACTIONS_BUTTONS[actions], () => this.plugin.turnOnActions());
+		this.stepButton(this.actionsButtonEl, ACTIONS_BUTTONS[actions], () => this.plugin.turnOnActions(), "mod-cta");
+		this.stepButton(this.backgroundButtonEl, BACKGROUND_BUTTONS[background], () => this.plugin.turnOnNotebookBackground());
 		this.worksHereEl.empty();
 		for (const line of lines) this.worksHereEl.createEl("p", { text: line });
 	}
