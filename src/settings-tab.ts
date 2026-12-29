@@ -262,6 +262,9 @@ const INTERVALS: Record<string, string> = {
 	h24: "Every 24 hours",
 };
 
+/** The groups a button elsewhere leads to, by the end of their class (`tagged-sync-group-…`). */
+export type SettingsGroup = "connection" | "transcription" | "pro";
+
 export class TaggedSyncSettingTab extends PluginSettingTab {
 	private code = "";
 	/**
@@ -451,6 +454,17 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		// A new sign row that never held a sign the table takes goes with them: nothing of it was stored.
 		this.newSignRow = false;
 		super.hide();
+	}
+
+	/**
+	 * Brings a group to the top of the page, once the tab is open. With the first frame, not at once:
+	 * settings in a window of their own have no width yet when they open, so every row is far too high
+	 * and the place scrolled to is wrong a moment later (seen in Obsidian 1.16.2).
+	 */
+	scrollToGroup(group: SettingsGroup): void {
+		this.containerEl.win.requestAnimationFrame(() => {
+			this.containerEl.querySelector(`.tagged-sync-group-${group}`)?.scrollIntoView();
+		});
 	}
 
 	/**
@@ -1612,6 +1626,11 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 							desc.appendText(" with a 👍 reaction.");
 						});
 					},
+				},
+				{
+					name: "Show what's new after feature updates",
+					desc: 'Opens a tab once when an update brings a new feature, not for fixes alone. The command "Show what\'s new" opens it any time.',
+					control: { type: "toggle", key: "showWhatsNew" },
 				},
 			],
 		};

@@ -616,8 +616,8 @@ describe("which readers keep the signs Actions reads", () => {
 		expect(entries).toEqual({
 			vision: "none",
 			off: "none",
-			// Nothing picked on a 64 GB Mac with nothing on disk: the rule's answer is the 8B.
-			local: "measured",
+			// Nothing on disk: the 8B would be downloaded, but until then nothing reads a page.
+			local: "none",
 			ollama: "unmeasured",
 			lmstudio: "unmeasured",
 			custom: "unmeasured",
@@ -627,10 +627,15 @@ describe("which readers keep the signs Actions reads", () => {
 			openrouter: "unmeasured",
 		});
 		// The managed entry follows the model this install runs.
-		expect(entry("local").keepsSigns({ preferredModelDir: OLDER.dir })).toBe("none");
-		expect(entry("local").keepsSigns({ preferredModelDir: SMALL.dir })).toBe("none");
-		machine.directories = [complete(OLDER)];
-		expect(entry("local").keepsSigns({})).toBe("none");
+		for (const [generation, answer] of [
+			[BEST, "measured"],
+			[OLDER, "none"],
+			[SMALL, "none"],
+		] as const) {
+			machine.directories = [complete(generation)];
+			machine.snapshot = readySnapshot(generation);
+			expect(entry("local").keepsSigns({}), generation.label).toBe(answer);
+		}
 
 		const local = (generation: (typeof MODEL_GENERATIONS)[number]) => new LocalOcrBackend({ runPage: vi.fn(), generation, settings: {} }).keepsSigns;
 		expect({
@@ -663,5 +668,19 @@ describe("which readers keep the signs Actions reads", () => {
 			gemini: "unmeasured",
 			openrouter: "unmeasured",
 		});
+	});
+
+	it("says none for the managed Qwen3-VL-8B until it can run", () => {
+		const keepsSigns = () => ocrBackendEntry("local")!.keepsSigns({ preferredModelDir: BEST.dir });
+		expect(keepsSigns(), "nothing downloaded").toBe("none");
+
+		machine.directories = [complete(BEST)];
+		machine.snapshot = { ...readySnapshot(BEST), verifiedPresent: false };
+		expect(keepsSigns(), "not verified yet").toBe("none");
+		machine.snapshot = { ...readySnapshot(BEST), runtimeExecutablePresent: false };
+		expect(keepsSigns(), "its engine gone").toBe("none");
+
+		machine.snapshot = readySnapshot(BEST);
+		expect(keepsSigns(), "ready").toBe("measured");
 	});
 });

@@ -163,6 +163,8 @@ export interface TaggedSyncData {
 	marginNotesSynced?: boolean;
 	/** What the two *Into Zotero* switches said at the last sync; absent until one recorded it (`settleZoteroSwitches`). */
 	zoteroSwitchesSynced?: { writeText: boolean; addRender: boolean };
+	/** Whether the *What's new* tab opens by itself after a feature update. What was shown is kept per computer, not here. */
+	showWhatsNew: boolean;
 }
 
 /** Read field by field, never handed out whole -- see the `syncIndex` note in `migrateSettings`. */
@@ -196,6 +198,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
 	readwiseBooks: {},
+	showWhatsNew: true,
 };
 
 /**
@@ -333,5 +336,6 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		...(stored?.readwiseRecording === true ? { readwiseRecording: true as const } : {}),
 		...(typeof stored?.marginNotesSynced === "boolean" ? { marginNotesSynced: stored.marginNotesSynced } : {}),
 		...(typeof stored?.zoteroSwitchesSynced?.writeText === "boolean" && typeof stored.zoteroSwitchesSynced.addRender === "boolean" ? { zoteroSwitchesSynced: stored.zoteroSwitchesSynced } : {}),
+		showWhatsNew: stored?.showWhatsNew ?? DEFAULT_DATA.showWhatsNew,
 	};
 }

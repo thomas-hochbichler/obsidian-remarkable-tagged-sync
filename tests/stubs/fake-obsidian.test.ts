@@ -13,6 +13,7 @@ import {
 	FakeEl,
 	FakeVault,
 	FuzzySuggestModal,
+	ItemView,
 	MarkdownRenderer,
 	normalizePath,
 	parseLinktext,
@@ -363,6 +364,48 @@ describe("the plugin host", () => {
 		// Enabled by hand, long after startup: Obsidian runs it straight away.
 		app.workspace.onLayoutReady(() => ran.push("late"));
 		expect(ran).toEqual(["early", "late"]);
+	});
+});
+
+describe("tabs of the plugin's own", () => {
+	class NoteView extends ItemView {
+		getViewType(): string {
+			return "note-view";
+		}
+		getDisplayText(): string {
+			return "A tab";
+		}
+		async onOpen(): Promise<void> {
+			this.contentEl.setText("drawn");
+		}
+	}
+
+	it("makes a registered view in the leaf that asks for it, and refuses a type nobody registered", async () => {
+		const app = new FakeApp();
+		const plugin = new Plugin(app);
+		plugin.registerView("note-view", (leaf) => new NoteView(leaf));
+
+		const leaf = app.workspace.getLeaf("tab");
+		// An empty leaf holds no view of any type.
+		expect(app.workspace.getLeavesOfType("note-view")).toEqual([]);
+		await leaf.setViewState({ type: "note-view", active: true });
+		expect(leaf.view!.contentEl.text).toBe("drawn");
+		expect(app.workspace.getLeavesOfType("note-view")).toEqual([leaf]);
+
+		// Unloading takes the maker back, and the tab stays where it is.
+		for (const cleanup of plugin.cleanups) cleanup();
+		await expect(app.workspace.getLeaf("tab").setViewState({ type: "note-view" })).rejects.toThrow(/note-view/);
+		expect(app.workspace.getLeavesOfType("note-view")).toEqual([leaf]);
+	});
+
+	it("keeps what a vault stores on this computer as JSON, and forgets a falsy value", () => {
+		const app = new FakeApp();
+		expect(app.loadLocalStorage("seen")).toBeNull();
+		app.saveLocalStorage("seen", { release: "1.13" });
+		expect(app.loadLocalStorage("seen")).toEqual({ release: "1.13" });
+		expect(new FakeApp().loadLocalStorage("seen")).toBeNull();
+		app.saveLocalStorage("seen", null);
+		expect(app.loadLocalStorage("seen")).toBeNull();
 	});
 });
 
@@ -717,6 +760,15 @@ describe("the declarative settings tab", () => {
 
 		expect(target.scrolledIntoView).toBe(1);
 		expect(root.querySelector(".nowhere")).toBeNull();
+	});
+
+	it("keeps what is asked of the window's next frame until a test runs it", () => {
+		const el = new FakeEl();
+		const ran: string[] = [];
+		el.win.requestAnimationFrame(() => ran.push("frame"));
+		expect(ran).toEqual([]);
+		for (const frame of el.win.frames) frame();
+		expect(ran).toEqual(["frame"]);
 	});
 });
 

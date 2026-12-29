@@ -415,10 +415,14 @@ if (offeredOnThisPlatform()) {
 
 		/**
 		 * The answer of the model this install runs, resolved with the user's pick as `create` resolves it,
-		 * without building the adapter. A machine that cannot resolve one runs no model and keeps no sign.
+		 * without building the adapter. A model that cannot run yet, or on this machine at all, keeps no sign:
+		 * with nothing on disk the rule still names the one it would download.
 		 */
 		keepsSigns(settings) {
-			return resolveLocalModel(PLUGIN_ID, readLocalModelSettings(settings).preferredModelDir)?.generation.keepsSigns ?? "none";
+			const resolved = resolveLocalModel(PLUGIN_ID, readLocalModelSettings(settings).preferredModelDir);
+			if (resolved === null) return "none";
+			const { paths, generation } = resolved;
+			return deriveLocalModelState(readLocalModelSnapshot(paths), Date.now(), generation) === "ready" ? generation.keepsSigns : "none";
 		},
 
 		unavailableLabel() {

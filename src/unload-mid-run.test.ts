@@ -261,6 +261,30 @@ describe("a run that outlives its plugin", () => {
 	});
 });
 
+describe("a plugin turned off while it is still loading", () => {
+	// Obsidian has run the cleanups by then. A view type registered after them is never taken back, and the
+	// next switch-on throws "Attempting to register an existing view type" until Obsidian restarts.
+	it("sets nothing up, whichever step it was waiting on", async () => {
+		const { default: TaggedSyncPlugin } = await import("./entry");
+		for (const step of ["loadData", "vaultHash"] as const) {
+			const app = new FakeApp();
+			const plugin = new (TaggedSyncPlugin as unknown as new (a: unknown, m: unknown) => Plugin & Record<typeof step, () => Promise<unknown>> & { commands: unknown[]; onload(): Promise<void> })(
+				app,
+				{ id: "tagged-sync", name: "Tagged Sync", version: "0.0.0" },
+			);
+			const real = plugin[step].bind(plugin);
+			plugin[step] = async () => {
+				plugin.onunload();
+				return await real();
+			};
+			await plugin.onload();
+
+			expect([...app.viewCreators.keys()], step).toEqual([]);
+			expect(plugin.commands, step).toEqual([]);
+		}
+	});
+});
+
 describe("a run whose plugin stays on", () => {
 	it("writes and moves notes as before", async () => {
 		const plugin = await loadWith(new FakeApp());

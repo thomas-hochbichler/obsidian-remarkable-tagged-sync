@@ -2865,12 +2865,13 @@ describe("the Tagged Sync Pro section", () => {
 
 describe("help at the bottom", () => {
 	// Read when something has gone wrong, so last; *Sync now* went to the top (spec P1 (a)).
-	it("holds the diagnostics button and the feature links, and nothing else", async () => {
+	it("holds the diagnostics button, the feature links and the What's new switch, and nothing else", async () => {
 		const { tab } = await tabWith({ deviceToken: "d" });
 
 		expect(rowsOf(tab, "Help")).toEqual([
 			{ name: "Report a problem", kind: "render", shown: true },
 			{ name: "Request a feature", kind: "text", shown: true },
+			{ name: "Show what's new after feature updates", kind: "toggle", key: "showWhatsNew", shown: true },
 		]);
 		const links = row(draw(tab), "Request a feature").setting.descEl.children.map((link) => link.attributes.href);
 		expect(links).toEqual([expect.stringContaining("feature_request"), expect.stringContaining("label%3Aenhancement")]);

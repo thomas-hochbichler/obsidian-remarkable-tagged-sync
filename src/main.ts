@@ -80,7 +80,7 @@ import { linkedDocumentIds } from "./zotero-links";
 import { type ActionsReRead, invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, planActionsReRead, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleZoteroSwitches, type SyncDeps, type SyncIndex, type SyncProgress } from "./sync-engine";
 import type { TextLayerTally } from "./text-layer";
 import { type Scheduler, windowScheduler } from "./scheduler";
-import { TaggedSyncSettingTab } from "./settings-tab";
+import { type SettingsGroup, TaggedSyncSettingTab } from "./settings-tab";
 import { outcomeStatus, progressStatus, type StatusRequest, statusView, type SyncStatusState } from "./status-model";
 import {
 	backendWarningNotices,
@@ -107,9 +107,18 @@ import { createAttachmentStore, createNoteStore, resolveFolderCasing, resolveTag
 import { UnavailableOcrBackend, visionRunStats } from "./vision-ocr-backend";
 import { visionBackend } from "./vision-register";
 import { visionPlatformSupported } from "./vision-ocr-runtime";
+import { dueTab, type ReleaseMoment, WHATS_NEW_RELEASE } from "./whats-new";
+import { openReleaseTab, refreshWhatsNew, RELEASE_VIEW_TYPES, WelcomeView, WhatsNewView } from "./whats-new-view";
 
 /** How long after `onload` to fire the on-launch auto-sync — a few seconds so auth/network are ready and startup isn't janked (auto-sync spec §Triggers). */
 const AUTO_SYNC_LAUNCH_DELAY_MS = 4_000;
+
+/**
+ * Where this computer remembers the last release it showed: Obsidian's per-vault `localStorage`, not
+ * `data.json`. An older version syncing the same file drops a key it does not know, and two computers
+ * writing it in turn would open the tab again and again. Obsidian prefixes the vault, not the plugin.
+ */
+const SEEN_RELEASE_KEY = "remarkable-tagged-sync:whats-new-seen";
 
 export default class TaggedSyncPlugin extends Plugin {
 	data: TaggedSyncData = DEFAULT_DATA;
@@ -189,6 +198,9 @@ export default class TaggedSyncPlugin extends Plugin {
 	readwiseLastCheck: ReadwiseLastCheck = null;
 	private autoSyncLaunchTimer: number | null = null;
 	private autoSyncIntervalTimer: number | null = null;
+	private settingTab!: TaggedSyncSettingTab;
+	/** Whether `data.json` held anything when this instance loaded, before it saved a word itself (`dueTab`). */
+	private hadData = false;
 
 	/**
 	 * What Pro is unlocked for right now. Read from the stored fields only -- asking this never
@@ -399,9 +411,9 @@ export default class TaggedSyncPlugin extends Plugin {
 		this.registerDomEvent(this.statusBar, "click", () => void this.confirmStop());
 		this.statusBar.hide();
 		await previousInstanceDone(this.app, this.scheduler);
-		// Turned off again while it waited: nothing below may be set up any more.
-		if (this.handOver.unloaded) return;
-		this.data = migrateSettings(await this.loadData(), {
+		const saved: unknown = await this.loadData();
+		this.hadData = saved !== null && saved !== undefined;
+		this.data = migrateSettings(saved, {
 			isKnownBackend: isRegisteredOcrBackend,
 			defaultBackend: defaultOcrBackend(visionPlatformSupported()),
 		});
@@ -412,6 +424,9 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.data.licence = attested;
 			await this.saveData(this.data);
 		}
+		// Turned off again during one of the waits above: nothing below may be set up any more, as its
+		// cleanups have run already. Nothing below waits.
+		if (this.handOver.unloaded) return;
 
 		const store: AuthStore = {
 			getDeviceToken: () => this.data.deviceToken,
@@ -434,7 +449,10 @@ export default class TaggedSyncPlugin extends Plugin {
 			report: (message) => this.setStatus("busy", message),
 		});
 
-		this.addSettingTab(new TaggedSyncSettingTab(this.app, this));
+		this.settingTab = new TaggedSyncSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
+		this.registerView(RELEASE_VIEW_TYPES["whats-new"], (leaf) => new WhatsNewView(leaf, this));
+		this.registerView(RELEASE_VIEW_TYPES.welcome, (leaf) => new WelcomeView(leaf, this));
 		// Registered whatever the setting says: it governs whether a sync *writes* margin notes, while a
 		// note that already carries one has to keep working after the setting is switched off again.
 		registerRegionProcessor(this);
@@ -529,6 +547,12 @@ export default class TaggedSyncPlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: "show-whats-new",
+			name: "Show what's new",
+			callback: () => openReleaseTab(this.app, "whats-new"),
+		});
+
 		// Keep data.json note paths accurate across user renames/moves (invisible-sync-state 01).
 		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.onVaultRename(file, oldPath)));
 
@@ -538,8 +562,44 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.autoSyncLaunchTimer = this.scheduler.setTimeout(() => {
 				void this.triggerAutoSync();
 			}, AUTO_SYNC_LAUNCH_DELAY_MS);
+			this.openDueTab("start");
 		});
 		this.rearmAutoSyncInterval();
+	}
+
+	/** Obsidian calls this once `onload` is done, when the user switched the plugin on or updated it. */
+	onUserEnable(): void {
+		this.openDueTab("enable");
+	}
+
+	/** Opens the *What's new* or the welcome tab if it is due (`dueTab`), once per release and vault. */
+	private openDueTab(at: ReleaseMoment["at"]): void {
+		if (this.handOver.unloaded) return;
+		const seen: unknown = this.app.loadLocalStorage(SEEN_RELEASE_KEY);
+		const tab = dueTab({ at, seen: typeof seen === "string" ? seen : null, hadData: this.hadData });
+		if (tab === null) return;
+		// Before the tab, and with the setting off too: a tab that fails to open must not try again at every
+		// start, and old news must not turn up when the setting is switched on.
+		this.app.saveLocalStorage(SEEN_RELEASE_KEY, WHATS_NEW_RELEASE);
+		if (tab === "whats-new" && !this.data.showWhatsNew) return;
+		openReleaseTab(this.app, tab).catch((error: unknown) => {
+			console.error(`Tagged Sync: could not open the ${tab} tab`, error);
+		});
+	}
+
+	/** Opens this plugin's settings at one of their groups. `app.setting` is not in the typings. */
+	openSettings(group: SettingsGroup): void {
+		const { setting } = this.app as unknown as { setting: { open(): void; openTabById(id: string): void } };
+		setting.open();
+		setting.openTabById(this.manifest.id);
+		this.settingTab.scrollToGroup(group);
+	}
+
+	/** The Actions switch, turned on from the *What's new* tab: as in the settings, the re-read question follows. */
+	async turnOnActions(): Promise<void> {
+		this.data.actions = true;
+		await this.saveData(this.data);
+		this.offerActionsReRead();
 	}
 
 	onunload() {
@@ -556,6 +616,7 @@ export default class TaggedSyncPlugin extends Plugin {
 	async saveData(data: unknown): Promise<void> {
 		if (!this.handOver.mayWrite()) return;
 		await super.saveData(data);
+		refreshWhatsNew(this.app);
 	}
 
 	/** Saves a run's index: from here on every note written so far has its row in `data.json`. */

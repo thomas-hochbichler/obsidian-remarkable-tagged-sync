@@ -317,6 +317,20 @@
       file: tests/stubs/fake-obsidian.test.ts
       test: "rendering a note > keeps a component's loaded state and refuses to invent what the renderer draws"
 
+    - id: T9.4
+      scenario: A plugin registers a view, opens it in a leaf, and is unloaded
+      expect: The leaf holds the drawn view and is found by its type; a type nobody registered throws. After the unload the maker is gone and the tab still there, as in app.js 1.16.2
+      layer: unit
+      file: tests/stubs/fake-obsidian.test.ts
+      test: "tabs of the plugin's own > makes a registered view in the leaf that asks for it, and refuses a type nobody registered"
+
+    - id: T9.5
+      scenario: Something is kept in the vault's localStorage, read back, and cleared
+      expect: It comes back as it was stored, another vault knows nothing of it, and a falsy value removes it
+      layer: unit
+      file: tests/stubs/fake-obsidian.test.ts
+      test: "tabs of the plugin's own > keeps what a vault stores on this computer as JSON, and forgets a falsy value"
+
 - feature: T10
   name: The settings controls the plugin reaches past
   code: tests/stubs/fake-obsidian.ts
@@ -457,6 +471,13 @@
       layer: unit
       file: tests/stubs/fake-obsidian.test.ts
       test: "the declarative settings tab > scrolls an element into view when asked, and finds it by its class"
+
+    - id: T20.17
+      scenario: The plugin asks an element's window for its next frame
+      expect: Nothing runs until the test runs the frame, so code that does not wait for it is caught
+      layer: unit
+      file: tests/stubs/fake-obsidian.test.ts
+      test: "the declarative settings tab > keeps what is asked of the window's next frame until a test runs it"
 
     - id: T20.12
       scenario: A FuzzySuggestModal is given a placeholder, opened, and an item chosen
