@@ -59,7 +59,7 @@ Every feature at a glance, Free against Pro. Most rows link to the section that 
 | [Stop a running sync](#stopping-a-sync) | ✓ | ✓ |
 | **What arrives in your vault** | | |
 | [Handwritten notebooks, page render embedded](#what-gets-synced) | ✓ | ✓ |
-| [Your installed template's lines and boxes behind the ink](#notebook-background-pro) | — | ✓ |
+| [Your template's lines and boxes behind the ink](#notebook-background-pro) | — | ✓ |
 | [Handwriting → searchable text](#handwriting-transcription) | ✓ | ✓ |
 | [Your handwriting searchable inside the PDF itself — Obsidian's PDF viewer, Preview, Spotlight (macOS)](#the-text-layer) | ✓ | ✓ |
 | [PDF highlights extracted as quotes, with the sentence around them](#annotated-pdfs) | ✓ | ✓ |
@@ -496,9 +496,12 @@ Many templates print checkboxes: a to-do list, meeting minutes, a week planner. 
 reader sees what the page's template prints, so a line you write beside a printed box becomes a task,
 and a tick or a cross in the box makes it done. The template's headings are in the transcript too.
 
-- **Templates you installed count**, from Methods or your own. The tablet's built-in ones do not
-  yet: they are not in reMarkable's cloud, so the plugin cannot see them. On those pages, draw your
-  own sign.
+- **Templates you installed count**, from Methods or your own.
+- **The tablet's own checklist and its day and week planners count too.** reMarkable's cloud holds only
+  their names, so the plugin draws them itself. On two pages of the checklist, the managed local model
+  read all 11 tasks. After a script had crossed one box and ticked another on each page, all four came
+  back as done, but on one page the three open tasks were missing. The tablet's other templates with
+  boxes or headings do not count yet, nor do the landscape ones: draw your own sign there.
 - **The box must stand in front of the line.** The managed local model read 54 of 54 tasks right on ten
   filled-in pages of five invented forms: a to-do list, meeting minutes, a week, a day, and a list with
   round boxes. Without the template it was 12 of 54. On a table with its boxes in a column on the
@@ -658,8 +661,8 @@ Everything not listed here is free and stays free. These are paid:
   tablet directly over USB or Wi-Fi.
 - **[Frontmatter properties](#frontmatter-properties-pro)** — each synced note carries its
   reMarkable tags and metadata as Obsidian properties, for Dataview and Bases queries.
-- **[Notebook background](#notebook-background-pro)** — the lines, boxes and headings of a template
-  you installed, drawn under your handwriting in the synced PDF.
+- **[Notebook background](#notebook-background-pro)** — the lines, boxes and headings of your
+  page's template, drawn under your handwriting in the synced PDF.
 - **[Zotero write-back, the desktop app and group libraries](#zotero)** — what you marked on the
   tablet lands in Zotero as native annotations, the plugin can talk to the Zotero desktop app
   instead of only to zotero.org, and it can use your [group libraries](#connecting). Sending a paper
@@ -1239,8 +1242,12 @@ A synced notebook normally shows your ink on white paper. Turn on **Notebook bac
 plugin settings (under *Vault output*), and the PDF also shows what the page's template prints: lines,
 boxes and headings, in the greys the template asks for. It is off by default.
 
-- **Templates you installed are drawn**, from Methods or your own. The tablet's built-in ones, such as
-  *Lines medium*, are not drawn yet: reMarkable's cloud holds only their names. Those pages stay white.
+- **Templates you installed are drawn**, from Methods or your own.
+- **The tablet's own common ones are drawn too**, in portrait: lines, margins, grids, dots, Cornell, the
+  checklist, and the day and week planners. reMarkable's cloud holds only their names, so these are the
+  plugin's own drawings, checked against PDFs from reMarkable's app for both screen sizes.
+- **Any other template stays white**, such as a storyboard or a landscape one. The settings name the ones
+  your notebooks use, under the switch.
 - **Turning it on or off starts a sync** that draws the PDFs of all your notebooks again. Your
   transcripts stay as they are. Only handwriting on a page that reads like a typed document is
   transcribed once more. A note you edited by hand is skipped, and its PDF with it.

@@ -154,6 +154,8 @@ export interface RmImage {
 export interface PageBackground {
 	widthPx: number;
 	shapes: readonly TemplateShape[];
+	/** Only lines, squares or dots to write on. The PDF draws them; a reader is not shown them. */
+	pattern?: true;
 }
 
 export interface RmPage {

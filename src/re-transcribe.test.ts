@@ -971,6 +971,19 @@ describe("the switch for the notebook background, at the start of a sync", () =>
 			expect(redraw(plugin)).toBe(on || undefined);
 		}
 	});
+
+	// A sync draws only what changed, so one run alone would forget the names of the notebooks it left alone.
+	it("keeps the names of the templates it could not draw from run to run, and gathers them anew when the switch moves", async () => {
+		const plugin = await pluginWith({ syncIndex: rows, notebookBackground: true, notebookBackgroundDrawn: true, undrawnTemplates: ["LS Lines medium"], licence: TRIAL });
+		await plugin.syncNow();
+		const { onUndrawnTemplate } = engine.syncDeps as { onUndrawnTemplate(template: string): void };
+		for (const template of ["Isometric", "LS Lines medium"]) onUndrawnTemplate(template);
+		expect(plugin.data.undrawnTemplates).toEqual(["Isometric", "LS Lines medium"]);
+
+		plugin.data.notebookBackground = false;
+		await plugin.syncNow();
+		expect(plugin.data.undrawnTemplates).toBeUndefined();
+	});
 });
 
 describe("the one-note run's own refusals and failures", () => {

@@ -297,6 +297,10 @@ describe("rasterizePage with what the page's template prints", () => {
 		expect(image.pixels.every((grey) => grey === 255)).toBe(true);
 	});
 
+	it("draws nothing of the lines, squares and dots of the tablet's own templates, which are there for the PDF", () => {
+		expect(rasterizePage({ ...WRITTEN, background: { ...FORM_PAGE.background!, pattern: true } }, { background: true })).toEqual(rasterizePage(WRITTEN));
+	});
+
 	it("keeps the ink black over a filled area, and the darker of two printed lines", () => {
 		const line = (grey: number): TemplateShape => ({ kind: "path", lines: [[{ x: 0, y: 650 }, { x: 100, y: 650 }]], width: 3, stroke: grey, fill: null });
 		const image = drawn({ kind: "path", lines: square(-450, 550, 100), width: 1, stroke: null, fill: 200 }, line(0), line(225));

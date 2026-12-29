@@ -14,8 +14,9 @@ function account(template: unknown = ROWS, files = [`${ID}.content`, `${ID}.temp
 		getEntries: vi.fn(async () => ({ entries: files.map((id) => ({ id, hash: `h-${id}`, type: 0 as const, subfiles: 0, size: 0 })) })),
 		getHash: vi.fn(async () => new TextEncoder().encode(typeof template === "string" ? template : JSON.stringify(template))),
 	};
-	const reader = backgroundReader({ raw } as unknown as Parameters<typeof backgroundReader>[0], ITEMS);
-	return { raw, read: (scene: RmPage, template: string | undefined, canvas = RM_1_2) => reader(scene, template, canvas) };
+	const onUndrawn = vi.fn();
+	const reader = backgroundReader({ raw } as unknown as Parameters<typeof backgroundReader>[0], ITEMS, onUndrawn);
+	return { raw, onUndrawn, read: (scene: RmPage, template: string | undefined, canvas = RM_1_2) => reader(scene, template, canvas) };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -49,9 +50,10 @@ describe("backgroundReader", () => {
 	});
 
 	// The tablet's own templates are in its firmware, and about one page in twelve names none.
-	it("asks the account nothing for a built-in template, or a page that names none", async () => {
-		const { raw, read } = account();
-		for (const template of ["Blank", "P Lines medium", undefined]) expect(await read(PAGE, template)).toBe(PAGE);
+	it("leaves a page alone that names no template or one it has no drawing of, and says the name of that one", async () => {
+		const { raw, read, onUndrawn } = account();
+		for (const template of ["Blank", "Isometric", "constructor", undefined]) expect(await read(PAGE, template)).toBe(PAGE);
+		expect(onUndrawn.mock.calls).toEqual([["Isometric"], ["constructor"]]);
 		expect(raw.getEntries).not.toHaveBeenCalled();
 	});
 

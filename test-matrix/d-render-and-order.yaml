@@ -355,3 +355,87 @@
       layer: vault
       file: src/settings-tab.test.ts
       test: "vault output > starts a sync when the notebook background is switched, on and off"
+
+    - id: D31.17
+      scenario: A page is on the tablet's own lines or margins, small, medium or large, on a 1404 or a 1620 pixel wide screen
+      expect: The lines and the margin are where the PDF from reMarkable's app has them, and the account is not asked
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > rules the lines and the margins where the tablet does, on either screen"
+
+    - id: D31.18
+      scenario: A page is on one of the tablet's own grids, on either screen
+      expect: The lines across and down are where the PDF from reMarkable's app has them
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > draws the squares where the tablet does, on either screen"
+
+    - id: D31.19
+      scenario: A page is on one of the tablet's own dot grids, on either screen
+      expect: The dots are where the PDF from reMarkable's app has them
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > draws the dots where the tablet does, on either screen"
+
+    - id: D31.20
+      scenario: A page is on the tablet's own Cornell template, on either screen
+      expect: The column, its 17 lines and the line above the summary are where the PDF from reMarkable's app has them
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > draws Cornell with its column, its 17 lines and the line above the summary"
+
+    - id: D31.21
+      scenario: A page is on the tablet's own checklist or day planner, on either screen
+      expect: Boxes, lines and words are where the PDF from reMarkable's app has them, and a reader for Actions is shown them
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > draws the checklist's boxes and the day's lines, and a reader is shown both"
+
+    - id: D31.22
+      scenario: A page is on one of the tablet's three week planners, on either screen
+      expect: The days are in the template's order, and the fields of the two-day week share the height of the screen
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > draws the week planners with their days in order, on either screen"
+
+    - id: D31.23
+      scenario: A page on one of the tablet's own templates was scrolled down
+      expect: Lines, squares, dots and boxes go on to the end of the page
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > goes on with lines, squares, dots and boxes to the end of a scrolled page"
+
+    - id: D31.28
+      scenario: A page on one of the tablet's own templates was widened by panning
+      expect: Lines, squares and dots reach both edges
+      layer: unit
+      file: src/builtin-templates.test.ts
+      test: "the tablet's own templates > covers a page widened by panning, whose sides are as far apart as the screen is high"
+
+    - id: D31.24
+      scenario: A page names a built-in template the plugin cannot draw, one it can, and the background is off
+      expect: Only the first is named to the caller, and only with the background on
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > names a template of the tablet's own that it cannot draw, but only when the PDF should show it"
+
+    - id: D31.25
+      scenario: A sync names a template that could not be drawn, after an earlier one named another; then the switch moves
+      expect: Both names are kept, each once; when the switch moves they are dropped, as every notebook is drawn again
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "the switch for the notebook background, at the start of a sync > keeps the names of the templates it could not draw from run to run, and gathers them anew when the switch moves"
+
+    - id: D31.26
+      scenario: The settings are opened with and without templates that could not be drawn
+      expect: The row of the switch names them, or says nothing of the kind
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "vault output > names the templates it could not draw under the switch for the notebook background, and nothing without one"
+
+    - id: D31.27
+      scenario: Diagnostics are copied with the background off, on, and on with templates that could not be drawn
+      expect: The line says off, on, or on with the names
+      layer: unit
+      file: src/diagnostics.test.ts
+      test: "buildDiagnostics > says whether notebook backgrounds were drawn, and names the templates that could not be"
