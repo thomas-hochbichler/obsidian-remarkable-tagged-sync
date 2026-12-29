@@ -96,7 +96,7 @@ async function repairQuarantine(executable: string): Promise<void> {
  * writing one line start after another as "- ". Not for the other reads, whose published accuracy was
  * measured without it.
  *
- * `withoutAt` for a second reading that must not write an @ after a space (`misread-at.ts`).
+ * `withoutAt` for a second reading that must not write an @ (`misread-at.ts`).
  *
  * Exported for its own test rather than exercised through a spawn: it is the one part of this file
  * that decides anything, and what it decides -- whether a context is pinned -- is the difference
@@ -119,7 +119,7 @@ export function pageArgs(paths: LocalModelPaths, imageFile: string, generation: 
 		"--seed",
 		SEED,
 		...(signs ? ["--presence-penalty", "1.5"] : []),
-		...(withoutAt ? ["--logit-bias", `${generation.spacedAtToken}-100`] : []),
+		...(withoutAt ? generation.atTokens.flatMap((token) => ["--logit-bias", `${token}-100`]) : []),
 		// Sizes the KV cache. Without it llama.cpp reads the model's own declared context, and a modern
 		// vision model declares one big enough to be ruinous: Qwen3-VL-8B peaks at 42.82 GB unpinned
 		// against 7.99 GB at 8192, for byte-identical output on all fifteen reference pages. One page is

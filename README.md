@@ -476,10 +476,11 @@ list that opens under its field. The default:
   sign without letters or digits, such as `@`, also counts glued to the next word and stays in the
   task: "@Ben send the slides".
 - **Write a name after `@` with a capital letter.** The managed model can take a small a for an @, so
-  it reads a page again when an @ stands before a small letter, and "• @anna" can lose its @.
+  it reads a page again when an @ stands before a small letter, and "@anna" can lose its @.
 - **The transcript shows your signs as drawn.** Markdown would make `# text` a heading, so the note
   writes a backslash before such a sign. You see it only while you edit the line.
 - **An X read as `x` or `×` counts as X**, so neither can have a row of its own beside X.
+- **A tick `✓` at the start of a line counts as a ticked box**, unless you give it a row of its own.
 - **A line without a sign in the table gives no task.** The plugin never guesses tasks from
   sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open

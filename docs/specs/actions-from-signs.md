@@ -308,12 +308,16 @@ them. So the measurement runs in two steps.
    with a second loop for an @, and often drops the letter after it ("agenda" became "@gnula"). On 74
    invented and composed pages it did so on six, and every @ before a small letter was such an a.
    Making the @ less likely lost a real "@Anna" before it lost the false ones. So the managed model
-   reads such a page a second time without being able to write an @ after a space, and only the
+   reads such a page a second time without being able to write an @, and only the
    doubtful words are replaced, each by the word at its place that now starts with an a. That gave
    the right word in seven of eight places, the user's two among them, and left every other line as
-   it was; the eighth keeps its @. An @ before a capital letter or at the start of a line is never doubted. The cost: a name
-   written small after a sign or a word ("• @anna") loses its @ when the second reading gives
-   "anna". Other readers were not measured and read once.
+   it was; the eighth keeps its @. An @ before a capital letter is never doubted. The start of a line
+   was left out at first, as an @ there may be a sign of the table. On 2026-12-29 a real checklist page
+   gave "@accounting till Friday" for "accounting till Friday", without its box and as a task with the
+   tag of @. So an @ before a small letter is doubted there too, and the corrected line starts with the
+   box or sign the second reading has. That gave the page all six tasks. The cost: a name written small
+   ("@anna") loses its @ when the second reading gives "anna". Other readers were not measured and read
+   once.
    A fifth run (2026-12-29) followed a real page on an installed meeting template, which gave no task:
    the printed checkboxes were not in the image. With the template drawn it gave all three. Then eight
    invented forms, each filled in twice with single lines of the invented handwriting, read with the
@@ -327,7 +331,8 @@ them. So the measurement runs in two steps.
    | form without boxes (2 pages) | no task | no task |
 
    With the template no line without a box became a task, and every line was read (108 of 108). One of the 54 had come back as
-   `[✓]`, which the plugin now takes for a ticked box. Two added sentences on boxes to the right of
+   `[✓]`, which the plugin now takes for a ticked box. A real checklist page later gave "✓ text" without
+   the box, so a tick at the start of a line counts as one too, unless it has a row of its own. Two added sentences on boxes to the right of
    their line changed nothing, so they were left out and the README names the limit. All forms carry
    one person's handwriting.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,

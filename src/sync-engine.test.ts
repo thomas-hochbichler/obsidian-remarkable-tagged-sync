@@ -9700,6 +9700,22 @@ describe("What a page's template prints is read for Actions (Pro)", () => {
 		expect(await deps.noteStore.read(NOTE)).toBe(note);
 	});
 
+	// A real checklist: the line beside a ticked printed box came back as "✓ cancel subscription", without the box.
+	it("takes a line that starts with a tick for a done task, as a ticked box, unless the tick has a row of its own", async () => {
+		const read = async (root: string, signTable: SignRow[]) => {
+			const deps = { ...baseDeps(onTemplate(root), { sync: "Target" }), ocrBackend: scriptedPageBackend(["- [ ] Milch\n✓ Abo\n✔ Brot", "Nur Text"]), actions: actionsWith(true, { signTable }) };
+			await runSync(deps, EMPTY_SYNC_INDEX);
+			return (await deps.noteStore.read(NOTE))!;
+		};
+		const note = await read("root-form-f", [...DEFAULT_SIGN_TABLE]);
+		expect(note).toContain("☐ Milch\n✓ Abo\n✔ Brot");
+		expect(note).toContain(`- [ ] Milch ${LINK}\n- [x] Abo ${LINK}\n- [x] Brot ${LINK}\n<!-- tagged-sync:actions-end -->`);
+
+		const own = await read("root-form-g", [...DEFAULT_SIGN_TABLE, { sign: "✓", kind: "open", tag: "#check" }]);
+		expect(own).toContain(`- [ ] Abo ${LINK} #check\n`);
+		expect(own).toContain(`- [x] Brot ${LINK}\n`);
+	});
+
 	// The sentences about forms are no part of what a sync records, or every vault would be told that its
 	// pages were read with an earlier sign table.
 	it("names no page as read with an earlier sign table, neither for the template nor for the two box rows", async () => {

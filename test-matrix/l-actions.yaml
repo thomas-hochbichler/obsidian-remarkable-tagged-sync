@@ -174,7 +174,7 @@
       test: "withoutCrossedDots > passes over a stroke without points"
 
     - id: L2.19
-      scenario: "The managed model reads \"send the @gnula to Nora\" and \"test new @action feature\" beside \"@Anna Angebot\", and \"agenda\" and \"action\" when it cannot write an @ after a space"
+      scenario: "The managed model reads \"send the @gnula to Nora\" and \"test new @action feature\" beside \"@Anna Angebot\", and \"agenda\" and \"action\" when it cannot write an @"
       expect: "It is run a second time on the same image and prompt, without the @; \"agenda\" and \"action\" replace the two doubtful words and every other word stays from the first reading, \"@Anna\" too"
       layer: unit
       file: src/local-ocr-backend.test.ts
@@ -188,11 +188,11 @@
       test: "LocalOcrBackend > keeps an @ the second reading gives no a for, or cannot be laid beside"
 
     - id: L2.21
-      scenario: "A page holds \"@anna:\" at the start of a line, \"ask @Ben\", an indented \"@lena\" and a mail address"
+      scenario: "A page holds \"@Anna:\" at the start of a line, \"ask @Ben\", \"@ lena\" and a mail address"
       expect: None is doubted, so the page is read once
       layer: unit
       file: src/local-ocr-backend.test.ts
-      test: "LocalOcrBackend > reads a page once when its @ stands before a name, at the start of a line or inside a word"
+      test: "LocalOcrBackend > reads a page once when its @ stands before a capital letter, alone or inside a word"
 
     - id: L2.22
       scenario: The second reading of a page fails
@@ -202,7 +202,7 @@
       test: "LocalOcrBackend > keeps the first reading when the second fails"
 
     - id: L2.23
-      scenario: A managed model that names no token for an @ after a space reads "test @action"
+      scenario: A managed model that names no token for an @ reads "test @action"
       expect: The page is read once and stays as read, because the misreading was measured on the 8B only
       layer: unit
       file: src/local-ocr-backend.test.ts
@@ -210,10 +210,10 @@
 
     - id: L2.24
       scenario: The managed model is run with and without the @ ruled out
-      expect: "`--logit-bias 569-100` is passed only when asked for, so the accuracy on the model card stands"
+      expect: "`--logit-bias` with each of the model's two tokens for an @ is passed only when asked for, so the accuracy on the model card stands"
       layer: unit
       file: src/local-ocr-backend.test.ts
-      test: "pageArgs > rules out an @ after a space only when asked to, with the generation's own token"
+      test: "pageArgs > rules out an @ only when asked to, with the generation's own tokens"
 
     - id: L2.25
       scenario: Six letters with a cross of 240 pixels over them, as a word crossed out
@@ -228,6 +228,13 @@
       layer: unit
       file: src/crossed-dots.test.ts
       test: "withoutCrossedDots > keeps a letter under a cross of a sign's size"
+
+    - id: L2.27
+      scenario: "The managed model reads \"@accounting till Friday\" at the start of a line, and \"- [ ] accounting till Friday\" when it cannot write an @; other lines have the box in the first reading alone, or \"@ben:\" that the second reads as \"ben:\""
+      expect: "The word is corrected and the line starts with the box of either reading, so it is the open task it was drawn as; \"@ben:\" stays"
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > corrects an @ at the start of a line too, with the box or sign the second reading sees before it"
 
 - feature: L3
   name: The Actions block in a page note
@@ -1659,6 +1666,13 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "What a page's template prints is read for Actions (Pro) > takes a box read as [✓] for a ticked one, and leaves boxes with nothing beside them out of the note, now and at the next sync"
+
+    - id: L11.37
+      scenario: "The reader writes the line beside a ticked box as \"✓ Abo\" or \"✔ Brot\", without the box; then with a row of the user's own for ✓"
+      expect: "Both are done tasks and the transcript shows them as read. With the row, \"✓ Abo\" gets that row's kind and tag, and \"✔ Brot\" stays done"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > takes a line that starts with a tick for a done task, as a ticked box, unless the tick has a row of its own"
 
 - feature: L12
   name: A task takes the printed heading it stands under as its tag

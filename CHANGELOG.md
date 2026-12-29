@@ -58,6 +58,11 @@ workflow publishes the section as the GitHub release body. See
 - **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
   a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
   first saw the page.
+- **The managed Qwen3-VL-8B model could still read a small a at the start of a line as an @.** "accounting"
+  became "@accounting", and with a row for @ in your sign table a task with that row's tag. Such a line is
+  now read a second time too. Write a name after @ with a capital letter: "@anna" can lose its @.
+- **A line that starts with a tick (✓) is a done task now**, as one with a ticked box, while the ticked box is
+  in your sign table. The model sometimes leaves out the box around a tick, and the task was missing.
 
 ## [1.13.0] - 2026-12-29
 

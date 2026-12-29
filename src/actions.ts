@@ -99,6 +99,12 @@ export function isDefaultWithoutBoxes(table: readonly SignRow[]): boolean {
  */
 const READINGS: Readonly<Record<string, readonly string[]>> = { X: ["x", "×"] };
 
+/**
+ * What a model may write for a ticked box when it leaves the box out. Not among the {@link READINGS}: a
+ * user may have a row for a tick beside the one for the box, and that row then counts.
+ */
+const TICKS: readonly string[] = ["✓", "✔"];
+
 /** Whether one of two signs is what a model may write for the other, so two rows could not be told apart. */
 const readAlike = (a: string, b: string): boolean => READINGS[a]?.includes(b) === true || READINGS[b]?.includes(a) === true;
 
@@ -241,7 +247,7 @@ export function signTag(typed: string): string | null {
 	return tag.startsWith("#") ? tag : `#${tag}`;
 }
 
-/** A sign as a line may start with it: the row's own, or what a model writes for it (`READINGS`). */
+/** A sign as a line may start with it: the row's own, or what a model writes for it (`READINGS`, `TICKS`). */
 interface SignForm {
 	readonly row: SignRow;
 	readonly sign: string;
@@ -249,8 +255,9 @@ interface SignForm {
 
 /** Every form of every sign of the table, the longest first and in table order among equals: "!!" is tried before "!". */
 function signForms(table: readonly SignRow[]): SignForm[] {
+	const ticks = TICKS.filter((tick) => !table.some(({ sign }) => sign === tick));
 	return table
-		.flatMap((row) => [row.sign, ...(READINGS[row.sign] ?? [])].map((sign) => ({ row, sign })))
+		.flatMap((row) => [row.sign, ...(READINGS[row.sign] ?? []), ...(row.sign === TICKED_BOX ? ticks : [])].map((sign) => ({ row, sign })))
 		.sort((a, b) => [...b.sign].length - [...a.sign].length);
 }
 
