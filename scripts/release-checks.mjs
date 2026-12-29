@@ -458,7 +458,7 @@ function coverageRatchet(write) {
 //
 // The colours are cosmetic and are deliberately NOT the numbers of any gate, because no gate has a
 // number -- see the ratchet above. The badge reports; it never blocks. Nothing in this repo may
-// read it back.
+// read it back. The files are not tracked here: ci.yml pushes them to the `badges` branch.
 
 const BADGE_COLOURS = [
 	[90, "brightgreen"],
@@ -470,7 +470,6 @@ const BADGE_COLOURS = [
 
 function coverageBadges() {
 	const { total } = coverageFacts();
-	let changed = false;
 
 	for (const metric of ["lines", "branches"]) {
 		const pct = total[metric].pct;
@@ -481,24 +480,9 @@ function coverageBadges() {
 			color: BADGE_COLOURS.find(([min]) => pct >= min)?.[1] ?? "red",
 		};
 		const path = `.coverage-badge-${metric}.json`;
-		const next = `${JSON.stringify(badge, null, "\t")}\n`;
-		let prev = "";
-		try {
-			prev = readFileSync(path, "utf8");
-		} catch {
-			// First run. Falls through to a write, which is what should happen.
-		}
-		if (prev !== next) {
-			writeFileSync(path, next);
-			changed = true;
-		}
-		console.log(`  ${path}: ${badge.message} ${badge.color}${prev === next ? " (unchanged)" : ""}`);
+		writeFileSync(path, `${JSON.stringify(badge, null, "\t")}\n`);
+		console.log(`  ${path}: ${badge.message} ${badge.color}`);
 	}
-
-	// Read by the workflow, which commits only when this says something moved -- otherwise every
-	// push to `main` would produce a badge commit saying the same number.
-	console.log(`badges-changed=${changed}`);
-	if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`, { flag: "a" });
 }
 
 // --- disabled tests ---------------------------------------------------------------------------

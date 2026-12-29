@@ -1,6 +1,8 @@
 node_modules/
 main.js
 coverage/
+# Written by CI and pushed to the `badges` branch, never to `main` -- see `coverage-badges` in ci.yml.
+.coverage-badge-*.json
 *.js.map
 data.json
 # The frozen legacy state IS a committed data.json -- the sync index the upgrade test replays.
