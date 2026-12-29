@@ -4815,22 +4815,69 @@ describe("reTranscribeAll", () => {
 		expect(await noteStore.read(notePath)).toBe(before);
 	});
 
-	it("checkpoints each refreshed block hash, so an interruption cannot freeze the notes it already rewrote", async () => {
-		function twoDocs(rootHash: string, hashSuffix: string) {
-			return fakeApi({
-				rootHash,
-				entries: [
-					documentEntry({ id: "doc-1", hash: `hash-1${hashSuffix}`, visibleName: "First", tags: [{ name: "sync", timestamp: 0 }] }),
-					documentEntry({ id: "doc-2", hash: `hash-2${hashSuffix}`, visibleName: "Second", tags: [{ name: "sync", timestamp: 0 }] }),
-				],
-				contentById: {
-					"doc-1": documentContent({ cPages: cPages(["page-a"]) }),
-					"doc-2": documentContent({ cPages: cPages(["page-b"]) }),
-				},
-				pageHashesByDoc: { "doc-1": { "page-a": "hash-a" }, "doc-2": { "page-b": "hash-b" } },
-			});
-		}
+	function twoDocs(rootHash: string, hashSuffix: string) {
+		return fakeApi({
+			rootHash,
+			entries: [
+				documentEntry({ id: "doc-1", hash: `hash-1${hashSuffix}`, visibleName: "First", tags: [{ name: "sync", timestamp: 0 }] }),
+				documentEntry({ id: "doc-2", hash: `hash-2${hashSuffix}`, visibleName: "Second", tags: [{ name: "sync", timestamp: 0 }] }),
+			],
+			contentById: {
+				"doc-1": documentContent({ cPages: cPages(["page-a"]) }),
+				"doc-2": documentContent({ cPages: cPages(["page-b"]) }),
+			},
+			pageHashesByDoc: { "doc-1": { "page-a": "hash-a" }, "doc-2": { "page-b": "hash-b" } },
+		});
+	}
 
+	// The content is asked for twice: once to count the pages, once by the run itself.
+	it.each([
+		["while the pages are counted", 0],
+		["once the run reaches it", 1],
+	])("leaves a document it cannot read %s as it was, and still refreshes the next", async (_when, goodAnswers) => {
+		const noteStore = fakeNoteStore();
+		const synced = await runSync({ ...baseDeps(twoDocs("root-1", ""), { sync: "Target" }), noteStore, ocrBackend: perPageOcrBackend("old") }, EMPTY_SYNC_INDEX);
+		const first = await noteStore.read("Target/First.md");
+		const api = twoDocs("root-1", "");
+		const healthy = twoDocs("root-1", "");
+		let asked = 0;
+		api.getContent.mockImplementation(async (ref: ItemRef) => {
+			if (ref.id === "doc-1" && asked++ >= goodAnswers) throw new Error("reMarkable is not answering");
+			return healthy.getContent(ref) as unknown;
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+		const result = await reTranscribeAll({ api, noteStore, attachmentStore: fakeAttachmentStore(), now: () => NOW, ocrBackend: perPageOcrBackend("fresh") }, synced.index);
+
+		expect(result).toMatchObject({ updated: 1, stopped: false });
+		expect(await noteStore.read("Target/First.md")).toBe(first);
+		expect(await noteStore.read("Target/Second.md")).toContain("fresh");
+		expect(asked).toBe(goodAnswers + 1);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to read "First"'), expect.any(Error));
+		warn.mockRestore();
+	});
+
+	// "Hands back the block hashes" below stops before the first page, where there are none yet.
+	it("keeps the note it finished when stopped before the next, and that note is not read as a hand edit", async () => {
+		const noteStore = fakeNoteStore();
+		const synced = await runSync({ ...baseDeps(twoDocs("root-1", ""), { sync: "Target" }), noteStore, ocrBackend: perPageOcrBackend("old") }, EMPTY_SYNC_INDEX);
+		const second = await noteStore.read("Target/Second.md");
+		const backend = perPageOcrBackend("fresh");
+		const recognize = backend.recognize as ReturnType<typeof vi.fn>;
+
+		const stopped = await reTranscribeAll(
+			{ api: twoDocs("root-1", ""), noteStore, attachmentStore: fakeAttachmentStore(), now: () => NOW, ocrBackend: backend, shouldStop: () => recognize.mock.calls.length > 0 },
+			synced.index,
+		);
+
+		expect(stopped).toMatchObject({ updated: 1, stopped: true });
+		expect(await noteStore.read("Target/First.md")).toContain("fresh");
+		expect(await noteStore.read("Target/Second.md")).toBe(second);
+		const after = await runSync({ ...baseDeps(twoDocs("root-2", "b"), { sync: "Target" }), noteStore }, stopped.index);
+		expect(after.editedNotesSkipped).toBe(0);
+	});
+
+	it("checkpoints each refreshed block hash, so an interruption cannot freeze the notes it already rewrote", async () => {
 		const noteStore = fakeNoteStore();
 		const synced = await runSync({ ...baseDeps(twoDocs("root-1", ""), { sync: "Target" }), noteStore }, EMPTY_SYNC_INDEX);
 

@@ -491,6 +491,104 @@ describe("the tools it refuses to use", () => {
 	});
 });
 
+// `local-register.test.ts` drives the card's buttons and replaces every function below with a recorder,
+// so which files a button really deletes, and whether the size on its label is theirs, ran nowhere.
+describe("what the card's delete buttons do on disk", () => {
+	/** The layout on a real disk: every model in a directory of its own under `models/`, one engine beside them. */
+	function installedIn(directory: string): LocalModelPaths {
+		const modelDir = path.join(directory, "models", "current");
+		const paths = {
+			...pathsIn(directory),
+			modelDir,
+			modelFile: path.join(modelDir, "model.gguf"),
+			mmprojFile: path.join(modelDir, "mmproj.gguf"),
+			modelPart: path.join(modelDir, "model.gguf.part"),
+			mmprojPart: path.join(modelDir, "mmproj.gguf.part"),
+		};
+		fs.mkdirSync(modelDir, { recursive: true });
+		fs.mkdirSync(paths.runtimeDir);
+		fs.writeFileSync(paths.runtimeExecutable, "engine");
+		return paths;
+	}
+
+	/** Another model beside the one on the card. */
+	function neighbour(directory: string): string {
+		const file = path.join(directory, "models", "other", "model.gguf");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, "other model");
+		return file;
+	}
+
+	it("removes the model and the engine, names the bytes it freed, and leaves another model alone", async () => {
+		const { removeLocalModel } = await import("./local-model-fetch");
+		const paths = installedIn(root);
+		const other = neighbour(root);
+		fs.writeFileSync(paths.modelFile, MODEL_BODY);
+		fs.writeFileSync(paths.mmprojFile, MMPROJ_BODY);
+
+		expect(removeLocalModel(paths)).toBe(MODEL_BODY.length + MMPROJ_BODY.length);
+
+		expect(fs.existsSync(paths.modelDir)).toBe(false);
+		expect(fs.existsSync(paths.runtimeDir)).toBe(false);
+		expect(fs.existsSync(other)).toBe(true);
+		// The file manager may have been quicker: nothing left is nothing freed, not an error.
+		expect(removeLocalModel(paths)).toBe(0);
+	});
+
+	it("discards exactly the bytes the button named, finished file included, and keeps the engine", async () => {
+		const { discardPartialDownload, partialBytes } = await import("./local-model-fetch");
+		const paths = installedIn(root);
+		const other = neighbour(root);
+		fs.writeFileSync(paths.modelFile, MODEL_BODY);
+		fs.writeFileSync(paths.mmprojPart, MMPROJ_BODY.subarray(0, 4));
+		expect(partialBytes(paths)).toBe(MODEL_BODY.length + 4);
+
+		discardPartialDownload(paths);
+
+		expect(partialBytes(paths)).toBe(0);
+		expect(fs.readdirSync(paths.modelDir)).toEqual([]);
+		expect(fs.existsSync(paths.runtimeExecutable)).toBe(true);
+		expect(fs.existsSync(other)).toBe(true);
+	});
+
+	it("removes the one model directory it is given, not the model in use or the engine", async () => {
+		const { removeModelDirectory } = await import("./local-model-runtime");
+		const paths = installedIn(root);
+		const other = neighbour(root);
+		fs.writeFileSync(paths.modelFile, MODEL_BODY);
+
+		removeModelDirectory(paths, "other");
+
+		expect(fs.existsSync(path.dirname(other))).toBe(false);
+		expect(fs.existsSync(paths.modelFile)).toBe(true);
+		expect(fs.existsSync(paths.runtimeExecutable)).toBe(true);
+	});
+});
+
+describe("how far a download in another vault has got", () => {
+	it("adds up finished files and parts, and never says 100 while one is still a part", async () => {
+		const { foreignDownloadPercent } = await import("./local-model-fetch");
+		const { MODEL_GENERATIONS } = await import("./local-model-artefacts");
+		const paths = pathsIn(root);
+		const percent = () => foreignDownloadPercent(paths, "darwin", MODEL_GENERATIONS[0]);
+		fs.mkdirSync(paths.modelDir);
+		expect(percent()).toBeNull();
+
+		// 15 of the 62 bytes the engine and the two model files add up to.
+		fs.writeFileSync(paths.modelPart, MODEL_BODY.subarray(0, 15));
+		expect(percent()).toBe(24);
+
+		fs.renameSync(paths.modelPart, paths.modelFile);
+		fs.writeFileSync(paths.modelFile, MODEL_BODY);
+		fs.writeFileSync(paths.mmprojPart, "");
+		expect(percent()).toBe(Math.floor((MODEL_BODY.length / 62) * 100));
+
+		// A part longer than the file it becomes: the other vault may be fetching a newer build's model.
+		fs.writeFileSync(paths.mmprojPart, Buffer.alloc(100));
+		expect(percent()).toBe(99);
+	});
+});
+
 // Not a test of the plugin: a guard on the fixture above. `execFileSync` proves the system tar this
 // file fakes is actually there, so a machine without it fails loudly here rather than passing every
 // test above while the real download could never unpack.

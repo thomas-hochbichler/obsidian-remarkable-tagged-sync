@@ -394,6 +394,20 @@
       file: src/settings-tab.test.ts
       test: "the Tagged Sync Pro section > sends Buy and Manage devices to the two links they are for"
 
+    - id: I4.2
+      scenario: Deactivate this vault is pressed, and Polar answers
+      expect: This vault's slot is freed, the key is gone from the saved data, the trial's start is kept, and the section re-draws without the button
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > gives the licence up on Deactivate, and re-draws as free, when Polar frees the slot"
+
+    - id: I4.3
+      scenario: Deactivate this vault is pressed, and Polar cannot be reached
+      expect: The key still goes from this computer, whose owner asked for that. The slot is freed in the customer portal
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > gives the licence up on Deactivate, and re-draws as free, when Polar cannot be reached"
+
 - feature: I6
   name: Licence status sentence -- on the row the user reads
   code: src/settings-tab.ts
