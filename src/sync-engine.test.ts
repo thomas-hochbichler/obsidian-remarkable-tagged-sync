@@ -8028,6 +8028,68 @@ describe("Due dates under Actions (Pro, Actions spec ticket 07)", () => {
 		]);
 	});
 
+	// The tablet's own checklist prints "Deadline" at its top. A date beside that word is the due date of
+	// every task on that page that names no day itself. An event does not move to it, a date that cannot be
+	// read stays without one, and the next page has a deadline of its own or none.
+	it("gives the deadline at the top of a page to its tasks without date words, and to no event", async () => {
+		const page = ["Deadline 30/12.", "", "☐ read the book", "☑ play a game", "☐ call Ben by 5 January", "☐ pay the bill bis 31.2.", "☐ tidy up someday", "○ Demo for team"].join("\n");
+		const deps = depsFor("root-deadline-a", [page, "☐ watch TV"]);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual([
+			`- [ ] read the book ${link(1)} 📅 2026-12-30`,
+			`- [x] play a game ${link(1)} 📅 2026-12-30`,
+			`- [ ] call Ben by 5 January ${link(1)} 📅 2027-01-05`,
+			`- [ ] pay the bill bis 31.2. ${link(1)}`,
+			`- [ ] tidy up someday ${link(1)}`,
+			`- [ ] Demo for team ${link(1)} #event`,
+			`- [ ] watch TV ${link(2)}`,
+		]);
+	});
+
+	// "Deadline 30.12." is no day the page was written on: "tomorrow" still counts from the page's own
+	// date, or from the day it was first seen (Sunday 27 December 2026).
+	it("does not take the deadline at the top of a page for the day it was written", async () => {
+		const deps = depsFor("root-deadline-b", ["Deadline: 15.1.\n☐ order wood tomorrow\n☐ paint", "Fr 8.1.2027\nDeadline 20.1.\n☐ order wood tomorrow\n☐ paint"]);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps)).toEqual([
+			`- [ ] order wood tomorrow ${link(1)} 📅 2026-12-28`,
+			`- [ ] paint ${link(1)} 📅 2027-01-15`,
+			`- [ ] order wood tomorrow ${link(2)} 📅 2027-01-09`,
+			`- [ ] paint ${link(2)} 📅 2027-01-20`,
+		]);
+	});
+
+	// The word has to start the line and only a date may follow it, before the first signed line.
+	it("reads a deadline in English and German, and none from a sentence, an empty field or a line below a task", async () => {
+		const deadlines: [string, string | null][] = [
+			["Deadline 30/12", "2026-12-30"],
+			["**Deadline:** Fr 8.1.", "2027-01-08"],
+			["DEADLINE - January 5th, 2027", "2027-01-05"],
+			["Deadline Friday", "2027-01-01"],
+			["Due date: 2027-01-05", "2027-01-05"],
+			["Due by 5 January", "2027-01-05"],
+			["Fällig am 5.1.", "2027-01-05"],
+			["Frist: 5. Januar", "2027-01-05"],
+			["Abgabe bis 5.1.", "2027-01-05"],
+			["Deadline", null],
+			["Deadline 31.2.", null],
+			["Deadline for the report 5.1.", null],
+			["Due diligence 5.1.", null],
+			["The deadline 5.1.", null],
+			["☐ call Ben\nDeadline 5.1.", null],
+		];
+		const pages = Object.fromEntries(deadlines.map((_, at) => [`p${at}`, `h${at}`]));
+		const deps = { ...depsFor("root-deadline-c", deadlines.map(([top]) => `${top}\n☐ paint`)), api: notebook("root-deadline-c", "hash-1", pages) };
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect((await taskLines(deps)).filter((line) => line.includes("paint"))).toEqual(deadlines.map(([, due], at) => `- [ ] paint ${link(at + 1)}${due === null ? "" : ` 📅 ${due}`}`));
+	});
+
 	// A date without a year takes the first such day on or after the page's date, the page's own day
 	// included, unless it lies up to 31 days before it: a day just past is a task written overdue. A day
 	// that does not exist and a line without date words get none: no invented deadline.

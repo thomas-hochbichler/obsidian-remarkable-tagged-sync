@@ -786,6 +786,27 @@
       file: src/sync-engine.test.ts
       test: "Faults the review of the Actions pull request found (#305) > gives 29 February the next leap year's date when it lies ahead"
 
+    - id: L7.25
+      scenario: "A page starts with \"Deadline 30/12.\" above an open and a ticked box without a date, \"by 5 January\", \"bis 31.2.\", \"someday\" and an event; the next page has a box and no deadline"
+      expect: "The two boxes without a date are due 2026-12-30 and \"by 5 January\" keeps its own day; the day that does not exist, \"someday\", the event and the next page's box get no due date"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > gives the deadline at the top of a page to its tasks without date words, and to no event"
+
+    - id: L7.26
+      scenario: "A page starts with \"Deadline: 15.1.\", another with \"Fr 8.1.2027\" and \"Deadline 20.1.\"; both hold a task with \"tomorrow\" and one without a date"
+      expect: "\"tomorrow\" counts from the day the first page was seen (2026-12-28) and from the second page's own date (2027-01-09), never from the deadline; the tasks without a date are due on the deadlines"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > does not take the deadline at the top of a page for the day it was written"
+
+    - id: L7.27
+      scenario: "Pages start with Deadline, Due, Due date, Fällig, Frist or Abgabe and a date in different forms; others with the word alone, a day that does not exist, more words than a date, or have the line below the first task"
+      expect: The first give their task the day written, the others give it no due date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Due dates under Actions (Pro, Actions spec ticket 07) > reads a deadline in English and German, and none from a sentence, an empty field or a line below a task"
+
 - feature: L8
   name: Which readers can do Actions, and when Actions stops for a note
   code: src/actions.ts

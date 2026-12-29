@@ -22,6 +22,10 @@ workflow publishes the section as the GitHub release body. See
   provider together with the page. A page already in your vault changes when it is read again: open its
   note and run *Re-transcribe this note*. See
   [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).
+- **A deadline for the whole page (Pro).** Write "Deadline 30/12" above the tasks, or fill in that field on
+  the tablet's checklist, and every task on the page without a date of its own is due that day. Events
+  are left out. See
+  [Due dates](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#due-dates).
 - **Notebook background (Pro): your template in the synced PDF.** Switch it on under *Vault output*, and
   the PDF of a notebook shows the lines, boxes and headings of the page's template under your
   handwriting. This works for templates from Methods, for your own, and for the tablet's own lines,
@@ -35,6 +39,12 @@ workflow publishes the section as the GitHub release body. See
 - **The sign table starts with an empty and a ticked box too**, as an open and a done task. If you never
   changed the table, the two rows are added once. A table of your own stays as it is; add the boxes from
   the list under a sign's field.
+
+### Fixed
+
+- **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
+  a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
+  first saw the page.
 
 ## [1.13.0] - 2026-12-29
 

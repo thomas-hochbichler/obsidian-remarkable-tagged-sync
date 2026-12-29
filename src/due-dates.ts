@@ -2,7 +2,8 @@
 //
 // Spec: `docs/specs/actions-from-signs.md`. Code over the item's own words, never a model call: the
 // words stay in the item text, so a date read wrong is seen next to the words it came from. A line
-// without date words gets no due date -- the plugin never invents a deadline.
+// without date words gets the deadline written on its page, else no due date -- the plugin never invents
+// a deadline.
 //
 // The word tables are the Intelligence Engine's (`src/intelligence/dates.ts` on its branch), read and
 // ported rather than merged. That module read words a model had copied out; this one reads whole task
@@ -335,22 +336,58 @@ function relative(written: string, anchor: Date): Date | null | undefined {
 }
 
 /**
- * The due date of a task line, as `YYYY-MM-DD`, or null.
+ * The due date of a task line, as `YYYY-MM-DD`; null when its date words name no day ("31.2.",
+ * "someday"), undefined when it holds none.
  *
  * `anchor` is the day relative words count from: the date at the top of the page, else the day the
  * plugin first saw it; null for a page that has neither, which then gets no due date from relative
  * words. An absolute date resolves without one: its year counts from `yearFrom` instead, a day that
  * stays the same on every rewrite of the page.
  */
-export function dueDate(text: string, anchor: Date | null, yearFrom: Date, order: DateOrder): string | null {
+export function dueDate(text: string, anchor: Date | null, yearFrom: Date, order: DateOrder): string | null | undefined {
 	const from = anchor ?? yearFrom;
 	// From the year before, for a task long overdue, to ten years ahead.
 	const years: Years = [from.getUTCFullYear() - 1, from.getUTCFullYear() + 10];
 	const date = absolute(searched(text), (month, day) => dueWithoutYear(month, day, from), years, order);
 	if (date !== undefined) return date === null ? null : isoDay(date);
-	if (anchor === null) return null;
-	const day = relative(text, anchor);
-	return day ? isoDay(day) : null;
+	const day = relative(text, from);
+	if (day === undefined) return undefined;
+	return day === null || anchor === null ? null : isoDay(day);
+}
+
+// The word a page's deadline stands behind, at the start of its line: what a template prints or a writer
+// puts there. The rest of the line is the date.
+const DEADLINE = /^[\s*_#]*(?:deadline|due(?:\s+date)?|fällig|frist|abgabe)(?!\p{L})[\s*_:–-]*(.+)$/iu;
+// Every word a date is written with. Any other word makes the line a sentence: "Deadline for the report 5.1.".
+const DATE_VOCABULARY = new Set(
+	[
+		...DATE_LEAD.split("|"),
+		...DATE_WORDS.flatMap((words) => [...words.weekdays.flat(), ...words.months.flat(), ...words.units.flatMap((unit) => unit.words), ...Object.keys(words.numbers)]),
+		...(["today", "tomorrow", "dayAfterTomorrow", "thisWeek", "nextWeek", "endOfMonth", "nextMonth"] as const).flatMap(phrases),
+		"in within innerhalb st nd rd th uhr h",
+	].flatMap((phrase) => phrase.split(" ")),
+);
+
+/** The date words of a line that gives a deadline, such as "Deadline 30/12", or null for any other line. */
+function deadlineWords(line: string): string | null {
+	const words = DEADLINE.exec(line)?.[1];
+	if (words === undefined) return null;
+	return (words.toLowerCase().match(/\p{L}+/gu) ?? []).every((word) => DATE_VOCABULARY.has(word)) ? words : null;
+}
+
+/**
+ * The deadline written on a page for all its tasks, as `YYYY-MM-DD`, or null: the first line before any
+ * signed line that holds a word such as "Deadline" and a date, and nothing else. `anchor` and `yearFrom`
+ * as for {@link dueDate}.
+ */
+export function pageDeadline(lines: readonly string[], signed: (line: string) => boolean, anchor: Date | null, yearFrom: Date, order: DateOrder): string | null {
+	for (const line of lines) {
+		if (signed(line)) return null;
+		const words = deadlineWords(line);
+		// "by" leads the date, so "30/12" and "30.12" count as they do after that word on a task line.
+		if (words !== null) return dueDate(`by ${words}`, anchor, yearFrom, order) ?? null;
+	}
+	return null;
 }
 
 /** How many lines at the top of a page may hold its date, before the first signed line. */
@@ -360,12 +397,13 @@ const FIRST_PAGES = 2017;
 
 /**
  * The date written at the top of a page: the first absolute date on its first non-empty lines before
- * any signed line, or null. `seen` gives a date written without a year its year.
+ * any signed line, or null. `seen` gives a date written without a year its year. The page's deadline
+ * ({@link pageDeadline}) is no day it was written on.
  */
 export function writtenDate(lines: readonly string[], signed: (line: string) => boolean, seen: Date, order: DateOrder): Date | null {
 	let read = 0;
 	for (const line of lines) {
-		if (line.trim() === "") continue;
+		if (line.trim() === "" || deadlineWords(line) !== null) continue;
 		if (signed(line) || read === TOP_LINES) return null;
 		read++;
 		const date = absolute(searched(line), (month, day) => writtenBefore(month, day, seen), [FIRST_PAGES, seen.getUTCFullYear() + 1], order);
