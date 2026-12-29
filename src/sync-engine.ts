@@ -56,6 +56,7 @@ import {
 	withPlainSigns,
 } from "./actions";
 import { transcriptionPrompt } from "./llm-transcript";
+import { backgroundReader, type BackgroundReader } from "./page-background";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
 import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
 import { readEpubBook, type EpubBook } from "./epub-text";
@@ -696,6 +697,8 @@ interface DocPageRef {
 	 * page whole instead of hunting margin notes on it (F21), and gives it no page number.
 	 */
 	appended: boolean;
+	/** The template the page names, as the tablet writes it; absent on about one page in twelve. */
+	template?: string;
 }
 
 /**
@@ -730,7 +733,7 @@ function orderedPages(doc: DocumentContent | LegacyDocumentContent, liveIds: Rea
 				// against source page 9 printed that page of the book under the reader's handwriting --
 				// a page they never wrote on, which sits in a note of its own. Measured on the device.
 				const appended = pdfBacked && page.redir === undefined;
-				return { id: page.id, sourceIndex: appended ? NO_SOURCE_PAGE : (page.redir?.value ?? i), appended };
+				return { id: page.id, sourceIndex: appended ? NO_SOURCE_PAGE : (page.redir?.value ?? i), appended, template: page.template?.value };
 			});
 	}
 	const pages = Array.isArray(doc.pages) ? doc.pages : [];
@@ -785,11 +788,14 @@ export function contentPageOrder(doc: DocumentContent | LegacyDocumentContent): 
 	return orderedPages(doc, new Set(), pdfBacked).map((page) => page.id);
 }
 
-/** Renders one handwritten page, or a blank page when it has no `.rm` file yet (`pageHash` undefined) -- a real, still-live page the user simply never drew on. */
-async function renderPage(api: SyncApi, docId: string, pageId: string, pageHash: string | undefined): Promise<RmPage> {
+/**
+ * Renders one handwritten page, or a blank page when it has no `.rm` file yet (`pageHash` undefined) -- a real, still-live page the user simply never drew on.
+ * `readBackground` is set for a run that reads for Actions, the one reader that is shown a page's template.
+ */
+async function renderPage(api: SyncApi, docId: string, page: DocPageRef, pageHash: string | undefined, readBackground: BackgroundReader | undefined): Promise<RmPage> {
 	if (pageHash === undefined) return { formatVersion: 6, layers: [] };
-	const bytes = await api.raw.getHash({ id: `${docId}/${pageId}.rm`, hash: pageHash });
-	return parseRmV6(bytes);
+	const scene = parseRmV6(await api.raw.getHash({ id: `${docId}/${page.id}.rm`, hash: pageHash }));
+	return readBackground === undefined ? scene : readBackground(scene, page.template);
 }
 
 /**
@@ -2766,6 +2772,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 
 	const entries = await api.listItems();
 	const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+	const readBackground = actionsReading(deps.actions, ocrBackend, false).settings === null ? undefined : backgroundReader(api, entries);
 	// A trashed document is not a document any more: it still enumerates (the tombstone only comes
 	// with the next cloud sync) and its own tags and page tags are still in its `.content`, so
 	// without this it would keep writing notes -- and the orphan sweep below would keep it alive.
@@ -3091,7 +3098,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 						place: places.get(docPages[i].id),
 					}));
 				} else {
-					const scenes = await Promise.all(pageOrder.map((pageId) => renderPage(api, entry.id, pageId, pageHashes.get(pageId))));
+					const scenes = await Promise.all(docPages.map((page) => renderPage(api, entry.id, page, pageHashes.get(page.id), readBackground)));
 					ocrPages = notebookOcrPages(scenes, pageOrder);
 					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles)); // throws on an empty notebook -- surfaced, not written as a blank note
 					sawScreen(entry, scenes);
@@ -3259,7 +3266,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 						place: places.get(unit.pageId),
 					}));
 				} else {
-					const scenes = [await renderPage(api, entry.id, unit.pageId, pageHashes.get(unit.pageId))];
+					const scenes = [await renderPage(api, entry.id, pageRefById.get(unit.pageId)!, pageHashes.get(unit.pageId), readBackground)];
 					ocrPages = [{ scene: scenes[0], pageLabel: pageIndex, embedPage: 1, id: unit.pageId }];
 					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles));
 					sawScreen(entry, scenes);
@@ -3434,10 +3441,11 @@ async function ocrPagesForRow(
 	docPages: DocPageRef[],
 	pageHashes: Map<string, string>,
 	pdfBacked: boolean,
+	readBackground: BackgroundReader | undefined,
 ): Promise<{ pages: OcrPage[]; scenes: RmPage[] | null } | null> {
 	if (row.pageId === null) {
 		if (pdfBacked) return { pages: annotationOcrPages(await annotatedPdfPages(api, docId, docPages, pageHashes)), scenes: null };
-		const scenes = await Promise.all(docPages.map((page) => renderPage(api, docId, page.id, pageHashes.get(page.id))));
+		const scenes = await Promise.all(docPages.map((page) => renderPage(api, docId, page, pageHashes.get(page.id), readBackground)));
 		return { pages: notebookOcrPages(scenes, docPages.map((page) => page.id)).map((page, index) => ({ ...page, typed: isDocumentText(scenes[index]) })), scenes };
 	}
 	const pageIndex = docPages.findIndex((candidate) => candidate.id === row.pageId);
@@ -3445,7 +3453,7 @@ async function ocrPagesForRow(
 	// A single-page embed, so the `#page=` anchor is 1 -- matching the page-tag branch of `runSync`.
 	const labels = { pageLabel: pageIndex + 1, embedPage: 1 };
 	if (pdfBacked) return { pages: [{ scene: (await annotatedPdfPages(api, docId, [docPages[pageIndex]], pageHashes))[0]?.annotations ?? null, ...labels }], scenes: null };
-	const scene = await renderPage(api, docId, row.pageId, pageHashes.get(row.pageId));
+	const scene = await renderPage(api, docId, docPages[pageIndex], pageHashes.get(row.pageId), readBackground);
 	// With its id, as the sync's page-tag branch: the page's first-seen day and prompt record go by it.
 	return { pages: [{ scene, ...labels, typed: isDocumentText(scene), id: row.pageId }], scenes: [scene] };
 }
@@ -3525,6 +3533,8 @@ interface ReTranscribeDoc {
 	readonly docPages: DocPageRef[];
 	readonly pageHashes: Map<string, string>;
 	readonly images: DocumentFiles["images"];
+	/** The run's reader of templates; a row that is not read for Actions does not use it. */
+	readonly readBackground: BackgroundReader;
 }
 
 /**
@@ -3568,12 +3578,13 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	// not, as it looks, a pure OCR path.
 	bar.start(reTranscribeSteps(row, docPages), entry.visibleName, row.tag, "rendering");
 	const noteHasDigest = extractManagedBlock(noteContent)?.includes("\n## Digest\n") === true;
+	const reading = reTranscribeReading(deps, pdfBacked, noteContent);
 	let rendered: Awaited<ReturnType<typeof ocrPagesForRow>>;
 	// Drawn here, before a page is sent, so a render that fails costs nothing and leaves the note as it
 	// was. None for an empty notebook, which `renderPagesToPdf` refuses and which has nothing to search.
 	let render: { scenes: RmPage[]; pdf: Uint8Array } | null = null;
 	try {
-		rendered = await ocrPagesForRow(api, entry.id, row, docPages, pageHashes, pdfBacked);
+		rendered = await ocrPagesForRow(api, entry.id, row, docPages, pageHashes, pdfBacked, reading.settings === null ? undefined : doc.readBackground);
 		const scenes = rendered?.scenes;
 		if (scenes?.length) render = { scenes, pdf: await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, doc.images)) };
 	} catch (error) {
@@ -3596,7 +3607,6 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	// record. A note with no digest covers nothing, so all of its typed pages are named.
 	const covered = new Set(readDigestPages(noteContent));
 	const transcribePages = ocrPages.filter((page) => page.typed !== true || !covered.has(page.embedPage));
-	const reading = reTranscribeReading(deps, pdfBacked, noteContent);
 	const ocr = await runOcr(ocrBackend, transcribePages, bar.page, undefined, reading.options);
 	// The command is asked to make a note better, and a page it could not read is no reason to make it
 	// worse: a cut-off answer replaced a page's good transcript with "Could not read this page", and no
@@ -3848,6 +3858,7 @@ export async function reTranscribeAll(deps: ReTranscribeDeps, index: SyncIndex):
 
 	const entries = await api.listItems();
 	const entryById = new Map(entries.filter((entry) => entry.type === "DocumentType").map((entry) => [entry.id, entry]));
+	const readBackground = backgroundReader(api, entries);
 
 	let updated = 0;
 	let unreadPages = 0;
@@ -3895,7 +3906,7 @@ export async function reTranscribeAll(deps: ReTranscribeDeps, index: SyncIndex):
 				if (!blockEditedIn(noteContent, row)) digestRowKeys.push(row.syncKey);
 				continue;
 			}
-			const outcome = await reTranscribeRow(deps, row, { entry, pdfBacked, docPages, pageHashes, images }, noteContent, bar);
+			const outcome = await reTranscribeRow(deps, row, { entry, pdfBacked, docPages, pageHashes, images, readBackground }, noteContent, bar);
 			if (outcome.kind === "written" || outcome.kind === "unread") unreadPages += outcome.unreadPages;
 			if (outcome.kind !== "written") continue;
 			updated++;
@@ -4008,7 +4019,7 @@ export async function reTranscribeNote(deps: ReTranscribeNoteDeps, row: SyncInde
 	// The dialog may have sat open for a while, and stopping is still allowed while it did.
 	if (shouldStop()) return unchanged("stopped");
 
-	const outcome = await reTranscribeRow(deps, row, { entry, pdfBacked, docPages, pageHashes, images }, noteContent, progressTicker(report, pageCount));
+	const outcome = await reTranscribeRow(deps, row, { entry, pdfBacked, docPages, pageHashes, images, readBackground: backgroundReader(api, entries) }, noteContent, progressTicker(report, pageCount));
 	// A whole-vault run logs this and moves to the next note. There is no next note here, and a silent
 	// success over a note nothing was written to would be a lie, so the error reaches the caller and
 	// is explained as any other transport failure is.

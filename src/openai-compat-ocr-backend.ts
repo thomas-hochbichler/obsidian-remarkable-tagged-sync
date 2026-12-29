@@ -276,7 +276,7 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 	private async transcribePage(page: RmPage, framing: OcrFraming, options: RecognizeOptions | undefined): Promise<LlmPageOutcome> {
 		try {
 			const content = [
-				{ type: "text", text: transcriptionPrompt(framing, options) },
+				{ type: "text", text: transcriptionPrompt(framing, options, page) },
 				{
 					type: "image_url",
 					image_url: { url: `data:image/png;base64,${Buffer.from(ocrImage(page, framing, options)).toString("base64")}` },

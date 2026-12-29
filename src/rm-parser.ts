@@ -4,6 +4,7 @@ import KaitaiStream from "kaitai-struct/KaitaiStream";
 // Types live in the hand-written `rmv6-generated.d.ts` beside it; see kaitai/PROVENANCE.md.
 import { Rmv6 } from "./kaitai/rmv6-generated.js";
 import { toArrayBuffer } from "./bytes";
+import type { TemplateShape } from "./page-template";
 import { layoutText, SENTINEL_ANCHOR_BOTTOM, SENTINEL_ANCHOR_TOP } from "./text-layout";
 
 export interface RmPoint {
@@ -149,6 +150,12 @@ export interface RmImage {
 	rect: RmRect;
 }
 
+/** A page's printed background: its shapes, and the width of the screen they are laid out for. */
+export interface PageBackground {
+	widthPx: number;
+	shapes: readonly TemplateShape[];
+}
+
 export interface RmPage {
 	formatVersion: number;
 	layers: RmLayer[];
@@ -156,6 +163,8 @@ export interface RmPage {
 	highlights?: RmHighlight[];
 	/** Pictures on the page, absent on a scene built by hand. Empty for all but an imported article. */
 	images?: RmImage[];
+	/** What the page's template prints on it. Not in the scene: `backgroundReader` puts it here. */
+	background?: PageBackground;
 	/** The screen the page was drawn on, when the scene declares one (absent on pre-`scene_info` firmware). */
 	paperSize?: RmPaperSize;
 	/** The text the user typed on the page, when it has any (72 of the 80 corpus pages have none). */

@@ -468,6 +468,8 @@ list that opens under its field. The default:
 | • | open task | — |
 | X | done | — |
 | ○ | open task | `#event` |
+| ☐ | open task | — |
+| ☑ | done | — |
 
 - **A sign counts at the start of a line, with a space after it.** "Xylophone" is no done task. A
   sign without letters or digits, such as `@`, also counts glued to the next word and stays in the
@@ -481,9 +483,32 @@ list that opens under its field. The default:
   sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open
   task → `#followup`, and query the tag in Tasks.
-- **Drawn checkboxes** can be signs too: the list offers an empty and a ticked box.
+- **Checkboxes count, drawn or printed.** An empty box is an open task, a ticked or crossed one is
+  done. The transcript shows them as `☐` and `☑`, so Tasks lists each task once. If you changed the
+  table in version 1.13.0, it has no box rows: add them and pick the two boxes from the list.
 - A sign the list marks *Not measured*, or one it does not offer, may not survive the reading as
   reliably as the defaults.
+
+### Templates with checkboxes
+
+Many templates print checkboxes: a to-do list, meeting minutes, a week planner. With Actions on, the
+reader sees what the page's template prints, so a line you write beside a printed box becomes a task,
+and a tick or a cross in the box makes it done. The template's headings are in the transcript too.
+
+- **Templates you installed count**, from Methods or your own. The tablet's built-in ones do not
+  yet: they are not in reMarkable's cloud, so the plugin cannot see them. On those pages, draw your
+  own sign.
+- **The box must stand in front of the line.** The managed local model read 54 of 54 tasks right on ten
+  filled-in pages of five invented forms: a to-do list, meeting minutes, a week, a day, and a list with
+  round boxes. Without the template it was 12 of 54. On a table with its boxes in a column on the
+  right, it found none of 12. Other readers are not measured.
+- **Boxes with nothing beside them are left out**, and so are dot grids: the dots made dates harder to
+  read.
+- **If a template cannot be read**, the page is read with your ink alone, as before.
+- **A page already in your vault changes when it is read again.** Open its note and run
+  *Re-transcribe this note*. Changing only the template on the tablet does not read a page again.
+- **With a cloud backend**, what the template prints goes to your provider as part of the page image.
+- The page in the synced PDF still shows your ink alone.
 
 ### Due dates
 

@@ -158,7 +158,7 @@ export class LocalOcrBackend implements OcrBackend {
 					read.push(part.text);
 					continue;
 				}
-				const asked = [ocrImage(part.scene, framing, options), transcriptionPrompt(framing, options), framing === "page" && options?.actions === true] as const;
+				const asked = [ocrImage(part.scene, framing, options), transcriptionPrompt(framing, options, part.scene), framing === "page" && options?.actions === true] as const;
 				const outcome = await this.runPage(...asked);
 
 				if (outcome.kind === "runtime-broken") {

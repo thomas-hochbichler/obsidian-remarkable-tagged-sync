@@ -165,7 +165,7 @@ export class AnthropicOcrBackend implements OcrBackend {
 	private async transcribePage(page: RmPage, framing: OcrFraming, options: RecognizeOptions | undefined): Promise<LlmPageOutcome> {
 		try {
 			const content = [
-				{ type: "text", text: transcriptionPrompt(framing, options) },
+				{ type: "text", text: transcriptionPrompt(framing, options, page) },
 				{
 					type: "image",
 					source: {

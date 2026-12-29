@@ -380,6 +380,8 @@ describe("the Actions gate on the sync itself", () => {
 			{ sign: "•", kind: "open", tag: null },
 			{ sign: "X", kind: "done", tag: null },
 			{ sign: "○", kind: "open", tag: "#event" },
+			{ sign: "☐", kind: "open", tag: null },
+			{ sign: "☑", kind: "done", tag: null },
 		]);
 		expect(engine.deps?.actions?.heading).toBe("Actions");
 

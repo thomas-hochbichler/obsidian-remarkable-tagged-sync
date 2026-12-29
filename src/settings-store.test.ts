@@ -134,6 +134,7 @@ describe("migrateSettings", () => {
 				{ sign: "!", kind: "open", tag: "#wichtig" },
 				{ sign: "☑", kind: "done", tag: null },
 			],
+			boxSignsAdded: true,
 			actionsHeading: "Aufgaben",
 			actionsQuestionAsked: true,
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
@@ -181,6 +182,8 @@ describe("migrateSettings", () => {
 			{ sign: "•", kind: "open", tag: null },
 			{ sign: "X", kind: "done", tag: null },
 			{ sign: "○", kind: "open", tag: "#event" },
+			{ sign: "☐", kind: "open", tag: null },
+			{ sign: "☑", kind: "done", tag: null },
 		];
 		expect(migrateSettings({}, ENV).signTable).toEqual(DEFAULT_TABLE);
 		for (const signTable of [
@@ -208,6 +211,24 @@ describe("migrateSettings", () => {
 			expect(migrateSettings({ actionsHeading }, ENV).actionsHeading, JSON.stringify(actionsHeading)).toBe("Actions");
 		}
 		expect(migrateSettings({ actionsHeading: "Aufgaben" }, ENV).actionsHeading).toBe("Aufgaben");
+	});
+
+	// #319. 1.13.0 wrote its default table out on every save, so an untouched one gets the two boxes, once: a
+	// user who then takes them out again keeps them out. A table the user wrote is never added to.
+	it("adds the two boxes to the untouched table of 1.13.0 once, and never to a table of the user's own", () => {
+		const old = [
+			{ sign: "•", kind: "open", tag: null },
+			{ sign: "X", kind: "done", tag: null },
+			{ sign: "○", kind: "open", tag: "#event" },
+		];
+		const upgraded = migrateSettings({ signTable: old }, ENV);
+		expect(upgraded.signTable.map((row) => row.sign)).toEqual(["•", "X", "○", "☐", "☑"]);
+		expect(migrateSettings({ ...upgraded, signTable: old }, ENV).signTable).toEqual(old);
+
+		const own = [...old, { sign: "@", kind: "open", tag: "#followup" }];
+		expect(migrateSettings({ signTable: own }, ENV).signTable).toEqual(own);
+		const retagged = old.map((row) => ({ ...row, tag: null }));
+		expect(migrateSettings({ signTable: retagged }, ENV).signTable).toEqual(retagged);
 	});
 
 	// Ticket 11: the question switching Actions on asks is asked once. A data.json without the record,
