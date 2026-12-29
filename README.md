@@ -235,8 +235,9 @@ edited that note by hand, because a sync leaves such a note alone, and when *You
 What the new reading changes also reaches [Zotero](#zotero) and [Readwise](#readwise), if you use them.
 
 **Tagged Sync for reMarkable: Re-transcribe all synced notes** does the same for every synced note in
-the vault, margin notes on PDFs included, except in notes you edited by hand. That is the one to run
-after switching backends. It asks for confirmation first.
+the vault, margin notes on PDFs included. That is the one to run after switching backends. It asks for
+confirmation first. **It also rewrites the transcript of a notebook's note you edited by hand, so
+corrections you made there are lost.** Only a PDF's note you edited is left alone.
 
 Both re-fetch the notebook and rewrite the transcript region, leaving your own notes untouched. They
 also write the embedded PDF again, with the same name and the same pages, so that on a Mac its
@@ -434,6 +435,8 @@ linked to its page. The note reads the embedded PDF first, then the transcript, 
 
 (The file name in the link is shortened here.) The lines are in the format of the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks)
 plugin, so Tasks can list, sort and tick them across your whole vault.
+
+Actions is off until you turn it on: the switch is in the plugin settings, under *Tagged Sync Pro*.
 
 **First, the limit.** Actions needs a reader that keeps the signs, and only one is measured:
 
@@ -1159,7 +1162,8 @@ Three things worth knowing before you rely on it:
   tagged it yourself. One tag can therefore bring in a great deal at once, so look at how much sits
   under a folder before you tag it — with a cloud backend, transcribing all of it costs money.
 - A handwritten notebook's note has the rendered PDF embedded, then a `## Highlights` section (one
-  quote callout per page, if you highlighted anything on the tablet), then the `## Transcript`. If
+  quote callout per page, if you highlighted anything on the tablet), then the `## Transcript`, and
+  with [Actions](#actions-tasks-from-your-signs-pro) (Pro) on, the tasks you marked. If
   transcription is off, fails, or finds nothing, the note is still created with the render and no
   `## Transcript` section — the render is never lost. An annotated PDF gets a
   [`## Digest`](#annotated-pdfs) instead, and a notebook with
@@ -1384,8 +1388,9 @@ request of its own.
 
 **Your Zotero library — only if you set it up** ([Zotero](#zotero)):
 
-- **`api.zotero.org`** — with your own API key, and only for your personal library. The plugin
-  searches it, reads your PDF attachments, and — with [Tagged Sync Pro](#tagged-sync-pro) — writes
+- **`api.zotero.org`** — with your own API key, for your personal library and, with
+  [Tagged Sync Pro](#tagged-sync-pro), the [group libraries](#connecting) you switch on. The plugin
+  searches them, reads your PDF attachments, and — with [Tagged Sync Pro](#tagged-sync-pro) — writes
   the annotations and notes it made from your tablet, and — if you switch it on — uploads the
   render. Nothing you did not mark or write on the tablet is sent, and no annotation of yours is
   read. Without Pro the plugin only reads.
@@ -1484,9 +1489,10 @@ Four behaviours show up in Obsidian's automated plugin review, so they are spell
 - **Clipboard — write only.** The *Copy diagnostics* button in settings writes your plugin
   version, Obsidian version, platform, whether Apple Vision is available, the selected transcription
   backend, a few transcription and text-layer counters, the number of mapped tags, how Zotero and Readwise are
-  set up and how much they hold (counts only, never a key, a token or a title), the last sync time and the last
-  error to the clipboard, so you can paste them into a bug report. The last error can name a
-  notebook or document — look before you paste it anywhere public. The plugin **never reads** your
+  set up and how much they hold (counts only, never a key, a token or a title), whether
+  [Actions](#actions-tasks-from-your-signs-pro) is on, how many signs its table has and whether your backend is
+  measured for it, the last sync time and the last error to the clipboard, so you can paste them into a
+  bug report. The last error can name a notebook or document — look before you paste it anywhere public. The plugin **never reads** your
   clipboard, and nothing is sent anywhere — you choose where to paste it.
 - **Vault folder list.** The tag-routing settings read the list of folders in your vault to fill
   the folder picker you choose a tag's folder in. Only folder *paths* are read; note contents are never
