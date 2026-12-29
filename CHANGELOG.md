@@ -12,7 +12,7 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
-## [1.13.0] - 2026-12-28
+## [1.13.0] - 2026-12-29
 
 ### Added
 
