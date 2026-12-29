@@ -24,7 +24,11 @@
 				"highlightCount": 0,
 				"transcribedPages": [],
 				"transcribedWith": "82639f08",
-				"noteId": "c6d81ff2-f667-4ca2-91a0-ac4039dc10ee",
+				"firstSeen": {
+					"page-one": "2026-01-01",
+					"page-two": "2026-01-01"
+				},
+				"noteId": "0e7daf00-cae0-498b-9c0a-4665c4adddbe",
 				"folder": "Inbox"
 			},
 			"doc-notes:work": {
@@ -42,7 +46,11 @@
 				"highlightCount": 0,
 				"transcribedPages": [],
 				"transcribedWith": "82639f08",
-				"noteId": "8051c0a1-f250-485d-8d1f-7e3f485a8af8",
+				"firstSeen": {
+					"page-one": "2026-01-01",
+					"page-two": "2026-01-01"
+				},
+				"noteId": "f684fc22-f983-4714-b59d-2a1e9b4320f6",
 				"folder": "Work/Notes"
 			},
 			"doc-paper:read": {
@@ -58,7 +66,10 @@
 				"renderVersion": 33,
 				"blockHash": "94bed6a5",
 				"highlightCount": 0,
-				"noteId": "e8350dcf-d545-4fc6-b1dd-c78493d458ad",
+				"firstSeen": {
+					"page-list": "2026-01-01"
+				},
+				"noteId": "38d24455-4f84-4b0f-a2a5-b42239a3d9ba",
 				"folder": "Reading"
 			}
 		}
