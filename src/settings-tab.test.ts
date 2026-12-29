@@ -951,6 +951,15 @@ describe("vault output", () => {
 		expect(toggle(draw(trial.tab), "Notebook background")).toMatchObject({ disabled: false, value: false });
 	});
 
+	it("names the templates it could not draw under the switch for the notebook background, and nothing without one", async () => {
+		const description = async (undrawnTemplates?: string[]) => {
+			const { tab } = await tabWith({ licence: TRIAL, undrawnTemplates });
+			return row(draw(tab), "Notebook background").desc;
+		};
+		expect(await description(["Isometric", "LS Lines medium"])).toContain("not drawn yet: Isometric, LS Lines medium.");
+		expect(await description()).not.toContain("not drawn yet");
+	});
+
 	// Nothing on the tablet changed, so without a sync of its own the switch would seem to do nothing.
 	it("starts a sync when the notebook background is switched, on and off", async () => {
 		const { plugin, tab } = await tabWith({ licence: TRIAL });

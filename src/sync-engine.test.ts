@@ -9210,10 +9210,10 @@ describe("What a page's template prints is read for Actions (Pro)", () => {
 	const ON = actionsWith(actionsOn(true, PRO));
 
 	/** The two-page notebook, its first page on an installed template, its second on one of the tablet's own; page 2 is tagged too. */
-	function onTemplate(rootHash: string) {
+	function onTemplate(rootHash: string, own = "Isometric") {
 		const api = notebook(rootHash, "hash-1");
 		const order = cPages(Object.keys(FIRST))!;
-		const names = [`${TEMPLATE}:p`, "P Lines medium"];
+		const names = [`${TEMPLATE}:p`, own];
 		const pages = order.pages.map((page, i) => ({ ...page, template: { timestamp: "1:1", value: names[i] } }));
 		api.getContent.mockResolvedValue(documentContent({ cPages: { ...order, pages }, pageTags: [{ name: "todo", timestamp: 0, pageId: "page-a" }] }));
 		// The account lists a template as a folder.
@@ -9283,6 +9283,16 @@ describe("What a page's template prints is read for Actions (Pro)", () => {
 
 				expect([await boxDrawn(deps.attachmentStore), await boxDrawn(deps.attachmentStore, 1)]).toEqual([notebookBackground === true, false]);
 			}
+		}
+	});
+
+	it("names a template of the tablet's own that it cannot draw, but only when the PDF should show it", async () => {
+		for (const [notebookBackground, own, names] of [[true, "Isometric", ["Isometric"]], [true, "P Checklist", []], [false, "Isometric", []]] as const) {
+			const heard: string[] = [];
+			const deps = { ...baseDeps(onTemplate("root-form-n", own), { sync: "Target" }), ocrBackend: read(), actions: ON, notebookBackground, onUndrawnTemplate: (name: string) => void heard.push(name) };
+			await runSync(deps, EMPTY_SYNC_INDEX);
+
+			expect(heard).toEqual(names);
 		}
 	});
 

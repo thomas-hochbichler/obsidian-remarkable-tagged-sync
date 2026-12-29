@@ -70,9 +70,12 @@ template is. No keyword and no rule stands for a single template.
 
 - A template installed in the account (from Methods, or the user's own) is fetched from there and
   drawn by the plugin: lines, shapes and text. The tablet's built-in templates are in its firmware
-  only, so a page on one is read with its ink alone, as is a page whose template cannot be read. If
-  the cloud does not answer, the page waits for the next sync.
-- Dot grids are left out: they cost dates in the measurement. Lines and grids did no harm.
+  only, so the plugin has drawings of its own for the common ones, measured in the PDFs reMarkable's
+  app exports. The reader is shown the checklist and the planners. A page on another built-in template
+  is read with its ink alone, as is a page whose template cannot be read. If the cloud does not answer,
+  the page waits for the next sync.
+- Dot grids are left out: they cost dates in the measurement. Lines and grids did no harm and no good,
+  so the built-in lines, margins, grids, dots and Cornell are drawn in the PDF only.
 - Only such a page gets three more sentences in the prompt, on printed forms. They are no part of the
   prompt recorded for a page, so no page already synced counts as read with an earlier table.
 - An empty box with nothing beside it is left out of the note.

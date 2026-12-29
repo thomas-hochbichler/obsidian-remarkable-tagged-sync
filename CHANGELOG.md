@@ -14,20 +14,20 @@ workflow publishes the section as the GitHub release body. See
 
 ### Added
 
-- **Actions reads the printed checkboxes of your templates (Pro).** Write beside a checkbox that an
-  installed template prints, and the line becomes a task; tick or cross the box, and the task is done.
-  This works for templates from Methods and for your own. The reader now sees what the template prints,
-  so its headings are in the transcript too. The box has to stand in front of the line: a column of
-  boxes on the right gives no tasks yet. The tablet's built-in templates are not read yet, as
-  reMarkable's cloud does not hold them. With a cloud backend, what the template prints goes to your
+- **Actions reads the printed checkboxes of your templates (Pro).** Write beside a checkbox that a
+  template prints, and the line becomes a task; tick or cross the box, and the task is done. This works
+  for templates from Methods, for your own, and for the tablet's own checklist and its day and week
+  planners. The reader now sees what the template prints, so its headings are in the transcript too. The
+  box has to stand in front of the line: a column of boxes on the right gives no tasks yet. With a cloud backend, what the template prints goes to your
   provider together with the page. A page already in your vault changes when it is read again: open its
   note and run *Re-transcribe this note*. See
   [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).
 - **Notebook background (Pro): your template in the synced PDF.** Switch it on under *Vault output*, and
   the PDF of a notebook shows the lines, boxes and headings of the page's template under your
-  handwriting. This works for templates from Methods and for your own; the tablet's built-in ones are
-  not drawn yet. Turning it on or off starts a sync that draws your notebooks' PDFs again and keeps the
-  transcripts. Off by default. See
+  handwriting. This works for templates from Methods, for your own, and for the tablet's own lines,
+  margins, grids, dots, Cornell, checklist and planners in portrait. The settings name the templates your
+  notebooks use that are not drawn yet. Turning it on or off starts a sync that draws your notebooks' PDFs
+  again and keeps the transcripts. Off by default. See
   [Notebook background](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#notebook-background-pro).
 
 ### Changed

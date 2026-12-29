@@ -11,6 +11,7 @@ const BASE = {
 	unreadableInkRegions: 0,
 	reusedPageTranscriptions: { reused: 0, total: 0 },
 	textLayer: null,
+	background: { drawn: false, undrawnTemplates: [] },
 	ocrTally: null,
 	pendingOcrRetries: 0,
 	mappedTagCount: 1,
@@ -54,6 +55,15 @@ describe("buildDiagnostics", () => {
 	it("says how the last sync's text layer went", () => {
 		expect(buildDiagnostics({ ...BASE, textLayer: { pages: 50, layered: 48, placed: 1203, leftOut: 97 } })).toContain(
 			"Text layer (last sync): 48 of 50 pages, 1203 words placed, 97 left out",
+		);
+	});
+
+	/** The first question behind "the PDF of my notebook is still white" (issue #319). */
+	it("says whether notebook backgrounds were drawn, and names the templates that could not be", () => {
+		expect(buildDiagnostics(BASE)).toContain("Notebook background (last sync): off");
+		expect(buildDiagnostics({ ...BASE, background: { drawn: true, undrawnTemplates: [] } })).toContain("Notebook background (last sync): on\n");
+		expect(buildDiagnostics({ ...BASE, background: { drawn: true, undrawnTemplates: ["Isometric", "LS Lines medium"] } })).toContain(
+			"Notebook background (last sync): on, not drawn: Isometric, LS Lines medium",
 		);
 	});
 

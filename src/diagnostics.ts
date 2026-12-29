@@ -41,6 +41,8 @@ export interface DiagnosticsInput {
 	 * word Vision could not place.
 	 */
 	textLayer: TextLayerTally | null;
+	/** Whether the last sync drew notebook backgrounds, and the tablet's own templates it has no drawing of: "my page is still white". */
+	background: { drawn: boolean; undrawnTemplates: readonly string[] };
 	/** What the last sync or re-transcribe sent to the backend and got back, or null before one has run. */
 	ocrTally: OcrTally | null;
 	/**
@@ -87,6 +89,7 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
 		`Unreadable ink regions (Apple Vision): ${input.unreadableInkRegions}`,
 		`Reused page transcriptions: ${input.reusedPageTranscriptions === null ? "not measured yet" : `${input.reusedPageTranscriptions.reused} of ${input.reusedPageTranscriptions.total}`}`,
 		`Text layer (last sync): ${input.textLayer === null ? "not measured yet" : `${input.textLayer.layered} of ${input.textLayer.pages} pages, ${input.textLayer.placed} words placed, ${input.textLayer.leftOut} left out`}`,
+		`Notebook background (last sync): ${!input.background.drawn ? "off" : input.background.undrawnTemplates.length === 0 ? "on" : `on, not drawn: ${input.background.undrawnTemplates.join(", ")}`}`,
 		`Documents waiting to be read again: ${input.pendingOcrRetries === 0 ? "none" : input.pendingOcrRetries}`,
 		`Mapped tags: ${input.mappedTagCount}`,
 		`Zotero: ${input.zotero}`,

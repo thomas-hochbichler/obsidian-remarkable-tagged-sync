@@ -891,6 +891,10 @@ export default class TaggedSyncPlugin extends Plugin {
 					tagRouter: new TagRouter(await resolveTagMapCasing(this.app.vault, this.data.tagFolderMap)),
 					noteStore: this.noteStore(),
 					...(await this.renderDeps()),
+					// Kept from run to run, as a sync only draws what changed.
+					onUndrawnTemplate: (template) => {
+						this.data.undrawnTemplates = [...new Set([...(this.data.undrawnTemplates ?? []), template])].sort();
+					},
 					ocrBackend: this.countedOcr(backend),
 					marginNotes: this.data.marginNotes,
 					// The gate is re-asked per run, so a lapsed licence stops writing new keys without

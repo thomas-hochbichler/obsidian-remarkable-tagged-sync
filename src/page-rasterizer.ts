@@ -251,10 +251,11 @@ function formBounds(ink: InkBounds, background: PageBackground): InkBounds {
 
 /**
  * What a reader is shown of a page's template: nothing on a page without ink, where there is nothing to
- * read beside a box. The PDF draws the template there all the same.
+ * read beside a box, and nothing of the tablet's own lines, squares and dots. In the measurement the lines
+ * found no task more, and the dots cost dates. The PDF draws the template in both cases.
  */
 export function readableBackground(page: RmPage): PageBackground | undefined {
-	return page.layers.some((layer) => layer.strokes.length > 0) ? page.background : undefined;
+	return page.background?.pattern !== true && page.layers.some((layer) => layer.strokes.length > 0) ? page.background : undefined;
 }
 
 /**

@@ -1430,11 +1430,18 @@
       test: "backgroundReader > lays the template out for the notebook's screen, and down to the end of a scrolled page"
 
     - id: L11.8
-      scenario: A page names Blank or another built-in template, or none
-      expect: The page comes back as it is and the account is not asked, as a built-in template is in the tablet's firmware alone
+      scenario: A page names Blank, a built-in template the plugin has no drawing of, or none
+      expect: The page comes back as it is and the account is not asked, as a built-in template is in the tablet's firmware alone. Only the template without a drawing is named to the caller
       layer: unit
       file: src/page-background.test.ts
-      test: "backgroundReader > asks the account nothing for a built-in template, or a page that names none"
+      test: "backgroundReader > leaves a page alone that names no template or one it has no drawing of, and says the name of that one"
+
+    - id: L11.36
+      scenario: A page is on the tablet's own lines, squares or dots, and is read for Actions
+      expect: The reader's picture is the ink alone, as those patterns are there for the PDF
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > draws nothing of the lines, squares and dots of the tablet's own templates, which are there for the PDF"
 
     - id: L11.9
       scenario: The template was deleted from the account, has no drawing, is not JSON, or holds an item the plugin does not know

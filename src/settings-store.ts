@@ -121,6 +121,8 @@ export interface TaggedSyncData {
 	notebookBackground: boolean;
 	/** Whether the last sync drew backgrounds; absent until one did (`settleNotebookBackground`). */
 	notebookBackgroundDrawn?: boolean;
+	/** The tablet's own templates that backgrounds were asked for and the plugin cannot draw, since the switch last moved. */
+	undrawnTemplates?: string[];
 	/**
 	 * Actions (Pro), off by default: with it on, a handwritten page is read with the sign-keeping prompt
 	 * and its note lists the page's tasks. A different prompt is a change to every reading, so it is
@@ -352,6 +354,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		...(stored?.readwiseAccountClash === true ? { readwiseAccountClash: true as const } : {}),
 		...(stored?.readwiseRecording === true ? { readwiseRecording: true as const } : {}),
 		...(typeof stored?.notebookBackgroundDrawn === "boolean" ? { notebookBackgroundDrawn: stored.notebookBackgroundDrawn } : {}),
+		...(Array.isArray(stored?.undrawnTemplates) ? { undrawnTemplates: stored.undrawnTemplates.map(String) } : {}),
 		...(typeof stored?.marginNotesSynced === "boolean" ? { marginNotesSynced: stored.marginNotesSynced } : {}),
 		...(typeof stored?.zoteroSwitchesSynced?.writeText === "boolean" && typeof stored.zoteroSwitchesSynced.addRender === "boolean" ? { zoteroSwitchesSynced: stored.zoteroSwitchesSynced } : {}),
 		showWhatsNew: stored?.showWhatsNew ?? DEFAULT_DATA.showWhatsNew,

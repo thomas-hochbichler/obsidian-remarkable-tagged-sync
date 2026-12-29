@@ -129,6 +129,7 @@ describe("migrateSettings", () => {
 			frontmatter: true,
 			notebookBackground: true,
 			notebookBackgroundDrawn: true,
+			undrawnTemplates: ["Isometric"],
 			actions: true,
 			dateOrder: "month-first",
 			signTable: [

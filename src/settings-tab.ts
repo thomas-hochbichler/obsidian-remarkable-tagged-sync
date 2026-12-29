@@ -1131,6 +1131,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		// dropdown above: a feature a free user cannot see is one they cannot want.
 		const frontmatterUnlocked = frontmatterAllowed(this.plugin.entitlement());
 		const backgroundUnlocked = notebookBackgroundAllowed(this.plugin.entitlement());
+		const undrawnTemplates = this.plugin.data.undrawnTemplates ?? [];
 		const frontmatterName = frontmatterUnlocked ? "Frontmatter properties" : "Frontmatter properties (Pro)";
 		return {
 			type: "group",
@@ -1167,8 +1168,9 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 					desc:
 						"Draws what your page's template prints, such as lines or checkboxes, under your handwriting in the synced PDF. " +
 						(backgroundUnlocked
-							? "It works for templates you installed, from Methods or your own, and not yet for the tablet's built-in ones. " +
-								"Turning it on or off starts a sync that draws the PDFs of your notebooks again."
+							? "It works for templates you installed and for the tablet's own lines, margins, grids, dots, Cornell, checklist and planners. " +
+								"Turning it on or off starts a sync that draws the PDFs of your notebooks again." +
+								(undrawnTemplates.length === 0 ? "" : ` Your notebooks also use templates that are not drawn yet: ${undrawnTemplates.join(", ")}.`)
 							: "Part of Tagged Sync Pro -- see below."),
 					aliases: ["template", "lines", "grid"],
 					control: { type: "toggle", key: "notebookBackground", disabled: !backgroundUnlocked },
@@ -1664,6 +1666,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				unreadableInkRegions: visionRunStats.unreadableInkRegions,
 				reusedPageTranscriptions: this.plugin.lastPageTranscriptions,
 				textLayer: this.plugin.lastTextLayer,
+				background: { drawn: this.plugin.data.notebookBackgroundDrawn ?? false, undrawnTemplates: this.plugin.data.undrawnTemplates ?? [] },
 				ocrTally: this.plugin.lastOcrTally,
 				pendingOcrRetries: pendingOcrRetries(this.plugin.data.syncIndex),
 				mappedTagCount: Object.keys(this.plugin.data.tagFolderMap).length,

@@ -419,6 +419,8 @@ export interface SyncDeps {
 	 * templates print, under the ink. The caller has already asked the licence gate (`notebookBackgroundOn`).
 	 */
 	notebookBackground?: boolean;
+	/** With `notebookBackground` on: hears the name of each template of the tablet's own that the plugin cannot draw. */
+	onUndrawnTemplate?: (template: string) => void;
 	/**
 	 * Actions (Pro), **off** when absent: with `on`, a handwritten page is read with the sign-keeping
 	 * prompt, and its note gets an Actions block listing the page's tasks. The caller has already asked
@@ -2107,7 +2109,7 @@ export function settleMarginNotesChoice(data: { syncIndex: SyncIndex; marginNote
  * together (`notebookBackgroundOn`). A licence that ended draws no new backgrounds and takes none away,
  * so only the switch itself makes the notes due when it goes off. Nothing is read again for it (`redraw`).
  */
-export function settleNotebookBackground(data: { syncIndex: SyncIndex; notebookBackground: boolean; notebookBackgroundDrawn?: boolean }, on: boolean): boolean {
+export function settleNotebookBackground(data: { syncIndex: SyncIndex; notebookBackground: boolean; notebookBackgroundDrawn?: boolean; undrawnTemplates?: string[] }, on: boolean): boolean {
 	if ((data.notebookBackgroundDrawn ?? false) === on) return false;
 	if (on || !data.notebookBackground) {
 		const rows = Object.entries(data.syncIndex.rows).map(([key, row]): [string, SyncIndexRow] => [
@@ -2117,6 +2119,8 @@ export function settleNotebookBackground(data: { syncIndex: SyncIndex; notebookB
 		]);
 		data.syncIndex = { ...data.syncIndex, rows: Object.fromEntries(rows) };
 	}
+	// Every notebook is drawn again, so the names are gathered anew.
+	delete data.undrawnTemplates;
 	data.notebookBackgroundDrawn = on;
 	return true;
 }
@@ -2813,7 +2817,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 	const entries = await api.listItems();
 	const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
 	const drawing = { background: deps.notebookBackground ?? false };
-	const readBackground = drawing.background || actionsReading(deps.actions, ocrBackend, false).settings !== null ? backgroundReader(api, entries) : undefined;
+	const readBackground = drawing.background || actionsReading(deps.actions, ocrBackend, false).settings !== null ? backgroundReader(api, entries, drawing.background ? deps.onUndrawnTemplate : undefined) : undefined;
 	// A trashed document is not a document any more: it still enumerates (the tombstone only comes
 	// with the next cloud sync) and its own tags and page tags are still in its `.content`, so
 	// without this it would keep writing notes -- and the orphan sweep below would keep it alive.
