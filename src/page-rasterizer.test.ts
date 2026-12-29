@@ -290,9 +290,11 @@ describe("rasterizePage with what the page's template prints", () => {
 
 	// The PDF draws the template of such a page, so the page has one; a reader would only see an empty form.
 	it("draws nothing of it on a page without ink", () => {
-		const empty = { ...FORM_PAGE, layers: [] };
+		const shapes: TemplateShape[] = [{ kind: "path", lines: square(100, 600, 100), width: 1, stroke: 0, fill: 0 }];
+		const image = rasterizePage({ ...WRITTEN, layers: [], background: { widthPx: 1404, shapes } }, { background: true });
 
-		expect(rasterizePage(empty, { background: true })).toEqual(rasterizePage(empty));
+		// Not `toEqual`: on a whole empty screen, comparing pixel by pixel takes seconds.
+		expect(image.pixels.every((grey) => grey === 255)).toBe(true);
 	});
 
 	it("keeps the ink black over a filled area, and the darker of two printed lines", () => {
