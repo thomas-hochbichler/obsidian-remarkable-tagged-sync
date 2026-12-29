@@ -135,6 +135,34 @@
       file: src/remarkable-content.test.ts
       test: "the assumption the content patch rests on > still has rmapi-js reach content through `raw.getContent`"
 
+    - id: A5.21
+      scenario: The account holds no documents, and its file list is the version line and an empty line (issue #328)
+      expect: The real rmapi-js lists nothing and does not fail
+      layer: unit
+      file: src/remarkable-session.test.ts
+      test: "a file list with an empty line in it > lists an account without documents"
+
+    - id: A5.22
+      scenario: The account's own file list ends in an empty line after its last document
+      expect: The documents are listed, and schema 4's entry count still agrees
+      layer: unit
+      file: src/remarkable-session.test.ts
+      test: "a file list with an empty line in it > lists the documents when the account's own list ends in one"
+
+    - id: A5.23
+      scenario: One document's file list has an empty line between two files
+      expect: The document is listed -- it does not stop discovery for the whole account
+      layer: unit
+      file: src/remarkable-session.test.ts
+      test: "a file list with an empty line in it > lists the document when its list has one between two files"
+
+    - id: A5.24
+      scenario: A file list has a line that is neither empty nor an entry
+      expect: Still rejected, naming the line -- a document must not go missing without a word
+      layer: unit
+      file: src/remarkable-session.test.ts
+      test: "a file list with an empty line in it > still rejects a line that holds something other than an entry"
+
 - feature: B6
   name: Scan for tags in the settings
   code: src/settings-tab.ts
