@@ -120,6 +120,116 @@
       file: src/local-model-fetch.test.ts
       test: "the tools it refuses to use > unpacks with the system tar, and asks for a real archive path"
 
+    - id: E5.16
+      scenario: Delete on the card, with another model in the directory beside this one
+      expect: The model and the engine are gone, the bytes named are the bytes freed, and the other model is untouched. A second Delete with nothing left frees 0 and is no error
+      layer: vault
+      file: src/local-model-fetch.test.ts
+      test: "what the card's delete buttons do on disk > removes the model and the engine, names the bytes it freed, and leaves another model alone"
+
+    - id: E5.17
+      scenario: Discard on a paused download whose first file is finished and whose second is a part
+      expect: Both go, and they are exactly the bytes the button named. The engine stays, and so does another model
+      layer: vault
+      file: src/local-model-fetch.test.ts
+      test: "what the card's delete buttons do on disk > discards exactly the bytes the button named, finished file included, and keeps the engine"
+
+    - id: E5.18
+      scenario: One model directory is removed by name
+      expect: That directory and no other. The model in use and the engine stay
+      layer: vault
+      file: src/local-model-fetch.test.ts
+      test: "what the card's delete buttons do on disk > removes the one model directory it is given, not the model in use or the engine"
+
+    - id: E5.19
+      scenario: Another vault is downloading, and this one shows how far it has got
+      expect: Finished files and parts together against the whole download. Nothing to show without a part, and never 100 while there is one
+      layer: vault
+      file: src/local-model-fetch.test.ts
+      test: "how far a download in another vault has got > adds up finished files and parts, and never says 100 while one is still a part"
+
+- feature: E45
+  name: Reading one page with the engine -- the process itself
+  code: src/local-ocr-runtime.ts
+  tier: free
+  scenarios:
+    - id: E45.1
+      scenario: A page goes through a healthy engine that prints a banner on stderr
+      expect: The engine gets the picture while the lock is held, the text is stdout alone, and lock and picture are gone afterwards
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > hands over the picture under the lock, and returns stdout without the engine's banner"
+
+    - id: E45.2
+      scenario: The engine exits 0 and prints nothing
+      expect: An empty page, not a broken engine. A page can hold no legible text
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > takes silence from a healthy engine for an empty page, not for a failure"
+
+    - id: E45.3
+      scenario: The engine crashes half-way through the first of two pages
+      expect: That page is failed and named in a warning, its half text is not used, and the second page is read
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > gives up one page the engine crashed on half-way, and still reads the next"
+
+    - id: E45.4
+      scenario: The engine exits at once with an error and no text
+      expect: The unit is unavailable, the engine's last line reaches the card, and the second page is not tried
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > calls the engine broken when it stops at once with nothing to say, quoting its last line"
+
+    - id: E45.5
+      scenario: The system refuses to start the engine at all
+      expect: Unavailable with the system's reason, and the lock is released -- a lock left behind would block every other vault
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > calls the engine broken when the system refuses to start it, and releases the lock"
+
+    - id: E45.6
+      scenario: Antivirus removes the engine between two pages of one sync
+      expect: Said as that, rather than as a crash
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > notices an engine that antivirus took between two pages"
+
+    - id: E45.7
+      scenario: A page runs into the ten-minute limit
+      expect: One failed page. The engine is not called broken, which would give up every other page of the sync
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "reading a page with the engine > gives up a page after ten minutes without calling the engine broken"
+
+    - id: E45.8
+      scenario: The model is complete and the engine is missing
+      expect: No backend, so the sync reports the local model as unavailable and never falls back to Vision
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "whether there is a local backend to run at all > offers none while the engine is missing, though the model is complete"
+
+    - id: E45.9
+      scenario: Another vault holds the lock with a transcription
+      expect: No backend until it is done. Two runs at once are 27 GB
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "whether there is a local backend to run at all > offers none while another vault is transcribing"
+
+    - id: E45.10
+      scenario: macOS kills the engine on its first start, as it does with a quarantined file
+      expect: The quarantine mark is stripped, the engine starts again and the page is read. Node reports such a kill as a signal without an exit code, and the test's engine really kills itself so that this is what it meets
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "an engine macOS kills as it starts > strips the quarantine mark, starts it again, and reads the page"
+
+    - id: E45.11
+      scenario: The engine is killed again after the repair
+      expect: One repair and no more, then the engine is called broken
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "an engine macOS kills as it starts > tries that once, then calls the engine broken"
+
 - feature: E34
   name: What the background-sync switch says it does
   code: src/local-model-card.ts

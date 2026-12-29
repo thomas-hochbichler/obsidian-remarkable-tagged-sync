@@ -1,0 +1,285 @@
+import { type App, ItemView, type WorkspaceLeaf } from "obsidian";
+import actionsPage from "./assets/actions-page.webp";
+import type TaggedSyncPlugin from "./main";
+import { selectedKeepsSigns } from "./ocr-registry";
+import type { SettingsGroup } from "./settings-tab";
+import { type ActionsHere, actionsHere, actionsStep, type ActionsStep, type ReleaseTab, WHATS_NEW_RELEASE } from "./whats-new";
+
+/**
+ * The two tabs of `whats-new.ts`, drawn. Text and picture are in the bundle, so neither tab makes a
+ * request. Obsidian brings an open tab back after a restart, so both draw themselves from the plugin
+ * alone and are handed no state.
+ */
+
+export const RELEASE_VIEW_TYPES: Record<ReleaseTab, string> = {
+	"whats-new": "tagged-sync-whats-new",
+	welcome: "tagged-sync-welcome",
+};
+
+const REPOSITORY_URL = "https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync";
+const ACTIONS_GUIDE_URL = `${REPOSITORY_URL}#actions-tasks-from-your-signs-pro`;
+const SETUP_GUIDE_URL = `${REPOSITORY_URL}#install-and-set-up`;
+const CHANGELOG_URL = `${REPOSITORY_URL}/blob/main/CHANGELOG.md`;
+
+// Named rather than written where they are used: the sentence-case rule reads a literal there and would
+// have "Tagged Sync" and "Actions", the product's own names, in lower case.
+const WELCOME_TITLE = "Welcome to Tagged Sync";
+const WHATS_NEW_TITLE = "What's new in Tagged Sync";
+const ACTIONS_INTRO =
+	"Put a sign in front of a line while you write. After the sync, the note lists it under Actions. It is off until you turn it on. Select a task here to see the line it came from.";
+
+/**
+ * The invented meeting page in the picture, as a real sync read it -- "printers" is a misreading, kept.
+ * The order is that of the lines on the page: `styles.css` places the band over a line by its number here.
+ */
+const PAGE_TASKS: readonly { text: string; done?: true; tag?: string; due?: string }[] = [
+	{ text: "Send the draft to Ben by Friday", due: "2027-01-08" },
+	{ text: "Call the printers tomorrow", due: "2027-01-06" },
+	{ text: "Order new business cards", done: true },
+	{ text: "Book the room for the workshop" },
+	{ text: "Check the numbers with Anna by 15 January", due: "2027-01-15" },
+	{ text: "Demo for team Thu 14:00", tag: "#event", due: "2027-01-07" },
+];
+
+const SIGNS: readonly [sign: string, meaning: string, tag?: string][] = [
+	["•", "open task"],
+	["X", "done, also drawn over the dot"],
+	["○", "open task with the tag ", "#event"],
+];
+
+const FIXED: readonly string[] = [
+	"A sync no longer waits for ever when reMarkable's cloud does not answer.",
+	"Turning the plugin off, or updating it, now ends a running sync.",
+	"A dropped connection no longer loses a document or a picture.",
+	"Qwen3-VL-8B rarely reads a small a as an @ now.",
+];
+
+const EARLIER: readonly [title: string, text: string][] = [
+	["1.12.0: Send from the vault", "Send the open note or PDF to your tablet. Tag it there, and the next sync brings your annotations back as one note."],
+	["1.11.0: Highlights to Readwise (Pro)", "Every sync puts the highlights of your annotated PDFs, EPUBs and typed pages into your Readwise library."],
+];
+
+const FIRST_STEPS: readonly [title: string, text: string][] = [
+	["Connect your reMarkable", "With a one-time code from reMarkable's website. You do this once."],
+	["Tag a notebook on the tablet", 'Any tag will do, for example "sync".'],
+];
+/** The last step ends in a transcript only where something transcribes: off macOS nothing does until it is set up. */
+const LAST_STEP = "Choose a folder for the tag, then sync";
+const ARRIVES_TRANSCRIBED = "The notebook arrives there with its handwriting transcribed.";
+const ARRIVES_DRAWN = "The notebook arrives there as you drew it. To get its text too, choose a model under Transcription in the settings.";
+
+const STEP_BUTTONS: Record<ActionsStep, { text: string; group: SettingsGroup | null }> = {
+	"get-pro": { text: "Open settings", group: "pro" },
+	"choose-model": { text: "Choose another model", group: "transcription" },
+	"turn-on": { text: "Turn on Actions", group: null },
+	"open-settings": { text: "Open Actions settings", group: "pro" },
+};
+
+abstract class ReleaseView extends ItemView {
+	navigation = false;
+
+	constructor(
+		leaf: WorkspaceLeaf,
+		protected readonly plugin: TaggedSyncPlugin,
+	) {
+		super(leaf);
+	}
+
+	async onOpen(): Promise<void> {
+		this.contentEl.empty();
+		this.contentEl.addClass("tagged-sync-release");
+		this.draw(this.contentEl.createDiv({ cls: "tagged-sync-release-page" }));
+	}
+
+	protected abstract draw(page: HTMLElement): void;
+
+	protected button(parent: HTMLElement, text: string, onClick: () => unknown, cls = ""): void {
+		parent.createEl("button", { text, cls }).addEventListener("click", () => void onClick());
+	}
+}
+
+export class WelcomeView extends ReleaseView {
+	icon = "tablet";
+
+	getViewType(): string {
+		return RELEASE_VIEW_TYPES.welcome;
+	}
+
+	getDisplayText(): string {
+		return WELCOME_TITLE;
+	}
+
+	protected draw(page: HTMLElement): void {
+		page.createEl("p", { text: WELCOME_TITLE, cls: "tagged-sync-release-small" });
+		page.createEl("h1", { text: "Your reMarkable notes, in this vault" });
+		page.createEl("p", {
+			text: "Tag a notebook or PDF on the tablet, and the next sync puts it into the folder you chose. Handwriting is read on this computer unless you choose a cloud model yourself.",
+		});
+		page.createEl("h2", { text: "Three steps to your first note" });
+		const steps = page.createEl("ol", { cls: "tagged-sync-release-steps" });
+		const arrives = this.plugin.data.ocrBackend === "off" ? ARRIVES_DRAWN : ARRIVES_TRANSCRIBED;
+		for (const [title, text] of [...FIRST_STEPS, [LAST_STEP, arrives]]) {
+			const step = steps.createEl("li");
+			step.createEl("strong", { text: title });
+			step.createDiv({ text });
+		}
+		const bar = page.createDiv({ cls: "tagged-sync-release-bar" });
+		this.button(bar, "Connect your reMarkable", () => this.plugin.openSettings("connection"), "mod-cta");
+		this.button(bar, "Read the guide", () => window.open(SETUP_GUIDE_URL));
+		page.createEl("h2", { text: "What it can do later" });
+		const later = page.createEl("ul");
+		later.createEl("li", { text: "Bring your highlights and margin notes on PDFs back as a digest." });
+		later.createEl("li", { text: "Send a note or PDF from the vault to the tablet." });
+	}
+}
+
+export class WhatsNewView extends ReleaseView {
+	icon = "sparkles";
+	private mainButtonEl!: HTMLElement;
+	private worksHereEl!: HTMLElement;
+	private showAgainEl!: HTMLInputElement;
+	/** What the button and *Will it work here?* were last drawn from; `null` until the tab is drawn at all. */
+	private drawn: string | null = null;
+
+	getViewType(): string {
+		return RELEASE_VIEW_TYPES["whats-new"];
+	}
+
+	getDisplayText(): string {
+		return WHATS_NEW_TITLE;
+	}
+
+	protected draw(page: HTMLElement): void {
+		page.createEl("p", { text: `${WHATS_NEW_TITLE} ${WHATS_NEW_RELEASE}`, cls: "tagged-sync-release-small" });
+		const heading = page.createEl("h1", { text: "Tasks you mark by hand are now tasks in Obsidian " });
+		heading.createSpan({ text: "Pro", cls: "tagged-sync-release-pill" });
+		page.createEl("p", { text: ACTIONS_INTRO });
+		this.drawSheet(page.createDiv({ cls: "tagged-sync-release-sheet" }));
+		page.createEl("p", { text: 'The meeting is made up, the result is real. I wrote "printer", and the model read "printers".', cls: "tagged-sync-release-small" });
+
+		const bar = page.createDiv({ cls: "tagged-sync-release-bar" });
+		this.mainButtonEl = bar.createDiv();
+		this.button(bar, "Read about Actions", () => window.open(ACTIONS_GUIDE_URL));
+		const label = bar.createEl("label");
+		this.showAgainEl = label.createEl("input", { attr: { type: "checkbox" } });
+		label.createSpan({ text: "Show this after feature updates" });
+		this.showAgainEl.addEventListener("change", () => {
+			this.plugin.data.showWhatsNew = this.showAgainEl.checked;
+			void this.plugin.saveData(this.plugin.data);
+		});
+
+		page.createEl("h2", { text: "Which signs count" });
+		const signs = page.createDiv({ cls: "tagged-sync-release-signs" });
+		for (const [sign, meaning, tag] of SIGNS) {
+			const cell = signs.createDiv();
+			cell.createEl("strong", { text: sign });
+			const text = cell.createSpan({ text: meaning });
+			if (tag !== undefined) text.createSpan({ text: tag, cls: "tagged-sync-release-pill" });
+		}
+		page.createEl("p", { text: "These are the signs to begin with. You can change them in the settings and add your own, each with a tag." });
+
+		page.createEl("h2", { text: "Will it work here?" });
+		this.worksHereEl = page.createDiv();
+
+		page.createEl("h2", { text: "Fixed" });
+		const fixed = page.createEl("ul");
+		for (const text of FIXED) fixed.createEl("li", { text });
+
+		page.createEl("h2", { text: "Earlier versions" });
+		for (const [title, text] of EARLIER) {
+			const version = page.createEl("details");
+			version.createEl("summary", { text: title });
+			version.createEl("p", { text });
+		}
+		page.createEl("p").createEl("a", { text: "All changes", href: CHANGELOG_URL });
+
+		this.drawn = "";
+		this.refresh();
+		// A finished download and the end of a trial save nothing, so the user coming back to the tab asks again.
+		page.addEventListener("pointerenter", () => this.refresh());
+	}
+
+	/** The page beside the tasks a sync made of it; the selected task marks its line. */
+	private drawSheet(sheet: HTMLElement): void {
+		const paper = sheet.createDiv({ cls: "tagged-sync-release-paper" });
+		paper.createEl("img", {
+			attr: { src: actionsPage, alt: "Handwritten meeting page. Tasks start with a dot, a done one with a cross, an event with a circle." },
+		});
+		const band = paper.createDiv({ cls: "tagged-sync-release-band" });
+		const list = sheet.createEl("ul", { cls: "tagged-sync-release-tasks" });
+		const rows = PAGE_TASKS.map(({ text, done, tag, due }) => {
+			const row = list.createEl("li").createDiv({ attr: { role: "button", tabindex: "0" } });
+			row.toggleClass("is-done", done === true);
+			row.createSpan({ text, cls: "tagged-sync-release-task" });
+			// Shown as in the note, not followed: the note it would lead to is not in this vault.
+			row.createSpan({ text: "Page 1", cls: "tagged-sync-release-link" });
+			if (tag !== undefined) row.createSpan({ text: tag, cls: "tagged-sync-release-pill" });
+			if (due !== undefined) row.createSpan({ text: `📅 ${due}`, cls: "tagged-sync-release-due" });
+			return row;
+		});
+		const select = (selected: number): void => {
+			band.setAttribute("data-line", String(selected));
+			rows.forEach((row, index) => row.setAttribute("aria-pressed", String(index === selected)));
+		};
+		rows.forEach((row, index) => {
+			row.addEventListener("click", () => select(index));
+			row.addEventListener("keydown", (event) => {
+				if (event.key !== "Enter" && event.key !== " ") return;
+				// Space would scroll the page away from the line it marks.
+				event.preventDefault();
+				select(index);
+			});
+		});
+		select(0);
+	}
+
+	/**
+	 * Draws again what depends on the vault, if that has changed: the licence, the backend and both
+	 * switches can all change in the settings while this tab stays open behind them.
+	 */
+	refresh(): void {
+		// A save can come between Obsidian building the tab and opening it.
+		if (this.drawn === null) return;
+		const { data } = this.plugin;
+		this.showAgainEl.checked = data.showWhatsNew;
+		const here: ActionsHere = {
+			entitlement: this.plugin.entitlement(),
+			on: data.actions,
+			backend: data.ocrBackend,
+			keepsSigns: selectedKeepsSigns(data.ocrBackend, data.llmProviders),
+		};
+		const step = actionsStep(here);
+		const lines = actionsHere(here);
+		const drawn = [step, ...lines].join("\n");
+		if (drawn === this.drawn) return;
+		this.drawn = drawn;
+
+		this.mainButtonEl.empty();
+		const { text, group } = STEP_BUTTONS[step];
+		this.button(this.mainButtonEl, text, () => (group === null ? this.plugin.turnOnActions() : this.plugin.openSettings(group)), "mod-cta");
+		this.worksHereEl.empty();
+		for (const line of lines) this.worksHereEl.createEl("p", { text: line });
+	}
+}
+
+/**
+ * Opens a tab of its own, or brings the one already open to the front. Never `getLeaf(false)`: that
+ * takes the tab the user is writing in.
+ */
+export async function openReleaseTab(app: App, tab: ReleaseTab): Promise<void> {
+	const type = RELEASE_VIEW_TYPES[tab];
+	const open = app.workspace.getLeavesOfType(type)[0];
+	if (open !== undefined) {
+		await app.workspace.revealLeaf(open);
+		return;
+	}
+	await app.workspace.getLeaf("tab").setViewState({ type, active: true });
+}
+
+/** Tells every open *What's new* tab that the settings were saved. */
+export function refreshWhatsNew(app: App): void {
+	for (const { view } of app.workspace.getLeavesOfType(RELEASE_VIEW_TYPES["whats-new"])) {
+		// Not one of ours while Obsidian holds a background tab back until it is looked at.
+		if (view instanceof WhatsNewView) view.refresh();
+	}
+}

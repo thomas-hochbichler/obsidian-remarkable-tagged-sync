@@ -409,6 +409,294 @@
 }
 
 /*
+ * The What's new and welcome tabs. Everything is measured against the tab, not the window: a tab in a
+ * split can be narrow on a wide screen.
+ */
+.tagged-sync-release {
+	container-type: inline-size;
+	line-height: var(--line-height-normal);
+}
+
+.tagged-sync-release-page {
+	max-width: 900px;
+	margin: 0 auto;
+	padding: var(--size-4-8) var(--size-4-4) var(--size-4-18);
+	user-select: text;
+}
+
+.tagged-sync-release-page h1 {
+	max-width: 24ch;
+	margin: 0 0 var(--size-4-3);
+	font-size: 2em;
+	line-height: 1.15;
+	text-wrap: balance;
+}
+
+.tagged-sync-release-page h2 {
+	margin: var(--size-4-10) 0 var(--size-4-2);
+	font-size: 1.25em;
+}
+
+.tagged-sync-release-page > p,
+.tagged-sync-release-page > div > p,
+.tagged-sync-release-page > ul {
+	max-width: 66ch;
+}
+
+.tagged-sync-release-page p {
+	margin: 0 0 var(--size-4-2);
+}
+
+.tagged-sync-release-page > ul {
+	margin: 0;
+	padding-inline-start: var(--size-4-5);
+}
+
+.tagged-sync-release-page > ul li {
+	margin: var(--size-4-1) 0;
+}
+
+.tagged-sync-release-page .tagged-sync-release-small {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.tagged-sync-release-pill {
+	display: inline-block;
+	padding: 0 var(--size-4-2);
+	border-radius: var(--tag-radius);
+	background-color: var(--tag-background);
+	color: var(--tag-color);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-normal);
+	line-height: 1.6;
+	vertical-align: middle;
+	white-space: nowrap;
+}
+
+.tagged-sync-release-sheet {
+	display: grid;
+	grid-template-columns: 1.1fr 1fr;
+	gap: var(--size-4-6);
+	align-items: center;
+	margin: var(--size-4-6) 0 var(--size-4-3);
+}
+
+/* Paper stays white in the dark theme, as the page does in the note. */
+.tagged-sync-release-paper {
+	position: relative;
+	overflow: hidden;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: #fff;
+}
+
+.tagged-sync-release-paper img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+/* Over the handwritten line of the selected task. The numbers are the lines' places in actions-page.webp. */
+.tagged-sync-release-band {
+	position: absolute;
+	inset-inline: 0;
+	height: 8.4%;
+	background-color: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.2);
+	transition: top 150ms ease-out;
+}
+
+.tagged-sync-release-band[data-line="0"] { top: 37%; }
+.tagged-sync-release-band[data-line="1"] { top: 45.8%; }
+.tagged-sync-release-band[data-line="2"] { top: 54%; }
+.tagged-sync-release-band[data-line="3"] { top: 63%; }
+.tagged-sync-release-band[data-line="4"] { top: 80.3%; }
+.tagged-sync-release-band[data-line="5"] { top: 89%; }
+
+@media (prefers-reduced-motion: reduce) {
+	.tagged-sync-release-band {
+		transition: none;
+	}
+}
+
+.tagged-sync-release-page ul.tagged-sync-release-tasks {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Drawn like a task in a note: a box, ticked for a done one. */
+.tagged-sync-release-tasks [role="button"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-2-1) var(--size-4-2);
+	align-items: baseline;
+	position: relative;
+	padding: var(--size-4-2);
+	padding-inline-start: var(--size-4-8);
+	border-radius: var(--radius-s);
+	cursor: var(--cursor-link);
+	user-select: none;
+}
+
+.tagged-sync-release-tasks [role="button"]::before {
+	content: "";
+	position: absolute;
+	inset-inline-start: var(--size-4-2);
+	top: calc(var(--size-4-2) + 0.2em);
+	width: 1em;
+	height: 1em;
+	border: 1px solid var(--checkbox-border-color);
+	border-radius: var(--checkbox-radius);
+	color: var(--checkbox-marker-color);
+	font-size: 0.95em;
+	line-height: 1;
+	text-align: center;
+}
+
+.tagged-sync-release-tasks [role="button"].is-done::before {
+	content: "✓";
+	border-color: var(--checkbox-color);
+	background-color: var(--checkbox-color);
+}
+
+.tagged-sync-release-tasks [role="button"].is-done .tagged-sync-release-task {
+	color: var(--checklist-done-color);
+	text-decoration: var(--checklist-done-decoration);
+}
+
+.tagged-sync-release-tasks [role="button"]:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.tagged-sync-release-tasks [role="button"][aria-pressed="true"] {
+	background-color: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.15);
+}
+
+.tagged-sync-release-tasks [role="button"]:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.tagged-sync-release-link {
+	color: var(--link-color);
+	text-decoration: var(--link-decoration);
+}
+
+.tagged-sync-release-due {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	white-space: nowrap;
+}
+
+.tagged-sync-release-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2) var(--size-4-3);
+	align-items: center;
+	margin-top: var(--size-4-5);
+}
+
+.tagged-sync-release-bar label {
+	display: flex;
+	align-items: center;
+}
+
+.tagged-sync-release-signs {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	margin: var(--size-4-3) 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.tagged-sync-release-signs > div {
+	padding: var(--size-4-3) var(--size-4-4);
+	border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.tagged-sync-release-signs > div:first-child {
+	border: 0;
+}
+
+.tagged-sync-release-signs strong {
+	display: block;
+	font-size: 1.5em;
+	font-weight: var(--font-medium);
+	line-height: 1.3;
+}
+
+.tagged-sync-release-page details {
+	padding: var(--size-4-3) 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.tagged-sync-release-page details:last-of-type {
+	margin-bottom: var(--size-4-4);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.tagged-sync-release-page summary {
+	font-weight: var(--font-semibold);
+	cursor: var(--cursor-link);
+}
+
+.tagged-sync-release-page details p {
+	max-width: 66ch;
+	margin: var(--size-4-2) 0 0;
+	color: var(--text-muted);
+}
+
+.tagged-sync-release-page ol.tagged-sync-release-steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: tagged-sync-step;
+}
+
+.tagged-sync-release-steps li {
+	display: grid;
+	grid-template-columns: 28px 1fr;
+	column-gap: var(--size-4-3);
+	padding: var(--size-4-3) 0;
+	border-top: 1px solid var(--background-modifier-border);
+	counter-increment: tagged-sync-step;
+}
+
+.tagged-sync-release-steps li:first-child {
+	border-top: 0;
+}
+
+.tagged-sync-release-steps li::before {
+	content: counter(tagged-sync-step);
+	grid-row: span 2;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background-color: var(--tag-background);
+	color: var(--tag-color);
+	font-weight: var(--font-semibold);
+	line-height: 28px;
+	text-align: center;
+}
+
+.tagged-sync-release-steps li div {
+	color: var(--text-muted);
+}
+
+@container (max-width: 620px) {
+	.tagged-sync-release-sheet,
+	.tagged-sync-release-signs {
+		grid-template-columns: 1fr;
+	}
+
+	.tagged-sync-release-signs > div {
+		border-inline-start: 0;
+		border-top: 1px solid var(--background-modifier-border);
+	}
+}
+
+/*
  * A highlight in the digest, in the colour the marker had -- named for the Zotero colour of the
  * same hue (`highlight-color.ts`), so a green mark is the same green in the note and in the
  * library. Zotero's own eight, at the translucency Obsidian gives its default mark

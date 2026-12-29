@@ -28,6 +28,11 @@ workflow publishes the section as the GitHub release body. See
   against the page: a sign read wrongly gives a wrong or missing task. Off by default. When you
   turn it on, the plugin asks once whether to read the pages already in your vault again. See
   [Actions](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#actions-tasks-from-your-signs-pro).
+- **A What's new tab after a feature update.** It opens once per vault on each computer, in a tab
+  of its own, and shows the new feature. An update with fixes alone opens nothing. Untick *Show this after feature
+  updates* on the tab, or switch it off under *Help* in the settings, and it no longer opens by itself.
+  The command *Show what's new* opens it any time. A new install gets a welcome tab with the first
+  three steps instead. Both tabs come with the plugin and load nothing from the network.
 
 ### Fixed
 
@@ -47,6 +52,9 @@ workflow publishes the section as the GitHub release body. See
   in its a came out as "@action" for "action" or "@gnula" for "agenda". A page with such a word is now
   read a second time without the @, and only that word is replaced. An @ before a capital letter, as
   in "@Anna", stays. A page already in your vault changes when it is read again.
+- **A local transcription engine that macOS blocks is repaired, as intended.** macOS stops a program
+  it has put in quarantine as soon as it starts. Tagged Sync should then lift the quarantine once and
+  try again, but did not notice that case and called the engine broken.
 
 ## [1.12.2] - 2026-12-17
 

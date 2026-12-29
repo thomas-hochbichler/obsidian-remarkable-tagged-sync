@@ -36,7 +36,7 @@ Details that matter:
   something that is not on `main`.
 - **The pre-check is step 6, not optional.** `release-checks.mjs tag` runs the version, changelog
   and nightly gates on the tree the tag will carry, and refuses two commits no workflow can
-  report on: one whose message carries a skip marker (a coverage-badge commit, for example —
+  report on: one whose message carries a skip marker (`[skip ci]`, for example —
   GitHub then starts *no* workflow for the tag push, silently) and one that is not `origin/main`
   (for a 1.10.x version: `origin/release/1.10.x`, see *Maintenance releases*). 1.10.0 spent three
   tags on these before the check existed. If the pre-check calls the verdict stale, the
@@ -61,6 +61,11 @@ Details that matter:
   `git tag --points-at HEAD` must list `manifest.json`'s version. Reproducing a shipped build from a
   tree the tag no longer points at is the one case for `npm run freeze-state -- --anyway`, which says
   so on the way past.
+- **A feature release brings its own *What's new* text**, before the release PR, in three places
+  together: the content in `src/whats-new-view.ts`; `WHATS_NEW_RELEASE` and the *Will it work here?*
+  sentences in `src/whats-new.ts`; and, for a new picture, the places of its lines in `styles.css`
+  (`.tagged-sync-release-band`). The constant is what opens the tab, once per vault on each computer, so
+  a release with fixes alone leaves all of it as it is.
 - **The tag has no `v` prefix.** `1.0.6`, never `v1.0.6`. The store resolves the tag from the
   manifest version, so a `v`-prefixed tag is simply not found.
 - **Step 5 is not optional.** The version gate runs in CI too, so a wrong number fails on the PR

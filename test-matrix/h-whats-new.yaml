@@ -1,0 +1,207 @@
+# Group H, continued -- the What's new and the welcome tab.
+#
+# The risk is not a tab that fails to open. It is one that opens again: every complaint found about
+# such screens is about repetition, or about a tab that replaced the note being written. So most rows
+# are about when nothing opens. The decision is a unit of its own; the vault rows drive it through the
+# shipped `onload` and `onUserEnable`.
+
+- feature: H12
+  name: What's new after an update, welcome after an install
+  code: src/whats-new.ts
+  tier: free
+  scenarios:
+    - id: H12.1
+      scenario: A vault with data and no marker, which is every vault coming from 1.12
+      expect: The news is due
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "which tab is due > shows the news to a vault that has data and never saw any, as every 1.12 vault"
+
+    - id: H12.2
+      scenario: The marker names an older release, with and without data
+      expect: The news is due both times
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "which tab is due > shows the news after an older release, whatever data.json held"
+
+    - id: H12.3
+      scenario: The marker names this release, or a newer one after a downgrade
+      expect: Nothing is due
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "which tab is due > shows nothing once this release was seen, nor after a downgrade"
+
+    - id: H12.4
+      scenario: No marker and no data, at a mere start and when the user switches the plugin on
+      expect: Welcome only for the user's own click. At a start the data may still be on its way from another computer
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "which tab is due > welcomes only a user who has just switched the plugin on in a vault without data"
+
+    - id: H12.5
+      scenario: 1.13 is compared with 1.9, 2.0 and itself
+      expect: Compared as numbers, part by part -- as text, 1.9 would be the newer one
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "which release is newer > compares part by part as numbers"
+
+    - id: H12.6
+      scenario: A part is missing, or the marker is not a version at all
+      expect: A missing part is 0; a marker nobody can read counts as an old one
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "which release is newer > reads a missing part as 0, and a marker nobody can read as an old one"
+
+    - id: H12.7
+      scenario: Licence, backend and the Actions switch in each combination that matters
+      expect: The main button leads to the one thing left to do -- Pro, another model, turning it on, or its settings
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "what the tab says about Actions here > leads to the one thing left to do"
+
+    - id: H12.8
+      scenario: The backend is the measured model, or one that was not measured
+      expect: The text says which of the two it is
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "what the tab says about Actions here > says whether the model was measured"
+
+    - id: H12.9
+      scenario: The backend keeps no signs
+      expect: The text names what reads the pages now, and what Actions needs instead
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "what the tab says about Actions here > names what reads the pages now where the signs are lost, and what Actions needs"
+
+    - id: H12.10
+      scenario: A vault without Pro reads the tab
+      expect: One sentence says that Actions is part of Pro and the fixes are for everyone
+      layer: unit
+      file: src/whats-new.test.ts
+      test: "what the tab says about Actions here > tells a vault without Pro that Actions is part of it"
+
+    - id: H12.11
+      scenario: The plugin is updated while Obsidian runs, then loaded again
+      expect: The news opens in a tab of its own, never in the user's, and only once
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "when the tabs open by themselves > opens the news in a tab of its own after an update, once"
+
+    - id: H12.12
+      scenario: The plugin loads during Obsidian's own start
+      expect: The tab waits until the workspace is ready
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "when the tabs open by themselves > waits for the workspace at Obsidian's own start"
+
+    - id: H12.13
+      scenario: A new install is switched on, then off and on again
+      expect: The welcome tab opens the first time only
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "when the tabs open by themselves > welcomes a new install when the user switches it on, and not again"
+
+    - id: H12.14
+      scenario: An update arrives with the setting off, and the setting is switched on later
+      expect: Nothing opens, then or later. The marker is saved either way
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "when the tabs open by themselves > opens nothing with the setting off, and does not catch up when it is switched on"
+
+    - id: H12.15
+      scenario: The plugin is unloaded before the workspace is ready
+      expect: Nothing opens and nothing is remembered
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "when the tabs open by themselves > opens nothing once the plugin is unloaded"
+
+    - id: H12.16
+      scenario: Obsidian cannot open the tab
+      expect: The error is logged, the plugin keeps running, and the next start does not try again
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "when the tabs open by themselves > logs a tab that cannot be opened, and does not try again at every start"
+
+    - id: H12.17
+      scenario: Show what's new is run with the tab already open
+      expect: The open tab comes to the front; no second one opens
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > comes to the front instead of opening twice"
+
+    - id: H12.18
+      scenario: The tab is read
+      expect: It names the release, carries the Pro label and says Actions is off until turned on
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > names the release, and that Actions is Pro and off"
+
+    - id: H12.19
+      scenario: A task beside the picture is clicked, or chosen with Enter or Space
+      expect: The band moves over its handwritten line, and Space does not scroll the page. Tab still moves on
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > marks the handwritten line of the selected task, by click and by key"
+
+    - id: H12.20
+      scenario: Turn on Actions is pressed
+      expect: The switch is saved, the question about the pages already synced follows as in the settings, and the button then leads to the settings
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > turns Actions on, asks about the pages already synced, and then leads to its settings"
+
+    - id: H12.21
+      scenario: The main button is a way into the settings
+      expect: The plugin's own settings open, scrolled to the group that holds the next step
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > opens the settings at the group that is the next step"
+
+    - id: H12.22
+      scenario: The settings change the backend and the switch while the tab is open, or save without changing either
+      expect: Button, text and checkbox follow. A save that changed nothing here leaves the button in place, focus and all
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > follows what the settings change behind it, and leaves the button alone when nothing did"
+
+    - id: H12.23
+      scenario: data.json is saved between Obsidian building the tab and opening it, or while it is a background tab Obsidian has not loaded yet
+      expect: The save goes through and the undrawn tab is left alone
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > is not touched by a save before it is drawn"
+
+    - id: H12.24
+      scenario: Show this after feature updates is unticked on the tab
+      expect: The setting is saved as off
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > carries its own off switch"
+
+    - id: H12.25
+      scenario: Read about Actions is pressed, and the link to all changes read
+      expect: The README section opens in the browser; the link leads to the changelog
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > opens the guide in the browser, and links to all changes"
+
+    - id: H12.26
+      scenario: A new user reads the welcome tab and presses its buttons
+      expect: Three first steps, no word about Pro; the buttons lead to the connection settings and the setup guide
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the welcome tab > shows the first steps without a word about Pro, and leads to the connection and the guide"
+
+    - id: H12.27
+      scenario: The welcome tab is read where a backend transcribes, and where none is set up, as at first on Windows and Linux
+      expect: A transcript is promised only in the first case; the second says where to choose a model
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the welcome tab > promises a transcript only where something transcribes"
+
+    - id: H12.28
+      scenario: The model's download finishes, or the trial ends, while the tab is open, and the pointer comes back to the tab
+      expect: Button and text follow, although nothing was saved
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > asks again when the user comes back to it, as a finished download saves nothing"

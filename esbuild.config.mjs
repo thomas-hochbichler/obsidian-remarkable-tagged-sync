@@ -73,6 +73,8 @@ const context = await esbuild.context({
 		"cpu-features": "./src/shims/cpu-features.cjs",
 	},
 	plugins: [optionalNativeAddons],
+	// Into the bundle: Obsidian installs `main.js`, `manifest.json` and `styles.css` and nothing else.
+	loader: { ".webp": "dataurl" },
 	// Rewrites free-identifier `fetch` references inside the bundle (rmapi-js has no fetch
 	// injection point) to the CORS-free requestUrl shim. Bundle-scoped: the global fetch of the
 	// Obsidian process is never touched. Rationale in src/obsidian-fetch.ts.

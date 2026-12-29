@@ -394,6 +394,20 @@
       file: src/settings-tab.test.ts
       test: "the Tagged Sync Pro section > sends Buy and Manage devices to the two links they are for"
 
+    - id: I4.2
+      scenario: Deactivate this vault is pressed, and Polar answers
+      expect: This vault's slot is freed, the key is gone from the saved data, the trial's start is kept, and the section re-draws without the button
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > gives the licence up on Deactivate, and re-draws as free, when Polar frees the slot"
+
+    - id: I4.3
+      scenario: Deactivate this vault is pressed, and Polar cannot be reached
+      expect: The key still goes from this computer, whose owner asked for that. The slot is freed in the customer portal
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > gives the licence up on Deactivate, and re-draws as free, when Polar cannot be reached"
+
 - feature: I6
   name: Licence status sentence -- on the row the user reads
   code: src/settings-tab.ts
@@ -432,10 +446,10 @@
 
     - id: H2.2
       scenario: The Help group is asked for its rows
-      expect: Report a problem (drawn, Copy diagnostics) and Request a feature (text, with the request and voting links), nothing else -- Sync now moved to the top
+      expect: Report a problem (drawn, Copy diagnostics), Request a feature (text, with the request and voting links) and the switch of the What's new tab, nothing else -- Sync now moved to the top
       layer: vault
       file: src/settings-tab.test.ts
-      test: "help at the bottom > holds the diagnostics button and the feature links, and nothing else"
+      test: "help at the bottom > holds the diagnostics button, the feature links and the What's new switch, and nothing else"
 
 - feature: C2
   name: Sync from the settings screen
