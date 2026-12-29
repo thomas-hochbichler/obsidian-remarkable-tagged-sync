@@ -183,6 +183,12 @@ too, until it is read for Actions again.
   are covered, as in the Intelligence Engine's date tables. Where a date word may be another word, no
   date wins, as a missing one is seen and a wrong one is trusted: "Fr." before a capital word, a small
   "so" after "am" or "on", a small "may" before a word or a number, and a two-digit year far off.
+- A page can give its tasks a deadline (asked for by the user on 2026-12-29, after a test on the
+  tablet's own checklist, which prints "Deadline" at its top). It is a line before the first signed
+  line that holds a word such as "Deadline", "Due" or "Frist" and a date, and nothing else. Every item
+  of that page without date words is due that day. An item whose date words name no day stays without
+  one, and so does an event, as its day is not the deadline. The deadline is never the day the page was
+  written on.
 - Ticks from Obsidian carry over to an item with the same normalised text on the same page first;
   equal lines pair up in page order. Then, decided by the user on 2026-12-28 (replacing "no fuzzy
   matching"), to an item read a letter or two off: at most two edits and a fifth of the longer text,

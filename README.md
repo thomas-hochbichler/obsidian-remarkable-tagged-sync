@@ -517,7 +517,8 @@ and a tick or a cross in the box makes it done. The template's headings are in t
 ### Due dates
 
 A task with a date written on its line gets a due date (`📅`). The words stay in the task, so a
-date read wrong is visible next to the words it came from. A line without a date gets no due date.
+date read wrong is visible next to the words it came from. A line without a date gets the deadline of
+its page, if you wrote one, else no due date.
 
 - Dates such as `31.12.`, `2027-01-05`, `5 January`, a weekday ("Fri.", "by Friday", "bis
   Freitag"), and words such as "tomorrow", "next week", "morgen" or "nächste Woche", in English and
@@ -530,6 +531,11 @@ date read wrong is visible next to the words it came from. A line without a date
 - **Relative words count from a date written at the top of the page**, else from the day the plugin
   first saw the page. A page synced by an earlier version of the plugin, with no date at its top,
   has neither, so its relative words give no date.
+- **A deadline above the tasks counts for the whole page.** Write "Deadline 30/12" on a line of its own
+  before the first task, or fill in the field the tablet's checklist prints there. Every task on that
+  page without a date of its own is then due that day. Events are not, and the next page needs its own
+  deadline. "Due", "Due date", "Fällig", "Frist" and "Abgabe" work too. The line may hold only the word
+  and the date.
 - **A date without a year** is the next such day, unless it lies at most 31 days back: then it is a
   task written overdue, and stays in the past.
 - **A slash date** needs a year, or a word such as "by" or a weekday before it: "by 5/1". Its order

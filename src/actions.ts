@@ -3,7 +3,7 @@
 // Spec: `docs/specs/actions-from-signs.md`. The extraction is code over the transcript, never a
 // second model call; what makes it possible is the sign-keeping prompt in `llm-transcript.ts`.
 
-import { type DateOrder, dayOf, dueDate, writtenDate } from "./due-dates";
+import { type DateOrder, dayOf, dueDate, pageDeadline, writtenDate } from "./due-dates";
 import { levenshtein } from "./levenshtein";
 import type { Entitlement } from "./licence-state";
 import { MEASURED_SIGNS } from "./llm-transcript";
@@ -62,11 +62,14 @@ export const EMPTY_BOX = "☐";
 export const TICKED_BOX = "☑";
 const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
 
+/** The tag of an event. A page's deadline is not the day an event happens on. */
+const EVENT_TAG = "#event";
+
 /** The default sign table of 1.13.0: bullet-journal notation, with the event circle as an open task tagged `#event`. */
 const JOURNAL_SIGNS: readonly SignRow[] = [
 	{ sign: "•", kind: "open", tag: null },
 	{ sign: "X", kind: "done", tag: null },
-	{ sign: "○", kind: "open", tag: "#event" },
+	{ sign: "○", kind: "open", tag: EVENT_TAG },
 ];
 
 /**
@@ -274,7 +277,7 @@ export interface ActionItem {
 	readonly pageLabel: number;
 	/** The `#page=` anchor into the embed. */
 	readonly embedPage: number;
-	/** The day the line's date words name, as `YYYY-MM-DD`; absent when they name none. */
+	/** The day the line's date words name, else the page's deadline, as `YYYY-MM-DD`; absent without either. */
 	readonly due?: string;
 }
 
@@ -310,7 +313,8 @@ const OTHER_SIGNS: readonly string[] = [">", "<", "—"];
  *
  * Each item's due date counts from the date written at the top of its page, else from the day the
  * plugin first saw the page. A page with neither gets due dates from absolute dates alone, their year
- * from the year anchor.
+ * from the year anchor. An item without date words is due on the page's deadline (`pageDeadline`), unless
+ * it is an event: that one happens on a day of its own, which the page does not say.
  */
 export function actionItems(pages: readonly TranscriptPage[], dates: ItemDates, table: readonly SignRow[]): ActionItem[] {
 	// Whether a line starts with a sign: one of the table's, or another the writer marks lines with.
@@ -323,11 +327,13 @@ export function actionItems(pages: readonly TranscriptPage[], dates: ItemDates, 
 		// Where a date without a year on the page takes its year from, when no date stands at its top.
 		const year = seen ?? dayOf(dates.yearAnchor);
 		const anchor = writtenDate(lines, signed, year, dates.order) ?? seen;
+		const deadline = pageDeadline(lines, signed, anchor, year, dates.order);
 		for (const line of lines) {
 			const match = signedBy(table, line);
 			if (match === null || match.text === "" || STRUCK.test(match.text)) continue;
 			const { row, text } = match;
-			const due = dueDate(text, anchor, year, dates.order);
+			const named = dueDate(text, anchor, year, dates.order);
+			const due = named === undefined && row.tag !== EVENT_TAG ? deadline : (named ?? null);
 			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
 		}
 	}
