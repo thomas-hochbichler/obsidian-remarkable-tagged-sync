@@ -12,6 +12,12 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+### Fixed
+
+- **Scanning for tags no longer fails on an empty line in a list from reMarkable's cloud.** One such line
+  stopped the scan and the sync for the whole account, with "This plugin did not expect the answer it got
+  from reMarkable's cloud". The line is now skipped.
+
 ## [1.13.0] - 2026-12-29
 
 ### Added
