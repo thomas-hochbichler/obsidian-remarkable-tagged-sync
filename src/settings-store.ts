@@ -17,7 +17,7 @@
  *    **idempotent**, and those two properties are what its tests assert instead of a version.
  */
 
-import { actionsHeading, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, isDefaultWithoutBoxes, isSignTable, type SignRow } from "./actions";
+import { actionsHeading, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, isDefaultWithoutBoxes, isSignTable, type SignRow, tagRefusal } from "./actions";
 import { DEFAULT_ATTACHMENTS_FOLDER } from "./attachment-writer";
 import { type DateOrderChoice, isDateOrderChoice } from "./due-dates";
 import { type LicenceState, NO_LICENCE } from "./licence-state";
@@ -147,6 +147,8 @@ export interface TaggedSyncData {
 	boxSignsAdded: true;
 	/** The heading of the Actions block. The block is found by its markers, so a new heading keeps the ticks. */
 	actionsHeading: string;
+	/** The tag every task under Actions gets besides its own, `#` and all; null for none. */
+	actionsTag: string | null;
 	/**
 	 * Whether switching Actions on has asked to read the handwritten pages already synced again. Asked
 	 * once, so a switch turned off and on again, or a restart, asks nothing.
@@ -210,6 +212,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	signTable: DEFAULT_SIGN_TABLE,
 	boxSignsAdded: true,
 	actionsHeading: DEFAULT_ACTIONS_HEADING,
+	actionsTag: null,
 	actionsQuestionAsked: false,
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
@@ -341,6 +344,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		signTable: isSignTable(stored?.signTable) && (stored.boxSignsAdded === true || !isDefaultWithoutBoxes(stored.signTable)) ? stored.signTable : DEFAULT_DATA.signTable,
 		boxSignsAdded: true,
 		actionsHeading: actionsHeading(stored?.actionsHeading),
+		actionsTag: typeof stored?.actionsTag === "string" && tagRefusal(stored.actionsTag) === null ? stored.actionsTag : null,
 		actionsQuestionAsked: stored?.actionsQuestionAsked ?? DEFAULT_DATA.actionsQuestionAsked,
 		// Spread over the default so a `data.json` written by an older version, or one a user has
 		// edited by hand, is missing fields rather than being rejected.

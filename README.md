@@ -620,9 +620,47 @@ overdue tasks and the day's own.
 - **Deleting a task line is safe.** It does not count as an edit, and the task does not come back
   while its words stay on the page. Use it for a task that is done for you but still open on the
   tablet.
-- **Any other change is an edit**, and the note stops updating, as every synced note does. That
-  includes adding a task line by hand, changing its words, and moving a due date in Obsidian:
-  rescheduling counts as an edit.
+- **Rewording a task is safe.** Your words stay, also when the page is read again, so you can correct a
+  misread word for good. They stay until you change that line on the tablet: then the page's words
+  replace them.
+- **Moving a due date is safe**, by hand, with Tasks' postpone button or in a task app. Your date stays
+  until the page names another day.
+- **Adding to a task line is safe**: a tag, a link, a priority, a block id, or the id another plugin
+  needs. Lines indented beneath a task stay with it, and such a task stays in the note even when you
+  erase it on the tablet, until you delete it.
+- **Erasing a line on the tablet removes its open task**, with what you added to the line. So does
+  rewriting the line so far that it is another task.
+- **Any other change is an edit**, and the note stops updating, as every synced note does: a task line of
+  your own, a line of text between the tasks, or a change outside the Actions section. Tasks also adds a
+  line when you complete a task you made recurring, so do not add `🔁` here.
+
+### Todoist
+
+Your handwritten tasks can go to Todoist and come back ticked. A second plugin does the transfer; Tagged
+Sync writes the tasks so that it finds them, and keeps what it adds to their lines.
+
+1. Install [Another Simple Todoist Sync](https://community.obsidian.md/plugins/another-simple-todoist-sync),
+   enter your Todoist token in its settings, and choose a default project. Without a project, no task
+   arrives.
+2. In its settings, look up the tag it looks for: `#tdsync`, unless you change it.
+3. Write the same tag in Tagged Sync's settings, in the field **Tag for every task**. A note takes it the
+   next time its notebook changes. To send the tasks of a note you have already, open it and run
+   *Re-transcribe this note*.
+
+What was checked on 29 December 2026, with version 0.8.8 and pages made up for the test:
+
+- **From the page to Todoist**: new tasks with their due dates and tags, a task done on the tablet, a line
+  you wrote on, and a line you erased.
+- **From Todoist to the note**: a task ticked off, a due date moved or added, a new title, and a comment.
+  All of it stayed when the page changed afterwards, and each task was in Todoist once.
+- **A change made in Todoist takes a few minutes**: Todoist reports it after about one, and the other
+  plugin looks at intervals you can set.
+- **The title in Todoist holds the link to the page**, as text, and Todoist gets a label `page` from it.
+- **The task's text goes to Todoist's servers**, as with any task you make there, and with it the names of
+  the note and the PDF. The page itself does not.
+- Leave that plugin's *full vault sync* off: it would tag every task in your vault.
+
+Other plugins should work the same way if they mark a task on its own line, but they are not tested.
 
 ### Switching it on, and off
 
@@ -1358,8 +1396,9 @@ to the synced one.
 
 If you do edit a synced note — for example to fix a misread word — the plugin notices and
 **refuses to overwrite it**, telling you how many notes it skipped. Your edit is never silently
-erased; that note simply stops updating until you undo the change. The one exception is ticking or
-deleting a task under [Actions](#actions-tasks-from-your-signs-pro): that is not an edit.
+erased; that note simply stops updating until you undo the change. The one exception is the tasks under
+[Actions](#actions-tasks-from-your-signs-pro): ticking, rewording, rescheduling or deleting one is
+[no edit](#ticking-and-what-counts-as-an-edit).
 
 Notes synced by earlier versions had a free area below the sync block. Anything you wrote there
 stays where it is and is still preserved on every sync — new notes just no longer offer it.

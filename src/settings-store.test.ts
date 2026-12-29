@@ -139,6 +139,7 @@ describe("migrateSettings", () => {
 			],
 			boxSignsAdded: true,
 			actionsHeading: "Aufgaben",
+			actionsTag: "#todoist",
 			actionsQuestionAsked: true,
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
 			readwise: { push: true, tokenSecret: "readwise-token" },
@@ -214,6 +215,13 @@ describe("migrateSettings", () => {
 			expect(migrateSettings({ actionsHeading }, ENV).actionsHeading, JSON.stringify(actionsHeading)).toBe("Actions");
 		}
 		expect(migrateSettings({ actionsHeading: "Aufgaben" }, ENV).actionsHeading).toBe("Aufgaben");
+	});
+
+	it("reads a tag for every task that Obsidian would not take, or none, as no tag", () => {
+		for (const actionsTag of [undefined, null, 7, "", "todoist", "#two words", "#12"]) {
+			expect(migrateSettings({ actionsTag }, ENV).actionsTag, JSON.stringify(actionsTag)).toBeNull();
+		}
+		expect(migrateSettings({ actionsTag: "#todoist" }, ENV).actionsTag).toBe("#todoist");
 	});
 
 	// #319. 1.13.0 wrote its default table out on every save, so an untouched one gets the two boxes, once: a

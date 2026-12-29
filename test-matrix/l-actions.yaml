@@ -383,11 +383,11 @@
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a tick with the Tasks done date as an edit of the note"
 
     - id: L6.3
-      scenario: "A task's words are changed in the block, or a word of the transcript outside it, then a line is added on the tablet"
+      scenario: "A line of the user's own is written between the tasks, or a word of the transcript outside the block is changed, then a line is added on the tablet"
       expect: The note is frozen as today -- the next sync counts it as edited and leaves it byte for byte
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > still freezes the note when a task's words or any text outside the block change"
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > still freezes the note when a line of its own is written into the block, or any text outside it changes"
 
     - id: L6.4
       scenario: A task is ticked in a note whose block was written under Pro, and the next sync runs after the trial ended
@@ -489,10 +489,10 @@
 
     - id: L6.9
       scenario: A Pro sync with Actions on writes a note whose page has a task, and one whose page has none
-      expect: "The first note's callout ends with the line \"Ticking a task under Actions is safe. Any other edit stops updates.\" right above the embed; the second keeps today's callout byte for byte"
+      expect: "The first note's callout ends with the line \"Under Actions you can tick, reword and reschedule tasks. Any other edit stops updates.\" right above the embed; the second keeps today's callout byte for byte"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > says in the callout that ticking is safe, only in a note with an Actions block"
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > says in the callout what is safe under Actions, only in a note with an Actions block"
 
     - id: L6.30
       scenario: A task ticked in Obsidian is read again with one letter off after ink was added on its page
@@ -1131,6 +1131,13 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > gives the same note when a notebook with such signs syncs again unchanged, and keeps them as drawn after another sign is added"
+
+    - id: L9.24
+      scenario: "In a trial vault the field for a tag on every task gets \"todoist\", \"#my tasks\", \"#work/tasks\", then nothing; and a free vault that has #todoist stored"
+      expect: "#todoist, none with the reason in the row, #work/tasks, none; the free vault shows its tag in a shut field"
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "the sign table and the Actions heading > takes a tag for every task with or without its #, says why one is not taken, and is shut to a free vault"
 
 - feature: L10
   name: Re-transcribing writes the Actions block as the sync does, and the question when Actions is switched on
@@ -1839,3 +1846,218 @@
       layer: unit
       file: pro/anthropic-ocr-backend.test.ts
       test: "AnthropicOcrBackend > reads a form field by field for Actions, each answer under its printed heading"
+
+- feature: L13
+  name: Changes made to a task in Obsidian or a task app
+  code: src/note-tasks.ts
+  tier: pro
+  scenarios:
+    - id: L13.1
+      scenario: "The Todoist plugin puts its tag and id in the middle of a task line; the tablet adds a line and the task is read a letter off, then right again"
+      expect: "No sync counts the note as edited; the id stays on its task, once, before the due date"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps the id a task app puts on a line, on the same task, when the tablet adds a line"
+
+    - id: L13.2
+      scenario: "Behind a task stands an id of Tasks, one in a comment, one with a link, a block id, a tag and a link, a priority with a start date, or words"
+      expect: "The note is updated and each stays behind its task"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps whatever else is put behind a task: an id in any form, a tag, a link, a field of Tasks, words"
+
+    - id: L13.3
+      scenario: "A space is left at the end of a task line"
+      expect: "It is no edit, and the space goes"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not count a trailing space as an edit"
+
+    - id: L13.4
+      scenario: "A due date is moved in Obsidian; the page is read twice with its old date, then with another"
+      expect: "The moved date stays through both, then the page's new date replaces it"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a moved due date until the page names another day"
+
+    - id: L13.5
+      scenario: "A due date is taken off one task, and the Todoist plugin puts one on another in its own form before its tag"
+      expect: "The first stays without a date; the second has it as 📅 at its end, where Tasks reads it"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps a due date taken off a task, and one put on a task without any"
+
+    - id: L13.6
+      scenario: "Two tasks are reworded, one beyond likeness; the page is read again, then with a letter off, then with one line written on"
+      expect: "The user's words stay until the line is written on: then the page's words and date come, on the same task with its id"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps reworded tasks until their line changes on the page"
+
+    - id: L13.7
+      scenario: "A task is renamed in Todoist without the page link its title held"
+      expect: "The note takes the new words, and the link is back"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > puts the page link back on a task renamed without it"
+
+    - id: L13.8
+      scenario: "A comment from Todoist and a subtask stand beneath two tasks; a line is added above them, then all three tasks are erased on the tablet"
+      expect: "The lines stay beneath their tasks; of the erased tasks, the one with nothing beneath it goes"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps the lines beneath a task with it, and a task that has some although it left the page"
+
+    - id: L13.9
+      scenario: "A task with an id is ticked without a done date, and one with a block id by Tasks; both then leave the page"
+      expect: "Both stay done with their id, the done date before the block id"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > carries a tick made in a task app, with what the app put on the line"
+
+    - id: L13.10
+      scenario: "A task with an id and a reworded one are deleted after a sync that kept both changes"
+      expect: "Neither comes back while the page shows its words"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > does not bring back a deleted task that had an id or other words"
+
+    - id: L13.11
+      scenario: "Of two tasks one is deleted and the other reworded, once close to its old words and once close to neither"
+      expect: "The first is taken for the task it is close to; the second cannot be told, so the note is left alone"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > tells a reworded task from a deleted one beside it"
+
+    - id: L13.12
+      scenario: "The user moves a task with an id to another place in the block and rewords it"
+      expect: "It is found by its id; every task has its own words in page order"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > finds a task by its id when the user moved and reworded it"
+
+    - id: L13.13
+      scenario: "A reworded task with an id is on a page that moves, then moves again while Actions is off, then is read again with Actions on"
+      expect: "Words and id stay, the link follows the page, and the task is listed once"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps what stands on a task whose page moved or was not read again"
+
+    - id: L13.14
+      scenario: "A tag for every task is set after a note was synced and one task reworded; later the tag is taken off one task by hand"
+      expect: "Every task gets the tag behind its own ones, the due date last; the task it was taken off stays without it"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > puts the tag for every task on them, also on the lines of a note synced before it was set"
+
+    - id: L13.15
+      scenario: "A block holds tasks, lines indented beneath one, indented lines beneath none, and a line of the user's own"
+      expect: "Only the tasks and what is beneath them are left out of the hash of the edit check"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "withoutTasks and taskLines > take the tasks and what is indented beneath them, and leave every other line to the edit check"
+
+    - id: L13.16
+      scenario: "Lines ticked or cancelled by Tasks in its emoji and its Dataview format, with and without a block id behind"
+      expect: "Each compares as the open line without the date"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "withoutTasks and taskLines > take a done or cancelled date off wherever Tasks put it, in both of its formats"
+
+    - id: L13.17
+      scenario: "Task lines with two page links, and without any before a tag, a comment, a field or a number sign in the words"
+      expect: "The words end at the last page link, or at the first thing that is no word"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "taskParts > cuts a line at its last page link, or at the first thing that is no word when it has none"
+
+    - id: L13.18
+      scenario: "An open, a cancelled and two ticked lines, one with a done date before a block id"
+      expect: "Only the ticked ones give a tick; put back, the done date stands before the block id"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "tickOf and ticked > read a tick with its done date and put it back, before a block id"
+
+    - id: L13.19
+      scenario: "Two texts of which one goes on where the other ends, also with the shorter one read a letter off; close ones; unlike ones"
+      expect: "The first and the close ones count as one line rewritten"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "alike > holds for a text that goes on where the other ends, or that differs by at most the share"
+
+    - id: L13.20
+      scenario: "Of three written tasks two stand in the note, swapped, one ticked and with a comment"
+      expect: "Each has the line its page gave; the third is missing, nothing is added"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "noteTasks > knows a written line again, and gives it the line its page gave"
+
+    - id: L13.21
+      scenario: "A task reworded beyond likeness stands between two known ones, while another is deleted"
+      expect: "It is the one missing between its neighbours"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "noteTasks > takes a line reworded beyond likeness for the one missing between its neighbours"
+
+    - id: L13.22
+      scenario: "Both tasks of a block are reworded beyond likeness"
+      expect: "They keep their places in order"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "noteTasks > gives lines all reworded their places in order"
+
+    - id: L13.23
+      scenario: "One task line too many, one that could be either of two, one that links to another page, and lines in a note nothing was recorded for"
+      expect: "Each counts as added by the user, so the note is left alone"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "noteTasks > counts a line as added when there is one too many, when it cannot tell, and when it links to another page"
+
+    - id: L13.24
+      scenario: "The words of two tasks are swapped, one of which has an id; and two reworded tasks stand in another order"
+      expect: "The id decides in the first, the closest words in the second"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "noteTasks > prefers the id over the words, and the closest words over the order"
+
+    - id: L13.25
+      scenario: "A line nobody changed but ticked, and its page gives other words, tag and no date"
+      expect: "It becomes what the page gives"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "withChanges > gives a line nobody changed as its page gives it now"
+
+    - id: L13.26
+      scenario: "The page gives another tag, one more, or one the user already added; the user took one off"
+      expect: "The plugin's tags follow the page, the user's stay, the one taken off stays off"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "withChanges > moves the plugin's own tags with the page, and leaves the user's and a tag the user took off"
+
+    - id: L13.27
+      scenario: "A moved due date with a priority behind it, while the page gives the same date, another, or none; a date in each of the signs Tasks knows"
+      expect: "The page's change wins and the priority stays; every date is written as 📅, before a block id"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "withChanges > takes the page's due date once it changes, also none, and puts a new one before a block id"
+
+    - id: L13.28
+      scenario: "A reworded task read a letter off, rewritten on the page, and one left without words"
+      expect: "The user's words, the page's, and the page's"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "withChanges > keeps the user's words unless the page's changed, and never leaves a task without any"
+
+    - id: L13.29
+      scenario: "A ticked line whose page stays, moves or is gone, and one whose link was taken off"
+      expect: "The link stays, follows, goes, and comes back; tick and tags stay"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "relinked and replaceTasks > points a line at its page's new place, keeping its tick, or takes the link of a gone page off"
+
+    - id: L13.30
+      scenario: "The tasks of a block with a line above them and a comment beneath one are replaced"
+      expect: "Each new line stands in its task's place, every other line as it was"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "relinked and replaceTasks > puts the tasks back in their places among the block's other lines"

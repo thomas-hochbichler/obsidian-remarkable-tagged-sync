@@ -126,15 +126,43 @@ lists the open and done tasks, with their tags, read from the signs in the trans
 A task can be ticked on the tablet (the done sign) and in Obsidian. A tick made in Obsidian inside
 the Actions section, including the done date the Tasks plugin adds, does not count as an edit of
 the note, and the next rewrite of the note keeps it. Done wins, from either side. A tick in
-Obsidian does not reach the tablet. The note's "generated, do not edit" notice gains one line:
-ticking a task under Actions is safe, any other edit stops updates.
+Obsidian does not reach the tablet. The note's "generated, do not edit" notice gains one line, which
+says what is safe under Actions and that any other edit stops updates.
 
 Deleting a task line under Actions is no edit either (decided 2026-12-28): it says "this task is
 done for me", open or ticked, because a tick made and deleted between two syncs cannot be told from
 an open line deleted. The task stays out of every later write while its page shows its words, or
 words a letter or two off; once a reading of its page lacks them, or the page is gone, it is
-forgotten. Adding a task line or changing its words is still an edit. Deleting the whole note deletes
-no single task: when the note is written again, its tasks are listed again.
+forgotten. Adding a task line is still an edit. Deleting the whole note deletes no single task: when the
+note is written again, its tasks are listed again.
+
+### Changes made in Obsidian or a task app
+
+Asked for by the user on 2026-12-29 (#316): the tasks have to work with a task app such as Todoist, both
+ways. The plugin has no connection of its own to any. It lets another plugin work on the lines, and
+keeps what that plugin, Tasks or the user puts there. Until then an id on a line stopped the note.
+
+- **Everything added to a line stays on it**: an id in any form, a tag, a link, a priority, a block id,
+  words behind the page link. So do the lines indented beneath a task, such as Todoist's comments. The
+  id matters most: a task app takes a task whose id is gone for deleted.
+- **Words changed in the note win until the line changes on the page** (decided by the user), so a
+  misreading can be corrected for good. A line read a letter or two off has not changed.
+- **A due date moved, added or taken off in the note wins until the page names another day** (decided by
+  the user). A date a plugin wrote in another form or place is written as `📅` behind the tags, where
+  Tasks reads it.
+- **The plugin's own tags follow the page**, except one the user took off.
+- **The page link comes back** when a new title from the task app leaves it out.
+- **A line written on or partly rewritten on the tablet stays the same task**: the same page, each the
+  other's one likely match, and one going on where the other ends or at most a third of it different.
+  The page's words replace the old ones. Never for a ticked task, as its tick would hide the new words.
+- **An open task erased on the tablet goes**, and the task app then deletes it. One with lines beneath it
+  stays, as those are the user's.
+- **A line that is none of the written ones is an edit.** A changed line is recognised by its id, its
+  words, its nearest words, or its place between its neighbours. Where none of that tells which task it
+  is, the note is left alone.
+- **A tag for every task** can be set, for the app that looks for one. It comes after the tag of the sign
+  and of the heading. Default: none.
+- **A new note with tasks is written twice**, as the Todoist plugin only looks at notes that change.
 
 ### Readers
 
@@ -213,10 +241,11 @@ too, until it is read for Actions again.
 - A ticked item that matches nothing stays in the section as done, until an item close to it on its
   page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides. When its
   page is deleted, it loses its link and stands last: the number in the link becomes another page's.
-- The edit check hashes the managed block without the task lines inside the Actions markers, and
-  compares those lines one by one with the ones written (stored on the row), each without its
-  checkbox state and the done date Tasks adds: a line not written, or one too many, is an edit; a
-  line missing is a deleted task. This follows the markers, not the switch, so a section left in a
+- The edit check hashes the managed block without the task lines inside the Actions markers and what is
+  indented beneath them, and matches those lines one by one with the ones written (stored on the row),
+  each without its checkbox state and the done date Tasks adds: one too many is an edit, a line
+  missing is a deleted task. Where a written line differs from what its page alone gives, the row
+  keeps the page's line too: the difference is what the user or a task app changed. This follows the markers, not the switch, so a section left in a
   note after Pro ends stays safe to tick.
 - The table and the Actions section are one Pro capability and go through the existing Pro
   capability census. The extended prompt runs only while that capability is on and allowed.

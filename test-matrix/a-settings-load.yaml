@@ -253,6 +253,13 @@
       file: src/settings-store.test.ts
       test: "migrateSettings > adds the two boxes to the untouched table of 1.13.0 once, and never to a table of the user's own"
 
+    - id: A8.52
+      scenario: "data.json holds no tag for every task, null, a number, an empty text, a word without its #, a tag with a space, one of digits only, or \"#todoist\""
+      expect: "Only \"#todoist\" is kept; every other reads as no tag"
+      layer: unit
+      file: src/settings-store.test.ts
+      test: "migrateSettings > reads a tag for every task that Obsidian would not take, or none, as no tag"
+
 - feature: E12
   name: Unknown or retired backend id migrates
   code: src/settings-store.ts
