@@ -264,7 +264,7 @@ const INTERVALS: Record<string, string> = {
 };
 
 /** The groups a button elsewhere leads to, by the end of their class (`tagged-sync-group-…`). */
-export type SettingsGroup = "connection" | "transcription" | "pro";
+export type SettingsGroup = "connection" | "vault" | "transcription" | "pro";
 
 export class TaggedSyncSettingTab extends PluginSettingTab {
 	private code = "";

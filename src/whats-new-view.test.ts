@@ -73,6 +73,8 @@ function find(el: FakeEl, matches: (el: FakeEl) => boolean): FakeEl[] {
 }
 const buttons = (leaf: FakeLeaf): FakeEl[] => find(content(leaf), (el) => el.tag === "button");
 const mainButton = (leaf: FakeLeaf): FakeEl => buttons(leaf).find((el) => el.classes.has("mod-cta"))!;
+/** The one before *Read about Actions*, whatever it says. */
+const actionsButton = (leaf: FakeLeaf): FakeEl => buttons(leaf)[buttons(leaf).findIndex((el) => el.text === "Read about Actions") - 1];
 
 /** Whether the settings scroll to `group` once `press` was done -- and not before their window has a size. */
 function scrollsTo(made: Plugin, group: string, press: () => void): boolean {
@@ -184,13 +186,36 @@ describe("the What's new tab", () => {
 		expect(made.app.workspace.revealed).toEqual([leaf]);
 	});
 
-	it("names the release, and that Actions is Pro and off", async () => {
+	it("names the release, and that Notebook background and Actions are Pro and off", async () => {
 		const { leaf } = await news();
 		const text = content(leaf).allText();
 		expect(leaf.view!.getDisplayText()).toBe("What's new in Tagged Sync");
 		expect(text).toContain(`What's new in Tagged Sync ${WHATS_NEW_RELEASE}`);
-		expect(text).toContain("Pro");
+		for (const tag of ["h1", "h2"]) {
+			expect(find(content(leaf), (el) => el.tag === tag && el.allText().includes("Pro"))).toHaveLength(1);
+		}
 		expect(text.join(" ")).toContain("It is off until you turn it on.");
+		expect(text.join(" ")).toContain("This is off too until you turn it on.");
+	});
+
+	it("turns Notebook background on with the sync that draws it, and then leads to its settings", async () => {
+		const { made, leaf } = await news();
+		const synced: unknown[] = [];
+		(made as unknown as { syncNow(): void }).syncNow = () => void synced.push(made.saves.at(-1)!.notebookBackground);
+		expect(mainButton(leaf).text).toBe("Turn on Notebook background");
+
+		mainButton(leaf).dispatch("click");
+		await settle();
+		expect(synced).toEqual([true]);
+		expect(mainButton(leaf).text).toBe("Open background settings");
+		expect(scrollsTo(made, "vault", () => mainButton(leaf).dispatch("click"))).toBe(true);
+	});
+
+	it("leads a vault without Pro from Notebook background to Pro, and turns nothing on", async () => {
+		const { made, leaf } = await news({}, FREE);
+		expect(mainButton(leaf).text).toBe("Open settings");
+		expect(scrollsTo(made, "pro", () => mainButton(leaf).dispatch("click"))).toBe(true);
+		expect(made.data.notebookBackground).toBe(false);
 	});
 
 	it("marks the handwritten line of the selected task, by click and by key", async () => {
@@ -219,13 +244,13 @@ describe("the What's new tab", () => {
 		const { made, leaf } = await news({ ocrBackend: "test-keeps-signs" });
 		const asked = vi.fn();
 		made.offerActionsReRead = asked;
-		expect(mainButton(leaf).text).toBe("Turn on Actions");
+		expect(actionsButton(leaf).text).toBe("Turn on Actions");
 
-		mainButton(leaf).dispatch("click");
+		actionsButton(leaf).dispatch("click");
 		await settle();
 		expect(made.saves.at(-1)!.actions).toBe(true);
 		expect(asked).toHaveBeenCalledOnce();
-		expect(mainButton(leaf).text).toBe("Open Actions settings");
+		expect(actionsButton(leaf).text).toBe("Open Actions settings");
 	});
 
 	it("opens the settings at the group that is the next step", async () => {
@@ -235,8 +260,8 @@ describe("the What's new tab", () => {
 			[{ ocrBackend: "test-keeps-signs" }, FREE, "Open settings", "pro"],
 		] as const) {
 			const { made, leaf } = await news(saved, entitlement);
-			expect(mainButton(leaf).text).toBe(label);
-			expect(scrollsTo(made, group, () => mainButton(leaf).dispatch("click"))).toBe(true);
+			expect(actionsButton(leaf).text).toBe(label);
+			expect(scrollsTo(made, group, () => actionsButton(leaf).dispatch("click"))).toBe(true);
 			expect(made.app.setting.opened).toBe(1);
 			expect(made.app.setting.openTabs).toEqual(["tagged-sync"]);
 		}
@@ -246,28 +271,30 @@ describe("the What's new tab", () => {
 		signKeeping = "none";
 		const { made, leaf } = await news({ ocrBackend: "test-keeps-signs" });
 		const page = content(leaf).querySelector(".tagged-sync-release-page")!;
-		expect(mainButton(leaf).text).toBe("Choose another model");
+		expect(actionsButton(leaf).text).toBe("Choose another model");
 
 		signKeeping = "measured";
 		page.dispatch("pointerenter");
-		expect(mainButton(leaf).text).toBe("Turn on Actions");
+		expect(actionsButton(leaf).text).toBe("Turn on Actions");
 
 		// A trial that ended meanwhile, likewise.
 		made.entitlement = () => ({ tier: "free", reason: "trial-ended" });
 		page.dispatch("pointerenter");
+		expect(actionsButton(leaf).text).toBe("Open settings");
 		expect(mainButton(leaf).text).toBe("Open settings");
 	});
 
 	it("follows what the settings change behind it, and leaves the button alone when nothing did", async () => {
 		const { made, leaf } = await news({ ocrBackend: "off" });
-		const before = mainButton(leaf);
+		const before = [mainButton(leaf), actionsButton(leaf)];
 		await made.saveData(made.data);
-		expect(mainButton(leaf)).toBe(before);
+		expect(mainButton(leaf)).toBe(before[0]);
+		expect(actionsButton(leaf)).toBe(before[1]);
 
 		made.data.ocrBackend = "test-keeps-signs";
 		made.data.showWhatsNew = false;
 		await made.saveData(made.data);
-		expect(mainButton(leaf).text).toBe("Turn on Actions");
+		expect(actionsButton(leaf).text).toBe("Turn on Actions");
 		expect(content(leaf).allText().join(" ")).toContain("the model Actions was measured with");
 		expect(find(content(leaf), (el) => el.attributes.type === "checkbox")[0].checked).toBe(false);
 	});
@@ -291,12 +318,12 @@ describe("the What's new tab", () => {
 		expect(made.saves.at(-1)!.showWhatsNew).toBe(false);
 	});
 
-	it("opens the guide in the browser, and links to all changes", async () => {
+	it("opens the guides in the browser, and links to all changes", async () => {
 		const opened: string[] = [];
 		vi.stubGlobal("window", { open: (url: string) => opened.push(url) });
 		const { leaf } = await news();
-		buttons(leaf).find((el) => el.text === "Read about Actions")!.dispatch("click");
-		expect(opened).toEqual([expect.stringMatching(/#actions-tasks-from-your-signs-pro$/)]);
+		for (const text of ["Read about templates", "Read about Actions"]) buttons(leaf).find((el) => el.text === text)!.dispatch("click");
+		expect(opened).toEqual([expect.stringMatching(/#notebook-background-pro$/), expect.stringMatching(/#actions-tasks-from-your-signs-pro$/)]);
 		expect(find(content(leaf), (el) => el.tag === "a").map((el) => el.attributes.href)).toEqual([expect.stringMatching(/CHANGELOG\.md$/)]);
 	});
 });

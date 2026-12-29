@@ -603,6 +603,11 @@ export default class TaggedSyncPlugin extends Plugin {
 		this.offerActionsReRead();
 	}
 
+	/** *Notebook background*, turned on from the *What's new* tab: as in the settings, a sync that draws the PDFs follows. */
+	async turnOnNotebookBackground(): Promise<void> {
+		await this.settingTab.setControlValue("notebookBackground", true);
+	}
+
 	onunload() {
 		if (this.autoSyncLaunchTimer !== null) this.scheduler.clearTimeout(this.autoSyncLaunchTimer);
 		if (this.autoSyncIntervalTimer !== null) this.scheduler.clearInterval(this.autoSyncIntervalTimer);

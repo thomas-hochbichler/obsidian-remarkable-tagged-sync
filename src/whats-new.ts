@@ -2,6 +2,7 @@ import { actionsAllowed } from "./actions";
 import type { Entitlement } from "./licence-state";
 import type { OcrBackend as OcrBackendId } from "./note-builder";
 import type { SignKeeping } from "./ocr-backend";
+import { notebookBackgroundAllowed } from "./page-background";
 
 /**
  * When the *What's new* tab and the welcome tab open, and what the first one says about this vault.
@@ -10,9 +11,9 @@ import type { SignKeeping } from "./ocr-backend";
 
 /**
  * The feature release the bundled *What's new* text is about. Not the plugin version: a patch release
- * leaves it alone, so 1.13.1 opens nothing. It moves together with the text.
+ * leaves it alone, so 1.14.1 opens nothing. It moves together with the text.
  */
-export const WHATS_NEW_RELEASE = "1.13";
+export const WHATS_NEW_RELEASE = "1.14";
 
 export type ReleaseTab = "whats-new" | "welcome";
 
@@ -50,6 +51,14 @@ export function isNewerRelease(release: string, than: string): boolean {
 	return false;
 }
 
+/** Where the button of *Notebook background* leads. It needs no model, so there is one step less than for Actions. */
+export type BackgroundStep = Exclude<ActionsStep, "choose-model">;
+
+export function backgroundStep(entitlement: Entitlement, on: boolean): BackgroundStep {
+	if (!notebookBackgroundAllowed(entitlement)) return "get-pro";
+	return on ? "open-settings" : "turn-on";
+}
+
 /** What this vault reads with and may use, as far as Actions is concerned. */
 export interface ActionsHere {
 	entitlement: Entitlement;
@@ -59,7 +68,7 @@ export interface ActionsHere {
 	keepsSigns: SignKeeping;
 }
 
-/** Where the main button leads: the one thing left to do before Actions runs in this vault. */
+/** Where the button of Actions leads: the one thing left to do before it runs in this vault. */
 export type ActionsStep = "get-pro" | "choose-model" | "turn-on" | "open-settings";
 
 export function actionsStep({ entitlement, on, keepsSigns }: ActionsHere): ActionsStep {
@@ -86,5 +95,5 @@ export function actionsHere({ entitlement, backend, keepsSigns }: ActionsHere): 
 		unmeasured: ["Actions works with the model you chose, but it was not measured with it. Whether the signs are kept depends on that model. Each task links to its page, so check the first ones there."],
 		none: [`${KEEPS_NONE[backend] ?? "The model that reads your pages does not keep the signs."} ${ACTIONS_NEEDS}`],
 	}[keepsSigns];
-	return actionsAllowed(entitlement) ? lines : [...lines, "Actions is part of Tagged Sync Pro. The fixes in this version are for everyone."];
+	return actionsAllowed(entitlement) ? lines : [...lines, "Actions and Notebook background are part of Tagged Sync Pro."];
 }

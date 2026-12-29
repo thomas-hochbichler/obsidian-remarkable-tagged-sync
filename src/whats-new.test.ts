@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entitlement } from "./licence-state";
-import { type ActionsHere, actionsHere, actionsStep, dueTab, isNewerRelease, WHATS_NEW_RELEASE } from "./whats-new";
+import { type ActionsHere, actionsHere, actionsStep, backgroundStep, dueTab, isNewerRelease, WHATS_NEW_RELEASE } from "./whats-new";
 
 const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
 const FREE: Entitlement = { tier: "free", reason: "never-bought" };
@@ -73,8 +73,17 @@ describe("what the tab says about Actions here", () => {
 		}
 	});
 
-	it("tells a vault without Pro that Actions is part of it", () => {
+	it("tells a vault without Pro that both features are part of it", () => {
 		expect(actionsHere(here({ entitlement: FREE }))).toHaveLength(2);
-		expect(actionsHere(here({ entitlement: FREE }))[1]).toContain("part of Tagged Sync Pro");
+		expect(actionsHere(here({ entitlement: FREE }))[1]).toBe("Actions and Notebook background are part of Tagged Sync Pro.");
+	});
+});
+
+describe("what the tab offers for Notebook background", () => {
+	it("leads to Pro, to the switch, or to the settings", () => {
+		expect(backgroundStep(PRO, false)).toBe("turn-on");
+		expect(backgroundStep(PRO, true)).toBe("open-settings");
+		// The switch can still be on after a trial, and does nothing then.
+		expect(backgroundStep(FREE, true)).toBe("get-pro");
 	});
 });
