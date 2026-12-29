@@ -791,11 +791,18 @@
   tier: pro
   scenarios:
     - id: L8.1
-      scenario: Every registered backend entry and every adapter is asked whether it keeps signs; the managed entry is asked with the 7B and the 2B picked, and with only the 7B on disk
-      expect: "Apple Vision, Off and an unavailable reader none; the managed model measured with Qwen3-VL-8B and none with Qwen2.5-VL-7B or Qwen3-VL-2B; Ollama, LM Studio, custom and each cloud provider not measured"
+      scenario: Every registered backend entry and every adapter is asked whether it keeps signs; the managed entry is asked with nothing on disk, and with each of its three models ready
+      expect: "Apple Vision, Off, the managed entry without a model and an unavailable reader none; the managed model measured with Qwen3-VL-8B and none with Qwen2.5-VL-7B or Qwen3-VL-2B; Ollama, LM Studio, custom and each cloud provider not measured"
       layer: unit
       file: src/local-register.test.ts
       test: "which readers keep the signs Actions reads > declares measured for the managed Qwen3-VL-8B alone, not measured for own servers and cloud providers, and none for the rest"
+
+    - id: L8.22
+      scenario: The managed Qwen3-VL-8B is picked, but not downloaded, not verified yet, or without its engine
+      expect: None, as nothing reads a page then; measured once it is ready. The What's new tab said "Your pages are read by Qwen3-VL-8B" before the download
+      layer: unit
+      file: src/local-register.test.ts
+      test: "which readers keep the signs Actions reads > says none for the managed Qwen3-VL-8B until it can run"
 
     - id: L8.2
       scenario: The free build's own Ollama, LM Studio and custom entries, which Pro's replace under the same ids, are asked whether they keep signs

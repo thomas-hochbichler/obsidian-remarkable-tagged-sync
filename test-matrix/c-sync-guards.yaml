@@ -123,6 +123,13 @@
       file: src/unload-mid-run.test.ts
       test: "a run that outlives its plugin > is waited for by a third instance too, and the second, turned off while it waited, sets nothing up"
 
+    - id: C2.30
+      scenario: The plugin is turned off while it reads `data.json`, or while it checks the trial
+      expect: It registers no view and no command. Nothing would take a view back, and the next switch-on would fail on it until Obsidian restarts
+      layer: vault
+      file: src/unload-mid-run.test.ts
+      test: "a plugin turned off while it is still loading > sets nothing up, whichever step it was waiting on"
+
     - id: C2.27
       scenario: The real engine writes a new note, the plugin is turned off during Zotero's pass, and the next instance syncs
       expect: One note. Before, the second sync wrote the document again as "… (sync).md", because no row named the first

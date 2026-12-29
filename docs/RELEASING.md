@@ -61,9 +61,11 @@ Details that matter:
   `git tag --points-at HEAD` must list `manifest.json`'s version. Reproducing a shipped build from a
   tree the tag no longer points at is the one case for `npm run freeze-state -- --anyway`, which says
   so on the way past.
-- **A feature release brings its own *What's new* text**, before the release PR: the content in
-  `src/whats-new-view.ts` and `WHATS_NEW_RELEASE` in `src/whats-new.ts`, together. The constant is what
-  opens the tab in every vault once, so a release with fixes alone leaves both as they are.
+- **A feature release brings its own *What's new* text**, before the release PR, in three places
+  together: the content in `src/whats-new-view.ts`; `WHATS_NEW_RELEASE` and the *Will it work here?*
+  sentences in `src/whats-new.ts`; and, for a new picture, the places of its lines in `styles.css`
+  (`.tagged-sync-release-band`). The constant is what opens the tab, once per vault on each computer, so
+  a release with fixes alone leaves all of it as it is.
 - **The tag has no `v` prefix.** `1.0.6`, never `v1.0.6`. The store resolves the tag from the
   manifest version, so a `v`-prefixed tag is simply not found.
 - **Step 5 is not optional.** The version gate runs in CI too, so a wrong number fails on the PR

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Entitlement } from "./licence-state";
 import { type ActionsHere, actionsHere, actionsStep, dueTab, isNewerRelease, WHATS_NEW_RELEASE } from "./whats-new";
 
-const PRO = { tier: "pro" } as Entitlement;
-const FREE = { tier: "free" } as Entitlement;
+const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+const FREE: Entitlement = { tier: "free", reason: "never-bought" };
 
 describe("which tab is due", () => {
 	it("shows the news to a vault that has data and never saw any, as every 1.12 vault", () => {
@@ -51,7 +51,7 @@ describe("what the tab says about Actions here", () => {
 		expect(actionsStep(here({}))).toBe("turn-on");
 		expect(actionsStep(here({ on: true }))).toBe("open-settings");
 		expect(actionsStep(here({ keepsSigns: "unmeasured" }))).toBe("turn-on");
-		// On, but with a reader that drops the marks, it does nothing yet.
+		// On, but with a reader that drops the signs, it does nothing yet.
 		expect(actionsStep(here({ on: true, keepsSigns: "none" }))).toBe("choose-model");
 		// Pro first: another model alone would not get a free vault there.
 		expect(actionsStep(here({ entitlement: FREE, keepsSigns: "none" }))).toBe("get-pro");
@@ -62,13 +62,15 @@ describe("what the tab says about Actions here", () => {
 		expect(actionsHere(here({ backend: "openai", keepsSigns: "unmeasured" }))).toEqual([expect.stringContaining("was not measured with it")]);
 	});
 
-	it("names what reads the pages now where the marks are lost, and what Actions needs", () => {
+	it("names what reads the pages now where the signs are lost, and what Actions needs", () => {
 		const said = (backend: string): string => actionsHere(here({ backend, keepsSigns: "none" }))[0];
 		expect(said("vision")).toContain("Apple Vision");
 		expect(said("off")).toContain("not read in this vault");
 		expect(said("local")).toContain("not downloaded yet");
-		expect(said("some-later-backend")).toContain("The model that reads your pages does not keep the marks.");
-		for (const backend of ["vision", "off", "local", "some-later-backend"]) expect(said(backend)).toContain("Actions needs Qwen3-VL-8B");
+		expect(said("some-later-backend")).toContain("The model that reads your pages does not keep the signs.");
+		for (const backend of ["vision", "off", "local", "some-later-backend"]) {
+			expect(said(backend)).toContain("Actions needs Qwen3-VL-8B (Apple silicon with 16 GB of memory, or Windows on ARM with 24 GB)");
+		}
 	});
 
 	it("tells a vault without Pro that Actions is part of it", () => {

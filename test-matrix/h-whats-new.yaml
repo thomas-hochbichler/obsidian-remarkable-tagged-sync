@@ -71,7 +71,7 @@
       expect: The text names what reads the pages now, and what Actions needs instead
       layer: unit
       file: src/whats-new.test.ts
-      test: "what the tab says about Actions here > names what reads the pages now where the marks are lost, and what Actions needs"
+      test: "what the tab says about Actions here > names what reads the pages now where the signs are lost, and what Actions needs"
 
     - id: H12.10
       scenario: A vault without Pro reads the tab
@@ -198,3 +198,10 @@
       layer: vault
       file: src/whats-new-view.test.ts
       test: "the welcome tab > promises a transcript only where something transcribes"
+
+    - id: H12.28
+      scenario: The model's download finishes, or the trial ends, while the tab is open, and the pointer comes back to the tab
+      expect: Button and text follow, although nothing was saved
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > asks again when the user comes back to it, as a finished download saves nothing"

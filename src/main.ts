@@ -411,8 +411,6 @@ export default class TaggedSyncPlugin extends Plugin {
 		this.registerDomEvent(this.statusBar, "click", () => void this.confirmStop());
 		this.statusBar.hide();
 		await previousInstanceDone(this.app, this.scheduler);
-		// Turned off again while it waited: nothing below may be set up any more.
-		if (this.handOver.unloaded) return;
 		const saved: unknown = await this.loadData();
 		this.hadData = saved !== null && saved !== undefined;
 		this.data = migrateSettings(saved, {
@@ -426,6 +424,9 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.data.licence = attested;
 			await this.saveData(this.data);
 		}
+		// Turned off again during one of the waits above: nothing below may be set up any more, as its
+		// cleanups have run already. Nothing below waits.
+		if (this.handOver.unloaded) return;
 
 		const store: AuthStore = {
 			getDeviceToken: () => this.data.deviceToken,

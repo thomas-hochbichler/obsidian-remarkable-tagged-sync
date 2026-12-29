@@ -26,7 +26,7 @@ const CHANGELOG_URL = `${REPOSITORY_URL}/blob/main/CHANGELOG.md`;
 const WELCOME_TITLE = "Welcome to Tagged Sync";
 const WHATS_NEW_TITLE = "What's new in Tagged Sync";
 const ACTIONS_INTRO =
-	"Put a mark in front of a line while you write. After the sync, the note lists it under Actions. It is off until you turn it on. Select a task here to see the line it came from.";
+	"Put a sign in front of a line while you write. After the sync, the note lists it under Actions. It is off until you turn it on. Select a task here to see the line it came from.";
 
 /**
  * The invented meeting page in the picture, as a real sync read it -- "printers" is a misreading, kept.
@@ -41,7 +41,7 @@ const PAGE_TASKS: readonly { text: string; done?: true; tag?: string; due?: stri
 	{ text: "Demo for team Thu 14:00", tag: "#event", due: "2027-01-07" },
 ];
 
-const MARKS: readonly [sign: string, meaning: string, tag?: string][] = [
+const SIGNS: readonly [sign: string, meaning: string, tag?: string][] = [
 	["•", "open task"],
 	["X", "done, also drawn over the dot"],
 	["○", "open task with the tag ", "#event"],
@@ -55,7 +55,7 @@ const FIXED: readonly string[] = [
 ];
 
 const EARLIER: readonly [title: string, text: string][] = [
-	["1.12.0: Send from the vault", "Send the open note or PDF to your tablet. Tag it there, and the next sync brings your marks back as one note."],
+	["1.12.0: Send from the vault", "Send the open note or PDF to your tablet. Tag it there, and the next sync brings your annotations back as one note."],
 	["1.11.0: Highlights to Readwise (Pro)", "Every sync puts the highlights of your annotated PDFs, EPUBs and typed pages into your Readwise library."],
 ];
 
@@ -135,9 +135,9 @@ export class WelcomeView extends ReleaseView {
 
 export class WhatsNewView extends ReleaseView {
 	icon = "sparkles";
-	private main!: HTMLElement;
-	private here!: HTMLElement;
-	private keep!: HTMLInputElement;
+	private mainButtonEl!: HTMLElement;
+	private worksHereEl!: HTMLElement;
+	private showAgainEl!: HTMLInputElement;
 	/** What the button and *Will it work here?* were last drawn from; `null` until the tab is drawn at all. */
 	private drawn: string | null = null;
 
@@ -158,28 +158,28 @@ export class WhatsNewView extends ReleaseView {
 		page.createEl("p", { text: 'The meeting is made up, the result is real. I wrote "printer", and the model read "printers".', cls: "tagged-sync-release-small" });
 
 		const bar = page.createDiv({ cls: "tagged-sync-release-bar" });
-		this.main = bar.createDiv();
+		this.mainButtonEl = bar.createDiv();
 		this.button(bar, "Read about Actions", () => window.open(ACTIONS_GUIDE_URL));
-		const keep = bar.createEl("label");
-		this.keep = keep.createEl("input", { attr: { type: "checkbox" } });
-		keep.createSpan({ text: "Show this after feature updates" });
-		this.keep.addEventListener("change", () => {
-			this.plugin.data.showWhatsNew = this.keep.checked;
+		const label = bar.createEl("label");
+		this.showAgainEl = label.createEl("input", { attr: { type: "checkbox" } });
+		label.createSpan({ text: "Show this after feature updates" });
+		this.showAgainEl.addEventListener("change", () => {
+			this.plugin.data.showWhatsNew = this.showAgainEl.checked;
 			void this.plugin.saveData(this.plugin.data);
 		});
 
-		page.createEl("h2", { text: "Which marks count" });
-		const marks = page.createDiv({ cls: "tagged-sync-release-marks" });
-		for (const [sign, meaning, tag] of MARKS) {
-			const mark = marks.createDiv();
-			mark.createEl("strong", { text: sign });
-			const text = mark.createSpan({ text: meaning });
+		page.createEl("h2", { text: "Which signs count" });
+		const signs = page.createDiv({ cls: "tagged-sync-release-signs" });
+		for (const [sign, meaning, tag] of SIGNS) {
+			const cell = signs.createDiv();
+			cell.createEl("strong", { text: sign });
+			const text = cell.createSpan({ text: meaning });
 			if (tag !== undefined) text.createSpan({ text: tag, cls: "tagged-sync-release-pill" });
 		}
-		page.createEl("p", { text: "These are the marks to begin with. You can change them in the settings and add your own, each with a tag." });
+		page.createEl("p", { text: "These are the signs to begin with. You can change them in the settings and add your own, each with a tag." });
 
 		page.createEl("h2", { text: "Will it work here?" });
-		this.here = page.createDiv();
+		this.worksHereEl = page.createDiv();
 
 		page.createEl("h2", { text: "Fixed" });
 		const fixed = page.createEl("ul");
@@ -195,6 +195,8 @@ export class WhatsNewView extends ReleaseView {
 
 		this.drawn = "";
 		this.refresh();
+		// A finished download and the end of a trial save nothing, so the user coming back to the tab asks again.
+		page.addEventListener("pointerenter", () => this.refresh());
 	}
 
 	/** The page beside the tasks a sync made of it; the selected task marks its line. */
@@ -209,6 +211,8 @@ export class WhatsNewView extends ReleaseView {
 			const row = list.createEl("li").createDiv({ attr: { role: "button", tabindex: "0" } });
 			row.toggleClass("is-done", done === true);
 			row.createSpan({ text, cls: "tagged-sync-release-task" });
+			// Shown as in the note, not followed: the note it would lead to is not in this vault.
+			row.createSpan({ text: "Page 1", cls: "tagged-sync-release-link" });
 			if (tag !== undefined) row.createSpan({ text: tag, cls: "tagged-sync-release-pill" });
 			if (due !== undefined) row.createSpan({ text: `📅 ${due}`, cls: "tagged-sync-release-due" });
 			return row;
@@ -237,7 +241,7 @@ export class WhatsNewView extends ReleaseView {
 		// A save can come between Obsidian building the tab and opening it.
 		if (this.drawn === null) return;
 		const { data } = this.plugin;
-		this.keep.checked = data.showWhatsNew;
+		this.showAgainEl.checked = data.showWhatsNew;
 		const here: ActionsHere = {
 			entitlement: this.plugin.entitlement(),
 			on: data.actions,
@@ -250,11 +254,11 @@ export class WhatsNewView extends ReleaseView {
 		if (drawn === this.drawn) return;
 		this.drawn = drawn;
 
-		this.main.empty();
+		this.mainButtonEl.empty();
 		const { text, group } = STEP_BUTTONS[step];
-		this.button(this.main, text, () => (group === null ? this.plugin.turnOnActions() : this.plugin.openSettings(group)), "mod-cta");
-		this.here.empty();
-		for (const line of lines) this.here.createEl("p", { text: line });
+		this.button(this.mainButtonEl, text, () => (group === null ? this.plugin.turnOnActions() : this.plugin.openSettings(group)), "mod-cta");
+		this.worksHereEl.empty();
+		for (const line of lines) this.worksHereEl.createEl("p", { text: line });
 	}
 }
 

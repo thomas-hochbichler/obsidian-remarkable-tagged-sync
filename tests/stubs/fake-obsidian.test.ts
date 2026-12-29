@@ -761,6 +761,15 @@ describe("the declarative settings tab", () => {
 		expect(target.scrolledIntoView).toBe(1);
 		expect(root.querySelector(".nowhere")).toBeNull();
 	});
+
+	it("keeps what is asked of the window's next frame until a test runs it", () => {
+		const el = new FakeEl();
+		const ran: string[] = [];
+		el.win.requestAnimationFrame(() => ran.push("frame"));
+		expect(ran).toEqual([]);
+		for (const frame of el.win.frames) frame();
+		expect(ran).toEqual(["frame"]);
+	});
 });
 
 // obsidian.d.ts: a `FuzzySuggestModal` lists `getItems()` by `getItemText`, and choosing one calls

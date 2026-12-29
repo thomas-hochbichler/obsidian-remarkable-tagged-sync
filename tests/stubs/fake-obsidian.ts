@@ -359,11 +359,14 @@ export class FakeEl {
 		while (el !== null && !el.classes.has(selector.slice(1))) el = el.parentEl;
 		return el;
 	}
-	/** `obsidian.d.ts` `Node.win`: the window this element is in. Its next frame is now: nothing is laid out here. */
+	/**
+	 * `obsidian.d.ts` `Node.win`: the window this element is in. Recording: `frames` holds what was asked of
+	 * its next frame, and a test runs them. Running them at once would hide code that does not wait.
+	 */
 	readonly win = {
-		requestAnimationFrame: (frame: () => void): number => {
-			frame();
-			return 0;
+		frames: [] as (() => void)[],
+		requestAnimationFrame(frame: () => void): number {
+			return this.frames.push(frame);
 		},
 	};
 	/** Recording, not modelled: how many times the plugin asked for this element to be scrolled to. */
@@ -913,7 +916,7 @@ export abstract class ItemView {
 	readonly contentEl = new FakeEl();
 	navigation = true;
 	icon = "";
-	constructor(readonly leaf: FakeLeaf) {}
+	constructor(_leaf: FakeLeaf) {}
 	abstract getViewType(): string;
 	abstract getDisplayText(): string;
 	async onOpen(): Promise<void> {}

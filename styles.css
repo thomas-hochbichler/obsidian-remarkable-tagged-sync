@@ -578,6 +578,11 @@
 	outline-offset: -2px;
 }
 
+.tagged-sync-release-link {
+	color: var(--link-color);
+	text-decoration: var(--link-decoration);
+}
+
 .tagged-sync-release-due {
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
@@ -597,7 +602,7 @@
 	align-items: center;
 }
 
-.tagged-sync-release-marks {
+.tagged-sync-release-signs {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
 	margin: var(--size-4-3) 0;
@@ -605,16 +610,16 @@
 	border-radius: var(--radius-m);
 }
 
-.tagged-sync-release-marks > div {
+.tagged-sync-release-signs > div {
 	padding: var(--size-4-3) var(--size-4-4);
 	border-inline-start: 1px solid var(--background-modifier-border);
 }
 
-.tagged-sync-release-marks > div:first-child {
+.tagged-sync-release-signs > div:first-child {
 	border: 0;
 }
 
-.tagged-sync-release-marks strong {
+.tagged-sync-release-signs strong {
 	display: block;
 	font-size: 1.5em;
 	font-weight: var(--font-medium);
@@ -681,11 +686,11 @@
 
 @container (max-width: 620px) {
 	.tagged-sync-release-sheet,
-	.tagged-sync-release-marks {
+	.tagged-sync-release-signs {
 		grid-template-columns: 1fr;
 	}
 
-	.tagged-sync-release-marks > div {
+	.tagged-sync-release-signs > div {
 		border-inline-start: 0;
 		border-top: 1px solid var(--background-modifier-border);
 	}

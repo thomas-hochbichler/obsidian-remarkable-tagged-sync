@@ -192,8 +192,8 @@ reMarkable: Sync now**.
 
 ### After an update
 
-When an update brings a new feature, a **What's new** tab opens once per vault, beside your notes. An
-update with fixes alone opens nothing. The tab can present a feature of
+When an update brings a new feature, a **What's new** tab opens beside your notes, once per vault on each
+computer. An update with fixes alone opens nothing. The tab can present a feature of
 [Tagged Sync Pro](#tagged-sync-pro), marked *Pro*. To stop it, untick **Show this after feature
 updates** on the tab, or switch it off under *Help* in the settings. **Tagged Sync for reMarkable: Show
 what's new** in the command palette opens it any time.

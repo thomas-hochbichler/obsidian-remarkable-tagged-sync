@@ -68,22 +68,23 @@ export function actionsStep({ entitlement, on, keepsSigns }: ActionsHere): Actio
 	return on ? "open-settings" : "turn-on";
 }
 
-const ACTIONS_NEEDS = "Actions needs Qwen3-VL-8B (Apple silicon, 16 GB of memory), your own server or a cloud model.";
+const ACTIONS_NEEDS =
+	"Actions needs Qwen3-VL-8B (Apple silicon with 16 GB of memory, or Windows on ARM with 24 GB), your own server or a cloud model.";
 
 /** Why a backend that keeps no signs keeps none, where there is more to say than that. */
 const KEEPS_NONE: Partial<Record<OcrBackendId, string>> = {
-	vision: "Your pages are read by Apple Vision, which does not keep the marks.",
+	vision: "Your pages are read by Apple Vision, which does not keep the signs.",
 	off: "Handwriting is not read in this vault at the moment.",
-	// Also the answer before the download: an empty model folder keeps nothing.
-	local: "The local model set up here does not keep the marks, or is not downloaded yet.",
+	// Also the answer before the download, when there is no model to read with.
+	local: "The local model set up here does not keep the signs, or is not downloaded yet.",
 };
 
 /** *Will it work here?*, a sentence per entry. */
 export function actionsHere({ entitlement, backend, keepsSigns }: ActionsHere): string[] {
 	const lines = {
-		measured: ["Your pages are read by Qwen3-VL-8B, the model Actions was measured with. It can still misread a mark or a word, so each task links to its page."],
-		unmeasured: ["Actions works with the model you chose, but it was not measured with it. Whether the marks are kept depends on that model. Each task links to its page, so check the first ones there."],
-		none: [`${KEEPS_NONE[backend] ?? "The model that reads your pages does not keep the marks."} ${ACTIONS_NEEDS}`],
+		measured: ["Your pages are read by Qwen3-VL-8B, the model Actions was measured with. It can still misread a sign or a word, so each task links to its page."],
+		unmeasured: ["Actions works with the model you chose, but it was not measured with it. Whether the signs are kept depends on that model. Each task links to its page, so check the first ones there."],
+		none: [`${KEEPS_NONE[backend] ?? "The model that reads your pages does not keep the signs."} ${ACTIONS_NEEDS}`],
 	}[keepsSigns];
 	return actionsAllowed(entitlement) ? lines : [...lines, "Actions is part of Tagged Sync Pro. The fixes in this version are for everyone."];
 }

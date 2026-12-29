@@ -1,22 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../tests/stubs/fake-clock";
 import { FakeApp, type FakeEl, type FakeLeaf, takeNotices } from "../tests/stubs/fake-obsidian";
+import type { Entitlement } from "./licence-state";
+import type { SignKeeping } from "./ocr-backend";
 import { registerOcrBackend } from "./ocr-registry";
 import { EMPTY_SYNC_INDEX } from "./sync-engine";
 import { UnavailableOcrBackend } from "./vision-ocr-backend";
+import { WHATS_NEW_RELEASE } from "./whats-new";
 
 // The What's new and welcome tabs through the shipped plugin: when they open, what they remember, and
 // what their buttons do. Which tab is due for which vault is decided in `whats-new.ts` and tested there.
 
 vi.mock("rmapi-js", () => ({ session: () => ({ raw: {} }) }));
 
+/** What the test backend says; the managed model says "none" until its download is done. */
+let signKeeping: SignKeeping = "measured";
 registerOcrBackend({
 	id: "test-keeps-signs",
 	label: "Test — keeps the signs",
 	metered: false,
 	requiresLicence: false,
 	needsBackgroundConsent: false,
-	keepsSigns: () => "measured",
+	keepsSigns: () => signKeeping,
 	create: () => new UnavailableOcrBackend("test-keeps-signs"),
 });
 
@@ -24,6 +29,8 @@ const SEEN = "remarkable-tagged-sync:whats-new-seen";
 const NEWS = "tagged-sync-whats-new";
 const WELCOME = "tagged-sync-welcome";
 const DATA = { ocrBackend: "off", syncIndex: { ...EMPTY_SYNC_INDEX, rows: {} } };
+const PRO: Entitlement = { tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false };
+const FREE: Entitlement = { tier: "free", reason: "never-bought" };
 
 interface Plugin {
 	app: FakeApp;
@@ -32,7 +39,7 @@ interface Plugin {
 	saves: Record<string, unknown>[];
 	commands: { id: string; name: string; callback?: () => unknown }[];
 	settingTabs: { containerEl: FakeEl }[];
-	entitlement(): unknown;
+	entitlement(): Entitlement;
 	offerActionsReRead(): void;
 	saveData(data: unknown): Promise<void>;
 	onload(): Promise<void>;
@@ -67,17 +74,30 @@ function find(el: FakeEl, matches: (el: FakeEl) => boolean): FakeEl[] {
 const buttons = (leaf: FakeLeaf): FakeEl[] => find(content(leaf), (el) => el.tag === "button");
 const mainButton = (leaf: FakeLeaf): FakeEl => buttons(leaf).find((el) => el.classes.has("mod-cta"))!;
 
+/** Whether the settings scroll to `group` once `press` was done -- and not before their window has a size. */
+function scrollsTo(made: Plugin, group: string, press: () => void): boolean {
+	const settings = made.settingTabs[0].containerEl;
+	const target = settings.createDiv({ cls: `tagged-sync-group-${group}` });
+	press();
+	expect(target.scrolledIntoView).toBe(0);
+	for (const frame of settings.win.frames) frame();
+	return target.scrolledIntoView === 1;
+}
+
 /** The *What's new* tab, opened from the palette. */
-async function news(saved: Record<string, unknown> = {}, tier = "pro"): Promise<{ made: Plugin; leaf: FakeLeaf }> {
+async function news(saved: Record<string, unknown> = {}, entitlement = PRO): Promise<{ made: Plugin; leaf: FakeLeaf }> {
 	const app = new FakeApp();
 	app.saveLocalStorage(SEEN, "99.0");
 	const made = await loaded({ ...DATA, ...saved }, app);
-	made.entitlement = () => ({ tier });
+	made.entitlement = () => entitlement;
 	await made.commands.find((command) => command.id === "show-whats-new")!.callback!();
 	return { made, leaf: app.workspace.leaves[0] };
 }
 
-beforeEach(() => void takeNotices());
+beforeEach(() => {
+	takeNotices();
+	signKeeping = "measured";
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe("when the tabs open by themselves", () => {
@@ -86,7 +106,7 @@ describe("when the tabs open by themselves", () => {
 		const made = await loaded(DATA, app);
 		expect(open(app)).toEqual([NEWS]);
 		expect(app.workspace.leaves[0].newLeaf).toBe("tab");
-		expect(app.loadLocalStorage(SEEN)).toBe("1.13");
+		expect(app.loadLocalStorage(SEEN)).toBe(WHATS_NEW_RELEASE);
 		// The store calls this right after an update.
 		made.onUserEnable();
 		await settle();
@@ -151,7 +171,7 @@ describe("when the tabs open by themselves", () => {
 		app.workspace.markLayoutReady();
 		await settle();
 		expect(logged).toHaveBeenCalledWith(expect.stringContaining("whats-new"), expect.any(Error));
-		expect(app.loadLocalStorage(SEEN)).toBe("1.13");
+		expect(app.loadLocalStorage(SEEN)).toBe(WHATS_NEW_RELEASE);
 		logged.mockRestore();
 	});
 });
@@ -168,7 +188,7 @@ describe("the What's new tab", () => {
 		const { leaf } = await news();
 		const text = content(leaf).allText();
 		expect(leaf.view!.getDisplayText()).toBe("What's new in Tagged Sync");
-		expect(text).toContain("What's new in Tagged Sync 1.13");
+		expect(text).toContain(`What's new in Tagged Sync ${WHATS_NEW_RELEASE}`);
 		expect(text).toContain("Pro");
 		expect(text.join(" ")).toContain("It is off until you turn it on.");
 	});
@@ -178,6 +198,8 @@ describe("the What's new tab", () => {
 		const band = content(leaf).querySelector(".tagged-sync-release-band")!;
 		const tasks = find(content(leaf), (el) => el.attributes.role === "button");
 		expect(tasks).toHaveLength(6);
+		// Each shows the link to its page, as in a note.
+		for (const task of tasks) expect(task.allText()).toContain("Page 1");
 		expect(band.attributes["data-line"]).toBe("0");
 
 		tasks[2].dispatch("click");
@@ -207,19 +229,33 @@ describe("the What's new tab", () => {
 	});
 
 	it("opens the settings at the group that is the next step", async () => {
-		for (const [saved, tier, label, group] of [
-			[{ ocrBackend: "test-keeps-signs", actions: true }, "pro", "Open Actions settings", "pro"],
-			[{ ocrBackend: "off" }, "pro", "Choose another model", "transcription"],
-			[{ ocrBackend: "test-keeps-signs" }, "free", "Open settings", "pro"],
+		for (const [saved, entitlement, label, group] of [
+			[{ ocrBackend: "test-keeps-signs", actions: true }, PRO, "Open Actions settings", "pro"],
+			[{ ocrBackend: "off" }, PRO, "Choose another model", "transcription"],
+			[{ ocrBackend: "test-keeps-signs" }, FREE, "Open settings", "pro"],
 		] as const) {
-			const { made, leaf } = await news(saved, tier);
-			const target = made.settingTabs[0].containerEl.createDiv({ cls: `tagged-sync-group-${group}` });
+			const { made, leaf } = await news(saved, entitlement);
 			expect(mainButton(leaf).text).toBe(label);
-			mainButton(leaf).dispatch("click");
+			expect(scrollsTo(made, group, () => mainButton(leaf).dispatch("click"))).toBe(true);
 			expect(made.app.setting.opened).toBe(1);
 			expect(made.app.setting.openTabs).toEqual(["tagged-sync"]);
-			expect(target.scrolledIntoView).toBe(1);
 		}
+	});
+
+	it("asks again when the user comes back to it, as a finished download saves nothing", async () => {
+		signKeeping = "none";
+		const { made, leaf } = await news({ ocrBackend: "test-keeps-signs" });
+		const page = content(leaf).querySelector(".tagged-sync-release-page")!;
+		expect(mainButton(leaf).text).toBe("Choose another model");
+
+		signKeeping = "measured";
+		page.dispatch("pointerenter");
+		expect(mainButton(leaf).text).toBe("Turn on Actions");
+
+		// A trial that ended meanwhile, likewise.
+		made.entitlement = () => ({ tier: "free", reason: "trial-ended" });
+		page.dispatch("pointerenter");
+		expect(mainButton(leaf).text).toBe("Open settings");
 	});
 
 	it("follows what the settings change behind it, and leaves the button alone when nothing did", async () => {
@@ -281,9 +317,7 @@ describe("the welcome tab", () => {
 		]);
 		expect(content(leaf).allText().join(" ")).not.toMatch(/\bPro\b/);
 
-		const target = made.settingTabs[0].containerEl.createDiv({ cls: "tagged-sync-group-connection" });
-		mainButton(leaf).dispatch("click");
-		expect(target.scrolledIntoView).toBe(1);
+		expect(scrollsTo(made, "connection", () => mainButton(leaf).dispatch("click"))).toBe(true);
 		buttons(leaf).find((el) => el.text === "Read the guide")!.dispatch("click");
 		expect(opened).toEqual([expect.stringMatching(/#install-and-set-up$/)]);
 	});
