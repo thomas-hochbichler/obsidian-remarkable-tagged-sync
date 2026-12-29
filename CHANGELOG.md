@@ -44,6 +44,9 @@ workflow publishes the section as the GitHub release body. See
   in its a came out as "@action" for "action" or "@gnula" for "agenda". A page with such a word is now
   read a second time without the @, and only that word is replaced. An @ before a capital letter, as
   in "@Anna", stays. A page already in your vault changes when it is read again.
+- **A local transcription engine that macOS blocks is repaired, as intended.** macOS stops a program
+  it has put in quarantine as soon as it starts. Tagged Sync should then lift the quarantine once and
+  try again, but did not notice that case and called the engine broken.
 
 ## [1.12.2] - 2026-12-17
 

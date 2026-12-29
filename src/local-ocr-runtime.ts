@@ -26,7 +26,7 @@ const SEED = "42";
 const PAGE_TIMEOUT_MS = 600_000;
 /** The model writes a transcript, not a document; 16 MB of stdout is already pathological. */
 const EXEC_MAX_BUFFER = 16 * 1024 * 1024;
-/** A process killed by the OS reports this. On macOS a first start dying this way is §5.8's signature. */
+/** What {@link spawnOnce} reports for a process killed by the OS. On macOS a first start dying this way is §5.8's signature. */
 const SIGKILL_EXIT_CODE = 137;
 
 function nodeRequire(id: "fs"): typeof import("fs");
@@ -61,7 +61,10 @@ function spawnOnce(executable: string, args: string[]): Promise<RunOutput> {
 			// this flag a timeout is indistinguishable from a crash, and the release gate found it being
 			// read as the far more serious one.
 			const timedOut = (error as { killed?: boolean }).killed === true;
-			resolve({ stdout, stderr, code: typeof code === "number" ? code : null, timedOut });
+			// A process somebody else killed has no exit status here either, only a signal: 137 is what a
+			// shell makes of it.
+			const killed = !timedOut && (error as { signal?: string | null }).signal === "SIGKILL";
+			resolve({ stdout, stderr, code: typeof code === "number" ? code : killed ? SIGKILL_EXIT_CODE : null, timedOut });
 		});
 	});
 }
