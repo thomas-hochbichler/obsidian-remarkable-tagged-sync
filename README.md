@@ -436,6 +436,8 @@ linked to its page. The note reads the embedded PDF first, then the transcript, 
 (The file name in the link is shortened here.) The lines are in the format of the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks)
 plugin, so Tasks can list, sort and tick them across your whole vault.
 
+![A handwritten meeting page and its note in Obsidian: on the left the page with dots, a crossed dot, dashes and a circle in front of its lines; on the right the transcript and, below it, the Actions section with six tasks, one of them ticked, four with a due date and one tagged #event](docs/screenshot-actions.png)
+
 Actions is off until you turn it on: the switch is in the plugin settings, under *Tagged Sync Pro*.
 
 **First, the limit.** Actions needs a reader that keeps the signs, and only one is measured:
