@@ -1,5 +1,5 @@
 import { type OcrFraming, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
-import { inkBounds } from "./page-rasterizer";
+import { inkBounds, readableBackground } from "./page-rasterizer";
 import type { RmPage, RmStroke } from "./rm-parser";
 import { layoutText } from "./text-layout";
 import { mapWithConcurrency } from "./concurrency";
@@ -108,7 +108,7 @@ export const ACTIONS_TRANSCRIPTION_PROMPT = actionsTranscriptionPrompt([]);
 export function transcriptionPrompt(framing: OcrFraming = "page", options: RecognizeOptions = {}, scene?: RmPage): string {
 	if (framing === "note") return NOTE_TRANSCRIPTION_PROMPT;
 	if (framing !== "page" || options.actions !== true) return TRANSCRIPTION_PROMPT;
-	return actionsTranscriptionPrompt(options.signs ?? []) + (scene?.background === undefined ? "" : FORM_PROMPT);
+	return actionsTranscriptionPrompt(options.signs ?? []) + (scene === undefined || readableBackground(scene) === undefined ? "" : FORM_PROMPT);
 }
 
 /**

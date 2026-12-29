@@ -59,6 +59,7 @@ Every feature at a glance, Free against Pro. Most rows link to the section that 
 | [Stop a running sync](#stopping-a-sync) | ✓ | ✓ |
 | **What arrives in your vault** | | |
 | [Handwritten notebooks, page render embedded](#what-gets-synced) | ✓ | ✓ |
+| [Your installed template's lines and boxes behind the ink](#notebook-background-pro) | — | ✓ |
 | [Handwriting → searchable text](#handwriting-transcription) | ✓ | ✓ |
 | [Your handwriting searchable inside the PDF itself — Obsidian's PDF viewer, Preview, Spotlight (macOS)](#the-text-layer) | ✓ | ✓ |
 | [PDF highlights extracted as quotes, with the sentence around them](#annotated-pdfs) | ✓ | ✓ |
@@ -508,7 +509,7 @@ and a tick or a cross in the box makes it done. The template's headings are in t
 - **A page already in your vault changes when it is read again.** Open its note and run
   *Re-transcribe this note*. Changing only the template on the tablet does not read a page again.
 - **With a cloud backend**, what the template prints goes to your provider as part of the page image.
-- The page in the synced PDF still shows your ink alone.
+- The synced PDF shows your ink alone, unless [Notebook background](#notebook-background-pro) is on.
 
 ### Due dates
 
@@ -657,6 +658,8 @@ Everything not listed here is free and stays free. These are paid:
   tablet directly over USB or Wi-Fi.
 - **[Frontmatter properties](#frontmatter-properties-pro)** — each synced note carries its
   reMarkable tags and metadata as Obsidian properties, for Dataview and Bases queries.
+- **[Notebook background](#notebook-background-pro)** — the lines, boxes and headings of a template
+  you installed, drawn under your handwriting in the synced PDF.
 - **[Zotero write-back, the desktop app and group libraries](#zotero)** — what you marked on the
   tablet lands in Zotero as native annotations, the plugin can talk to the Zotero desktop app
   instead of only to zotero.org, and it can use your [group libraries](#connecting). Sending a paper
@@ -1229,6 +1232,22 @@ Three things worth knowing before you rely on it:
   device, so a mark you removed on the tablet leaves the note too — but a mark that went missing
   without you removing it is worth hearing about while a backup of the note is still recent. The
   notice says how many notes; **Copy diagnostics** in settings says which.
+
+### Notebook background (Pro)
+
+A synced notebook normally shows your ink on white paper. Turn on **Notebook background** in the
+plugin settings (under *Vault output*), and the PDF also shows what the page's template prints: lines,
+boxes and headings, in the greys the template asks for. It is off by default.
+
+- **Templates you installed are drawn**, from Methods or your own. The tablet's built-in ones, such as
+  *Lines medium*, are not drawn yet: reMarkable's cloud holds only their names. Those pages stay white.
+- **Turning it on or off starts a sync** that draws the PDFs of all your notebooks again. Your
+  transcripts stay as they are. Only handwriting on a page that reads like a typed document is
+  transcribed once more. A note you edited by hand is skipped, and its PDF with it.
+- **On a page you scrolled down**, repeating lines go on to the end of the page.
+- **A template you change on the tablet** reaches the PDF when the notebook itself changes.
+- **PDFs and books** keep the pages they have; this is for notebooks.
+- **When a licence ends**, the backgrounds already in your vault stay. New pages come without one.
 
 ### Frontmatter properties (Pro)
 

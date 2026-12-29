@@ -1427,14 +1427,14 @@
       expect: The lines are laid out for that screen and go on to the end of the page
       layer: unit
       file: src/page-background.test.ts
-      test: "backgroundReader > lays the template out for the screen the page was drawn on, and down to the end of a scrolled page"
+      test: "backgroundReader > lays the template out for the notebook's screen, and down to the end of a scrolled page"
 
     - id: L11.8
-      scenario: A page names Blank or another built-in template, or none; or it names an installed one and has no ink
+      scenario: A page names Blank or another built-in template, or none
       expect: The page comes back as it is and the account is not asked, as a built-in template is in the tablet's firmware alone
       layer: unit
       file: src/page-background.test.ts
-      test: "backgroundReader > asks the account nothing for a built-in template, a page that names none, or a page without ink"
+      test: "backgroundReader > asks the account nothing for a built-in template, or a page that names none"
 
     - id: L11.9
       scenario: The template was deleted from the account, has no drawing, is not JSON, or holds an item the plugin does not know

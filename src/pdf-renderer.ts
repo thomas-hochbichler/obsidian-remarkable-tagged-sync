@@ -1,8 +1,11 @@
 import {
 	BlendMode,
 	type Color,
+	closePath,
 	concatTransformationMatrix,
 	LineCapStyle,
+	lineTo,
+	moveTo,
 	PDFDocument,
 	type PDFFont,
 	PDFNumber,
@@ -12,12 +15,15 @@ import {
 	popGraphicsState,
 	pushGraphicsState,
 	rgb,
+	setFillingGrayscaleColor,
+	setLineWidth,
+	setStrokingGrayscaleColor,
 	StandardFonts,
 } from "pdf-lib";
 import { HEADING_TEXT_SIZE_PX, PLAIN_TEXT_SIZE_PX, TEXT_LEFT_PADDING_PX } from "./device-font";
 import { repairPagePaint } from "./pdf-paint-repair";
 import { LOAD_WITHOUT_PAUSES, SAVE_WITHOUT_PAUSES } from "./pdf-source";
-import type { RmHighlight, RmPage, RmRect, RmStroke } from "./rm-parser";
+import type { PageBackground, RmHighlight, RmPage, RmRect, RmStroke } from "./rm-parser";
 import { faceOf, type LaidOutLine, layoutText, LIST_MARKER_OFFSET_PX } from "./text-layout";
 
 /** `LineJoinStyle.Round` in PDF's numbering; pdf-lib exports the cap styles but not the join ones. */
@@ -402,6 +408,50 @@ function drawPageStrokes(page: PDFPage, rmPage: RmPage, canvas: DeviceCanvas): v
 }
 
 /**
+ * What the page's template prints, in the greys and widths the template asks for, as the tablet's own
+ * export has it.
+ *
+ * It stays on the page's midline: on a page widened by panning, the paper at the sides is blank.
+ */
+function drawPageBackground(page: PDFPage, background: PageBackground, canvas: DeviceCanvas, fontOf: (bold: boolean) => TextFont): void {
+	page.pushOperators(pushGraphicsState());
+	for (const shape of background.shapes) {
+		if (shape.kind === "text") {
+			const { font, encodable } = fontOf(shape.bold);
+			page.drawText(drawableText(shape.text, encodable), { ...toPdfPoint(shape, canvas), size: shape.size * canvas.pxToPt, font, color: rgb(0, 0, 0) });
+			continue;
+		}
+		const { fill, stroke } = shape;
+		if (fill === null && stroke === null) continue;
+		if (fill !== null) page.pushOperators(setFillingGrayscaleColor(fill / 255));
+		if (stroke !== null) page.pushOperators(setStrokingGrayscaleColor(stroke / 255), setLineWidth(shape.width * canvas.pxToPt));
+		for (const line of shape.lines) {
+			const points = line.map((point) => toPdfPoint(point, canvas));
+			const [first, last] = [points[0], points[points.length - 1]];
+			const closed = points.length > 2 && first.x === last.x && first.y === last.y;
+			page.pushOperators(moveTo(first.x, first.y), ...(closed ? points.slice(1, -1) : points.slice(1)).map(({ x, y }) => lineTo(x, y)), ...(closed ? [closePath()] : []));
+		}
+		// Even-odd, as `rasterizePage` fills: a shape inside a shape is a hole.
+		page.pushOperators(PDFOperator.of(fill === null ? PDFOperatorNames.StrokePath : stroke === null ? PDFOperatorNames.FillEvenOdd : PDFOperatorNames.FillEvenOddAndStroke));
+	}
+	page.pushOperators(popGraphicsState());
+}
+
+/** An embedded font, and the characters it can write. */
+interface TextFont {
+	font: PDFFont;
+	encodable: Set<number>;
+}
+
+/**
+ * pdf-lib's WinAnsi encoder throws on anything it cannot encode, which would cost the page its whole
+ * text for one stray glyph. Fail soft to the substitute the device's own export uses.
+ */
+function drawableText(text: string, encodable: Set<number>): string {
+	return [...text].map((character) => (encodable.has(character.codePointAt(0) ?? 0) ? character : "·")).join("");
+}
+
+/**
  * The page's typed text, drawn where the device lays it out.
  *
  * Without this a page that carries only typed text renders blank -- `Schnellnotiz-8c6044dc` is 1144
@@ -428,10 +478,7 @@ function drawPageText(page: PDFPage, rmPage: RmPage, canvas: DeviceCanvas, font:
 		}
 		if (line.text === "") continue;
 		const at = toPdfPoint({ x: line.xPx + TEXT_LEFT_PADDING_PX, y: line.yPx }, canvas);
-		// pdf-lib's WinAnsi encoder throws on anything it cannot encode, which would cost the page its
-		// whole text for one stray glyph. Fail soft to the substitute the device's own export uses.
-		const drawable = [...line.text].map((character) => (encodable.has(character.codePointAt(0) ?? 0) ? character : "·")).join("");
-		page.drawText(drawable, { x: at.x, y: at.y, size: sizePt, font, color: rgb(0, 0, 0) });
+		page.drawText(drawableText(line.text, encodable), { x: at.x, y: at.y, size: sizePt, font, color: rgb(0, 0, 0) });
 	}
 }
 
@@ -603,8 +650,11 @@ const UNDATED = { updateMetadata: false } as const;
  * `images` carries the bytes of the pictures the pages name (`RmImage.fileName`), which live in
  * files of their own on the device and so cannot come out of the scene. A page whose picture is
  * missing from it renders as it always has: with the gap and without the picture.
+ *
+ * `background` draws what a page's template prints under everything else, where the page has one. A page
+ * read for Actions has one too, so having it is not enough to draw it.
  */
-export async function renderPagesToPdf(pages: RmPage[], images: ReadonlyMap<string, Uint8Array> = new Map()): Promise<Uint8Array> {
+export async function renderPagesToPdf(pages: RmPage[], images: ReadonlyMap<string, Uint8Array> = new Map(), options: { background?: boolean } = {}): Promise<Uint8Array> {
 	// A zero-page render is never a legitimate result -- it silently produced the empty PDFs that
 	// masked notebooks syncing nothing. Callers that can legitimately have no `.rm` pages (an
 	// uploaded PDF) go through `renderAnnotatedPdf` instead and never reach here.
@@ -614,11 +664,16 @@ export async function renderPagesToPdf(pages: RmPage[], images: ReadonlyMap<stri
 	const doc = await PDFDocument.create(UNDATED);
 	const font = await doc.embedFont(StandardFonts.Helvetica);
 	const encodable = new Set(font.getCharacterSet());
-	for (const rmPage of pages) {
+	const drawn = pages.map((page) => (options.background === true ? page.background : undefined));
+	// Embedded only for a template that prints bold words: a font nobody uses is still written to the file.
+	const bold = drawn.some((background) => background?.shapes.some((shape) => shape.kind === "text" && shape.bold)) ? await doc.embedFont(StandardFonts.HelveticaBold) : font;
+	for (const [index, rmPage] of pages.entries()) {
 		// Per page, not per document: each page scrolls and expands on its own, so they legitimately
 		// differ in both dimensions.
 		const pageCanvas = notebookPageFrame(rmPage, canvas);
 		const page = doc.addPage([pageCanvas.widthPt, pageCanvas.heightPt]);
+		const background = drawn[index];
+		if (background !== undefined) drawPageBackground(page, background, pageCanvas, (isBold) => ({ font: isBold ? bold : font, encodable }));
 		// Pictures under the text under the handwriting, as the device stacks them.
 		await drawPageImages(doc, page, rmPage, pageCanvas, images);
 		drawPageText(page, rmPage, pageCanvas, font, encodable);

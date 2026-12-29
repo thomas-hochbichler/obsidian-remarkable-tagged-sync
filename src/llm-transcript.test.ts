@@ -160,6 +160,8 @@ describe("what a handwritten page is sent with when Actions is on", () => {
 	it("adds the measured sentences on forms for a page shown with its template, and only with Actions on", () => {
 		expect(transcriptionPrompt("page", { actions: true }, FORM_PAGE)).toBe(MEASURED + FORM_SENTENCES);
 		expect(transcriptionPrompt("page", { actions: true }, WRITTEN)).toBe(MEASURED);
+		// Without ink the picture does not show the template either.
+		expect(transcriptionPrompt("page", { actions: true }, { ...FORM_PAGE, layers: [] })).toBe(MEASURED);
 		expect(transcriptionPrompt("page", {}, FORM_PAGE)).toBe(TRANSCRIPTION_PROMPT);
 		expect(transcriptionPrompt("added-page", { actions: true }, FORM_PAGE)).toBe(TRANSCRIPTION_PROMPT);
 		expect(transcriptionPrompt("note", { actions: true }, FORM_PAGE)).toBe(NOTE_TRANSCRIPTION_PROMPT);

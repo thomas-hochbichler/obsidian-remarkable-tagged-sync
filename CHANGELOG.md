@@ -23,6 +23,12 @@ workflow publishes the section as the GitHub release body. See
   provider together with the page. A page already in your vault changes when it is read again: open its
   note and run *Re-transcribe this note*. See
   [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).
+- **Notebook background (Pro): your template in the synced PDF.** Switch it on under *Vault output*, and
+  the PDF of a notebook shows the lines, boxes and headings of the page's template under your
+  handwriting. This works for templates from Methods and for your own; the tablet's built-in ones are
+  not drawn yet. Turning it on or off starts a sync that draws your notebooks' PDFs again and keeps the
+  transcripts. Off by default. See
+  [Notebook background](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#notebook-background-pro).
 
 ### Changed
 

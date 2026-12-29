@@ -115,6 +115,13 @@ export interface TaggedSyncData {
 	 */
 	frontmatter: boolean;
 	/**
+	 * Notebook background (Pro), off by default: a notebook's PDF is drawn with what its pages' templates
+	 * print. Turning it on draws every notebook's PDF again, which is never done unasked.
+	 */
+	notebookBackground: boolean;
+	/** Whether the last sync drew backgrounds; absent until one did (`settleNotebookBackground`). */
+	notebookBackgroundDrawn?: boolean;
+	/**
 	 * Actions (Pro), off by default: with it on, a handwritten page is read with the sign-keeping prompt
 	 * and its note lists the page's tasks. A different prompt is a change to every reading, so it is
 	 * never switched on unasked.
@@ -195,6 +202,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	attachmentsFolder: DEFAULT_ATTACHMENTS_FOLDER,
 	marginNotes: false,
 	frontmatter: false,
+	notebookBackground: false,
 	actions: false,
 	dateOrder: "automatic",
 	signTable: DEFAULT_SIGN_TABLE,
@@ -321,6 +329,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		// is on screen again to say no with.
 		marginNotes: stored?.marginNotes ?? DEFAULT_DATA.marginNotes,
 		frontmatter: stored?.frontmatter ?? DEFAULT_DATA.frontmatter,
+		notebookBackground: stored?.notebookBackground ?? DEFAULT_DATA.notebookBackground,
 		actions: stored?.actions ?? DEFAULT_DATA.actions,
 		// Checked rather than carried: it is a dropdown, and a value it does not offer would be handed to it.
 		dateOrder: isDateOrderChoice(stored?.dateOrder) ? stored.dateOrder : DEFAULT_DATA.dateOrder,
@@ -342,6 +351,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		...(typeof stored?.readwiseAccountBefore === "string" && stored.readwiseAccountBefore !== "" ? { readwiseAccountBefore: stored.readwiseAccountBefore } : {}),
 		...(stored?.readwiseAccountClash === true ? { readwiseAccountClash: true as const } : {}),
 		...(stored?.readwiseRecording === true ? { readwiseRecording: true as const } : {}),
+		...(typeof stored?.notebookBackgroundDrawn === "boolean" ? { notebookBackgroundDrawn: stored.notebookBackgroundDrawn } : {}),
 		...(typeof stored?.marginNotesSynced === "boolean" ? { marginNotesSynced: stored.marginNotesSynced } : {}),
 		...(typeof stored?.zoteroSwitchesSynced?.writeText === "boolean" && typeof stored.zoteroSwitchesSynced.addRender === "boolean" ? { zoteroSwitchesSynced: stored.zoteroSwitchesSynced } : {}),
 		showWhatsNew: stored?.showWhatsNew ?? DEFAULT_DATA.showWhatsNew,

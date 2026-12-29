@@ -77,7 +77,8 @@ template is. No keyword and no rule stands for a single template.
   prompt recorded for a page, so no page already synced counts as read with an earlier table.
 - An empty box with nothing beside it is left out of the note.
 - Apple Vision, pages read without Actions, margin notes and pages added to a PDF get no template.
-  Neither does the synced PDF: showing the background there is a switch of its own, still to come.
+  The synced PDF shows it only with *Notebook background* (Pro) on, a switch of its own that is off at
+  first and works without Actions too.
 
 ### Actions section (Pro)
 

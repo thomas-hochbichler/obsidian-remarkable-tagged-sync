@@ -52,6 +52,7 @@ describe("the list the walk walks", () => {
 		expect(ids).toContain("zotero-integration");
 		expect(ids).toContain("readwise-push");
 		expect(ids).toContain("actions");
+		expect(ids).toContain("notebook-background");
 		expect(ids.length).toBeGreaterThanOrEqual(8);
 	});
 

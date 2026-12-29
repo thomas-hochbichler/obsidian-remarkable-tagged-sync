@@ -37,6 +37,7 @@ import {
 } from "./actions";
 import { DATE_ORDER_CHOICES, systemDateOrder } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
+import { notebookBackgroundAllowed } from "./page-background";
 import { activateKey, deactivateHere } from "./licence-check";
 import { activationMessage, licenceStatusText, MONEY_BACK_MESSAGE, TAG_CAP_MESSAGE, trialDaysLeft, trialStartFailed } from "./licence-messages";
 import { withoutLicence } from "./licence-state";
@@ -438,6 +439,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		if (TYPED_KEYS.has(key)) this.persistTyped();
 		else await this.plugin.saveData(this.plugin.data);
 		if (head === "autoSync") this.plugin.rearmAutoSyncInterval();
+		// Only a sync draws the PDFs again, so the switch starts one (`settleNotebookBackground` picks the notes).
+		if (key === "notebookBackground") void this.plugin.syncNow();
 		if (key === "actions" && stored === true) this.plugin.offerActionsReRead();
 		if (key === "zotero.useWeb" || key === "zotero.useLocal") this.update();
 		if (key === "readwise.push") this.refreshReadwiseLine?.();
@@ -1127,6 +1130,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		// Shown and disabled for free users rather than hidden -- the same rule as the transport
 		// dropdown above: a feature a free user cannot see is one they cannot want.
 		const frontmatterUnlocked = frontmatterAllowed(this.plugin.entitlement());
+		const backgroundUnlocked = notebookBackgroundAllowed(this.plugin.entitlement());
 		const frontmatterName = frontmatterUnlocked ? "Frontmatter properties" : "Frontmatter properties (Pro)";
 		return {
 			type: "group",
@@ -1157,6 +1161,17 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						"What you wrote or typed on an annotated PDF, beside the text or on a page you added. Handwriting is " +
 						"transcribed where a transcription backend can run.",
 					control: { type: "toggle", key: "marginNotes" },
+				},
+				{
+					name: backgroundUnlocked ? "Notebook background" : "Notebook background (Pro)",
+					desc:
+						"Draws what your page's template prints, such as lines or checkboxes, under your handwriting in the synced PDF. " +
+						(backgroundUnlocked
+							? "It works for templates you installed, from Methods or your own, and not yet for the tablet's built-in ones. " +
+								"Turning it on or off starts a sync that draws the PDFs of your notebooks again."
+							: "Part of Tagged Sync Pro -- see below."),
+					aliases: ["template", "lines", "grid"],
+					control: { type: "toggle", key: "notebookBackground", disabled: !backgroundUnlocked },
 				},
 				{
 					name: frontmatterName,

@@ -3,6 +3,7 @@ import { inflateSync } from "node:zlib";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { notebookPageFrame, pageFrame, renderAnnotatedPdf, renderPagesToPdf, resolveDeviceCanvas, sceneRectToPdf, toPdfPoint } from "./pdf-renderer";
+import type { TemplateShape } from "./page-template";
 import { encodeGrayscalePng } from "./png-encoder";
 import { parseRmV6, type RmPage, type RmStroke } from "./rm-parser";
 
@@ -225,6 +226,61 @@ describe("renderPagesToPdf", () => {
 
 			expect(ops).not.toMatch(/\/Image\S* Do/);
 			expect(ops).toContain(drawnText("typed"));
+		});
+	});
+
+	describe("what a page's template prints", () => {
+		const line = (points: [number, number][], paint: { width?: number; stroke?: number | null; fill?: number | null }): TemplateShape => ({
+			kind: "path",
+			lines: [points.map(([x, y]) => ({ x, y }))],
+			width: paint.width ?? 1,
+			stroke: paint.stroke === undefined ? 225 : paint.stroke,
+			fill: paint.fill ?? null,
+		});
+		const on = (page: RmPage, ...shapes: TemplateShape[]): RmPage => ({ ...page, background: { widthPx: 1404, shapes } });
+		const drawn = async (page: RmPage) => (await decodePageContent(await renderPagesToPdf([page], new Map(), { background: true }))).ops;
+		const PT = 72 / 226;
+
+		it("draws a line in the template's grey and width, at its place on the page and under the ink", async () => {
+			const ops = await drawn(on(pageWithStrokes([stroke({})]), line([[-702, 200], [702, 200]], { width: 2, stroke: 51 })));
+
+			const [from, to] = [-702, 702].map((x) => toPdfPoint({ x, y: 200 }));
+			expect(ops).toContain(`0.2 G\n${2 * PT} w\n${from.x} ${from.y} m\n${to.x} ${to.y} l\nS`);
+			expect(ops.indexOf("0.2 G")).toBeLessThan(ops.indexOf("0 0 0 RG"));
+		});
+
+		it("closes a box, and fills an area with or without its edge", async () => {
+			const box: [number, number][] = [[0, 0], [40, 0], [40, 40], [0, 40], [0, 0]];
+			const ops = await drawn(on(pageWithStrokes([]), line(box, { stroke: 0 }), line(box, { stroke: null, fill: 255 }), line(box, { stroke: 0, fill: 0 }), line(box, { stroke: null })));
+
+			expect(ops.match(/h\n(S|f\*|B\*)$/gm)).toEqual(["h\nS", "h\nf*", "h\nB*"]);
+		});
+
+		it("writes its words, bold ones in the bold font, with a dot for a letter the font does not have", async () => {
+			const words = (text: string, bold: boolean): TemplateShape => ({ kind: "text", text, x: 0, y: 100, size: 40, bold });
+			const ops = await drawn(on(pageWithStrokes([]), words("Monday 月", false), words("Tasks", true)));
+
+			// The dot is one byte in the PDF's own encoding, not in UTF-16's.
+			expect(ops).toContain(drawnText("Monday ·"));
+			expect(ops).toContain(drawnText("Tasks"));
+			expect(ops.match(/\/Helvetica-Bold\S* \S+ Tf/g)).toHaveLength(1);
+		});
+
+		// The tablet moves the ink over a fixed template.
+		it("keeps it on the midline of a page widened by panning", async () => {
+			const wide = pageWithStrokes([stroke({ points: [0, 900].map((x) => ({ x, y: 10, speed: 0, width: 0, direction: 0, pressure: 0 })) })], { width: 1404, height: 1872 });
+			const ops = await drawn(on(wide, line([[-702, 200], [702, 200]], {})));
+
+			const from = toPdfPoint({ x: -702, y: 200 }, notebookPageFrame(wide, resolveDeviceCanvas([wide])));
+			expect(from.x).toBeGreaterThan(70);
+			expect(ops).toContain(`${from.x} ${from.y} m`);
+		});
+
+		// A page read for Actions has its template too, and the switch for the PDF is another one.
+		it("draws none of it unless asked, down to the last byte", async () => {
+			const page = loadFixturePage();
+
+			expect(await renderPagesToPdf([on(page, line([[0, 0], [9, 9]], {}))])).toEqual(await renderPagesToPdf([page]));
 		});
 	});
 

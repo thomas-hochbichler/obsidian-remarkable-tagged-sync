@@ -127,6 +127,8 @@ describe("migrateSettings", () => {
 			attachmentsFolder: "Attachments",
 			marginNotes: true,
 			frontmatter: true,
+			notebookBackground: true,
+			notebookBackgroundDrawn: true,
 			actions: true,
 			dateOrder: "month-first",
 			signTable: [

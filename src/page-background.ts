@@ -7,15 +7,29 @@
 
 import type { RawRemarkableApi } from "rmapi-js";
 import { isOfflineError } from "./explain-error";
+import type { Entitlement } from "./licence-state";
 import { templateShapes } from "./page-template";
-import { declaredCanvas, RM_1_2 } from "./pdf-renderer";
+import { type DeviceCanvas, notebookPageFrame } from "./pdf-renderer";
 import { measureText } from "./printed-text";
 import type { RmPage } from "./rm-parser";
 
+/** The gate of *Notebook background*, the template drawn in the PDF. The one place that reads the tier for it. */
+export function notebookBackgroundAllowed(entitlement: Entitlement): boolean {
+	return entitlement.tier !== "free";
+}
+
+/** Whether a run draws the background: the switch is on and the gate lets it through. */
+export function notebookBackgroundOn(switchOn: boolean, entitlement: Entitlement): boolean {
+	return switchOn && notebookBackgroundAllowed(entitlement);
+}
+
 type BackgroundApi = { raw: Pick<RawRemarkableApi, "getEntries" | "getHash"> };
 
-/** Puts the background on a page whose template the account holds; every other page comes back as it is. */
-export type BackgroundReader = (scene: RmPage, template: string | undefined) => Promise<RmPage>;
+/**
+ * Puts the background on a page whose template the account holds; every other page comes back as it is.
+ * `canvas` is the screen of the whole notebook (`notebookCanvas`): a page never drawn on does not say.
+ */
+export type BackgroundReader = (scene: RmPage, template: string | undefined, canvas: DeviceCanvas) => Promise<RmPage>;
 
 /** `<uuid>:p`, the way a page names a template of the account. The letter is not known to be always `p`. */
 const INSTALLED = /^([0-9a-f-]{36}):[a-z]$/i;
@@ -39,13 +53,14 @@ export function backgroundReader(api: BackgroundApi, items: readonly { id: strin
 		return JSON.parse(new TextDecoder().decode(await api.raw.getHash(file)));
 	};
 
-	return async (scene, template) => {
+	return async (scene, template, canvas) => {
 		const id = INSTALLED.exec(template ?? "")?.[1];
-		if (id === undefined || scene.layers.every((layer) => layer.strokes.length === 0)) return scene;
+		if (id === undefined) return scene;
 		try {
 			if (!templates.has(id)) templates.set(id, fetchTemplate(id));
-			const { widthPx, heightPx } = declaredCanvas([scene]) ?? RM_1_2;
-			const bottomPx = scene.layers.flatMap((layer) => layer.strokes).reduce((bottom, stroke) => stroke.points.reduce((low, point) => Math.max(low, point.y), bottom), heightPx);
+			const { widthPx, heightPx } = canvas;
+			// On a scrolled page the lines go on to the bottom of the page the PDF draws.
+			const bottomPx = notebookPageFrame(scene, canvas).heightPx;
 			return { ...scene, background: { widthPx, shapes: templateShapes(await templates.get(id), { widthPx, heightPx, bottomPx }, measureText) } };
 		} catch (error) {
 			if (isOfflineError(error)) throw error;
