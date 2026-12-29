@@ -77,7 +77,7 @@ describe("a file list with an empty line in it", () => {
 	});
 
 	it("lists the documents when the account's own list ends in one", async () => {
-		await expect(listAccount(`4\n0:.:1:2\n${DOC_LINE}\n`)).resolves.toEqual(["doc-1"]);
+		await expect(listAccount(`4\n0:.:1:2\n${DOC}:0:doc-1:2:2\n\n`)).resolves.toEqual(["doc-1"]);
 	});
 
 	it("lists the document when its list has one between two files", async () => {
