@@ -216,6 +216,20 @@
       file: src/local-ocr-runtime.test.ts
       test: "whether there is a local backend to run at all > offers none while another vault is transcribing"
 
+    - id: E45.10
+      scenario: macOS kills the engine on its first start, as it does with a quarantined file
+      expect: The quarantine mark is stripped, the engine starts again and the page is read. Node reports such a kill as a signal without an exit code, and the test's engine really kills itself so that this is what it meets
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "an engine macOS kills as it starts > strips the quarantine mark, starts it again, and reads the page"
+
+    - id: E45.11
+      scenario: The engine is killed again after the repair
+      expect: One repair and no more, then the engine is called broken
+      layer: vault
+      file: src/local-ocr-runtime.test.ts
+      test: "an engine macOS kills as it starts > tries that once, then calls the engine broken"
+
 - feature: E34
   name: What the background-sync switch says it does
   code: src/local-model-card.ts
