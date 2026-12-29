@@ -432,10 +432,10 @@
 
     - id: H2.2
       scenario: The Help group is asked for its rows
-      expect: Report a problem (drawn, Copy diagnostics) and Request a feature (text, with the request and voting links), nothing else -- Sync now moved to the top
+      expect: Report a problem (drawn, Copy diagnostics), Request a feature (text, with the request and voting links) and the switch of the What's new tab, nothing else -- Sync now moved to the top
       layer: vault
       file: src/settings-tab.test.ts
-      test: "help at the bottom > holds the diagnostics button and the feature links, and nothing else"
+      test: "help at the bottom > holds the diagnostics button, the feature links and the What's new switch, and nothing else"
 
 - feature: C2
   name: Sync from the settings screen

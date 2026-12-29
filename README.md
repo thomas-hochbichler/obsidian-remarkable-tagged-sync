@@ -190,6 +190,17 @@ reMarkable: Sync now**.
 
 ![The plugin settings: the reMarkable connection, tag routing with mapped and unmapped tags, and the integrations](docs/screenshot-settings.png)
 
+### After an update
+
+When an update brings a new feature, a **What's new** tab opens once per vault, beside your notes. An
+update with fixes alone opens nothing. The tab can present a feature of
+[Tagged Sync Pro](#tagged-sync-pro), marked *Pro*. To stop it, untick **Show this after feature
+updates** on the tab, or switch it off under *Help* in the settings. **Tagged Sync for reMarkable: Show
+what's new** in the command palette opens it any time.
+
+A new install opens a welcome tab with the first steps instead. Text and pictures of both tabs are part
+of the plugin; nothing is loaded from the network.
+
 ### Stopping a sync
 
 While a sync is running, the status bar shows a turning icon. Click it and confirm, or run **Tagged

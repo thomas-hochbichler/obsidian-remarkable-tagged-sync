@@ -15,6 +15,7 @@ export {
 	Component,
 	debounce,
 	FuzzySuggestModal,
+	ItemView,
 	MarkdownRenderChild,
 	MarkdownRenderer,
 	MarkdownView,

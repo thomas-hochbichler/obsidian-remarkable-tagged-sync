@@ -141,6 +141,7 @@ describe("migrateSettings", () => {
 			readwiseBooks: { "576dc0a6-323b-468e-bd69-a2ae6c25dbb9": { title: "Cape Marrow", bookId: 64836623, highlights: { "p:1a2b": { pushed: { text: "A.", location: 1 }, id: 901 } } } },
 			readwiseAccount: "3f2a9c01b7de",
 			readwiseRecording: true,
+			showWhatsNew: false,
 		};
 		expect(migrateSettings(structuredClone(stored), ENV)).toEqual(stored);
 	});

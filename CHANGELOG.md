@@ -25,6 +25,11 @@ workflow publishes the section as the GitHub release body. See
   cloud model, and not available with Apple Vision or the other managed models. Off by default; while it is off, pages are read
   exactly as before. When you turn it on, the plugin asks once whether to read the pages already in
   your vault again. See [Actions](README.md#actions-tasks-from-your-signs-pro).
+- **A What's new tab after a feature update.** It opens once per vault, in a tab of its own, and shows
+  the new feature. An update with fixes alone opens nothing. Untick *Show this after feature
+  updates* on the tab, or switch it off under *Help* in the settings, and it no longer opens by itself.
+  The command *Show what's new* opens it any time. A new install gets a welcome tab with the first
+  three steps instead. Both tabs come with the plugin and load nothing from the network.
 
 ### Fixed
 

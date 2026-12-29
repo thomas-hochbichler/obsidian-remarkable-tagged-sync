@@ -207,6 +207,8 @@ export class FakeEl {
 	text = "";
 	/** An `<input>`'s value: what `TextComponent.setValue` writes into its field, as in app.js. */
 	value = "";
+	/** A checkbox's state. A test sets it and dispatches `change`, as a click does. */
+	checked = false;
 	/** Not a DOM member. Whether `focus()` was called. */
 	focused = false;
 	/** Read and written by a redraw that wants the reader to stay where they were. */
@@ -234,7 +236,7 @@ export class FakeEl {
 	createEl(tag: string, options?: { cls?: string; text?: string; href?: string; attr?: Record<string, string> }): FakeEl {
 		return this.child(tag, options);
 	}
-	createDiv(options?: { cls?: string; text?: string }): FakeEl {
+	createDiv(options?: { cls?: string; text?: string; attr?: Record<string, string> }): FakeEl {
 		return this.child("div", options);
 	}
 	createSpan(options?: { cls?: string; text?: string }): FakeEl {
@@ -357,6 +359,13 @@ export class FakeEl {
 		while (el !== null && !el.classes.has(selector.slice(1))) el = el.parentEl;
 		return el;
 	}
+	/** `obsidian.d.ts` `Node.win`: the window this element is in. Its next frame is now: nothing is laid out here. */
+	readonly win = {
+		requestAnimationFrame: (frame: () => void): number => {
+			frame();
+			return 0;
+		},
+	};
 	/** Recording, not modelled: how many times the plugin asked for this element to be scrolled to. */
 	scrolledIntoView = 0;
 	scrollIntoView(): void {
@@ -762,11 +771,20 @@ export class FakeApp {
 		getActiveViewOfType: (_type: unknown): unknown => this.workspace.activeView,
 		/** Recording: every file opened in a leaf, as its path plus the `eState.subpath` it was opened at. */
 		openedFiles: [] as string[],
-		getLeaf: (_newLeaf?: unknown) => ({
-			openFile: async (file: TFile, state?: { eState?: { subpath?: string } }): Promise<void> => {
-				this.workspace.openedFiles.push(`${file.path}${state?.eState?.subpath ?? ""}`);
-			},
-		}),
+		/** Every leaf handed out, in order. A test closes one by taking it out. */
+		leaves: [] as FakeLeaf[],
+		getLeaf: (newLeaf?: unknown): FakeLeaf => {
+			const leaf = new FakeLeaf(this, newLeaf);
+			this.workspace.leaves.push(leaf);
+			return leaf;
+		},
+		/** app.js 1.16.2: every leaf whose view answers this type. */
+		getLeavesOfType: (type: string): FakeLeaf[] => this.workspace.leaves.filter((leaf) => leaf.view?.getViewType() === type),
+		/** Recording: every leaf brought to the front. */
+		revealed: [] as FakeLeaf[],
+		revealLeaf: async (leaf: FakeLeaf): Promise<void> => {
+			this.workspace.revealed.push(leaf);
+		},
 		onLayoutReady: (cb: () => void): void => {
 			if (this.workspace.layoutReady) cb();
 			else this.workspace.pending.push(cb);
@@ -836,9 +854,69 @@ export class FakeApp {
 		},
 	};
 
+	/** Not an Obsidian member: `Plugin.registerView` puts a view's maker here, `FakeLeaf.setViewState` asks for it. */
+	readonly viewCreators = new Map<string, (leaf: FakeLeaf) => ItemView>();
+
+	/**
+	 * app.js 1.16.2: `loadLocalStorage` parses `localStorage[appId + "-" + key]` and answers `null` where
+	 * there is nothing; `saveLocalStorage` writes it as JSON, and removes the entry for a falsy value.
+	 * Per vault, so a second `FakeApp` starts with none. `stored` is not an Obsidian member.
+	 */
+	readonly stored = new Map<string, string>();
+	loadLocalStorage(key: string): unknown {
+		const value = this.stored.get(key);
+		return value === undefined ? null : JSON.parse(value);
+	}
+	saveLocalStorage(key: string, data: unknown): void {
+		if (data) this.stored.set(key, JSON.stringify(data));
+		else this.stored.delete(key);
+	}
+
+	/** Recording: the settings window, which is not in `obsidian.d.ts`. `openTabs` holds each tab id asked for. */
+	readonly setting = {
+		opened: 0,
+		openTabs: [] as string[],
+		open: (): void => {
+			this.setting.opened += 1;
+		},
+		openTabById: (id: string): void => {
+			this.setting.openTabs.push(id);
+		},
+	};
+
 	constructor(vault: FakeVault = new FakeVault()) {
 		this.vault = vault;
 	}
+}
+
+/** A tab. `newLeaf` is what `getLeaf` was asked for: `"tab"` is a tab of its own, `false` the user's current one. */
+export class FakeLeaf {
+	view: ItemView | null = null;
+	constructor(
+		private readonly app: FakeApp,
+		readonly newLeaf: unknown,
+	) {}
+	async openFile(file: TFile, state?: { eState?: { subpath?: string } }): Promise<void> {
+		this.app.workspace.openedFiles.push(`${file.path}${state?.eState?.subpath ?? ""}`);
+	}
+	/** app.js 1.16.2: a view of another type is made by its registered maker, then opened. */
+	async setViewState(state: { type: string; active?: boolean }): Promise<void> {
+		const create = this.app.viewCreators.get(state.type);
+		if (create === undefined) throw new Error(`tests/stubs: no view of type "${state.type}" is registered`);
+		this.view = create(this);
+		await this.view.onOpen();
+	}
+}
+
+/** `obsidian.d.ts`: a view in a leaf, with the element its content goes into. */
+export abstract class ItemView {
+	readonly contentEl = new FakeEl();
+	navigation = true;
+	icon = "";
+	constructor(readonly leaf: FakeLeaf) {}
+	abstract getViewType(): string;
+	abstract getDisplayText(): string;
+	async onOpen(): Promise<void> {}
 }
 
 /** Recording. The keys registered on it; nothing routes a key here -- a test calls `func` itself. */
@@ -1471,8 +1549,18 @@ export class Plugin {
 	): void {
 		this.codeBlockProcessors.set(language, handler);
 	}
+	/**
+	 * app.js 1.16.2 registers the maker with the app and takes it back at unload. It also throws when the
+	 * type is still registered; not modelled, since a test that calls `onunload()` runs no cleanups.
+	 */
+	registerView(type: string, create: (leaf: FakeLeaf) => ItemView): void {
+		this.app.viewCreators.set(type, create);
+		this.register(() => this.app.viewCreators.delete(type));
+	}
 	onload(): void | Promise<void> {}
 	onunload(): void {}
+	/** app.js 1.16.2: called after `await load()`, only when the user enabled or updated the plugin. A test calls it. */
+	onUserEnable(): void {}
 }
 
 /**
