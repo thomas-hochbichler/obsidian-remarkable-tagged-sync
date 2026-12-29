@@ -58,7 +58,7 @@ import {
 import { transcriptionPrompt } from "./llm-transcript";
 import { backgroundReader, type BackgroundReader } from "./page-background";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
-import { type AnnotatedPdfPage, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
+import { type AnnotatedPdfPage, notebookCanvas, renderAnnotatedPdf, renderPagesToPdf } from "./pdf-renderer";
 import { readEpubBook, type EpubBook } from "./epub-text";
 import { validateSourcePdf } from "./pdf-source";
 import { applyFrontmatter, deviceModified, formatLocalMinute, namespacedTags, type NoteFrontmatter } from "./frontmatter";
@@ -184,6 +184,13 @@ export interface SyncIndexRow {
 	syncedAt: string;
 	/** The `RENDER_VERSION` this note's attachment was rendered by; absent on rows written before it existed. */
 	renderVersion?: number;
+	/**
+	 * Set when the PDF has to be drawn again although neither the tablet nor the renderer changed: the
+	 * *Notebook background* switch moved (`settleNotebookBackground`). Beside `renderVersion` and not in its
+	 * place: without a current version the pages with typed or anchored text are read again, and drawing
+	 * lines under a page is no reason to pay for its transcript twice. The next write drops it.
+	 */
+	redraw?: true;
 	/**
 	 * Hash of the managed block exactly as this sync wrote it. A block on disk that hashes differently
 	 * has been edited by hand, and is never overwritten. Absent on rows written before this field
@@ -408,6 +415,11 @@ export interface SyncDeps {
 	 */
 	frontmatter?: boolean;
 	/**
+	 * Notebook background (Pro), **off** when absent: a notebook's PDF is drawn with what its pages'
+	 * templates print, under the ink. The caller has already asked the licence gate (`notebookBackgroundOn`).
+	 */
+	notebookBackground?: boolean;
+	/**
 	 * Actions (Pro), **off** when absent: with `on`, a handwritten page is read with the sign-keeping
 	 * prompt, and its note gets an Actions block listing the page's tasks. The caller has already asked
 	 * the licence gate (`ActionsSettings.on`). The engine adds the one leg only it can see: a reader whose
@@ -621,7 +633,9 @@ async function reusableTranscript(
 	pages: OcrPage[],
 ): Promise<Pick<UnitParams, "keepTranscript" | "keepActions">> {
 	if (!row || row.status !== "active" || !deviceUnchanged || !isStaleRender(row)) return {};
-	if (pages.some(({ scene }) => scene !== null && (scene.text || scene.layers.some((layer) => layer.placement === "applied")))) return {};
+	// Only for an older renderer's note: one that is only drawn again (`redraw`) was read as this one reads.
+	const olderRender = row.renderVersion !== RENDER_VERSION;
+	if (olderRender && pages.some(({ scene }) => scene !== null && (scene.text || scene.layers.some((layer) => layer.placement === "applied")))) return {};
 	const content = await noteStore.read(row.notePath);
 	if (content === null) return {};
 	const transcript = readTranscript(content);
@@ -788,14 +802,21 @@ export function contentPageOrder(doc: DocumentContent | LegacyDocumentContent): 
 	return orderedPages(doc, new Set(), pdfBacked).map((page) => page.id);
 }
 
-/**
- * Renders one handwritten page, or a blank page when it has no `.rm` file yet (`pageHash` undefined) -- a real, still-live page the user simply never drew on.
- * `readBackground` is set for a run that reads for Actions, the one reader that is shown a page's template.
- */
-async function renderPage(api: SyncApi, docId: string, page: DocPageRef, pageHash: string | undefined, readBackground: BackgroundReader | undefined): Promise<RmPage> {
+/** One handwritten page, or a blank page when it has no `.rm` file yet (`pageHash` undefined) -- a real, still-live page the user simply never drew on. */
+async function renderPage(api: SyncApi, docId: string, page: DocPageRef, pageHash: string | undefined): Promise<RmPage> {
 	if (pageHash === undefined) return { formatVersion: 6, layers: [] };
-	const scene = parseRmV6(await api.raw.getHash({ id: `${docId}/${page.id}.rm`, hash: pageHash }));
-	return readBackground === undefined ? scene : readBackground(scene, page.template);
+	return parseRmV6(await api.raw.getHash({ id: `${docId}/${page.id}.rm`, hash: pageHash }));
+}
+
+/**
+ * The handwritten pages of one note, in order. `readBackground` is set for a run that needs what their
+ * templates print: one that reads for Actions, or draws the notebook background into the PDF.
+ */
+async function renderNotePages(api: SyncApi, docId: string, pages: readonly DocPageRef[], pageHashes: ReadonlyMap<string, string>, readBackground: BackgroundReader | undefined): Promise<RmPage[]> {
+	const scenes = await Promise.all(pages.map((page) => renderPage(api, docId, page, pageHashes.get(page.id))));
+	if (readBackground === undefined) return scenes;
+	const canvas = notebookCanvas(scenes);
+	return Promise.all(scenes.map((scene, index) => readBackground(scene, pages[index].template, canvas)));
 }
 
 /**
@@ -1999,9 +2020,9 @@ export function isStaleFrontmatter(row: SyncIndexRow): boolean {
 	return row.status === "active" && (row.frontmatterVersion ?? 0) < FRONTMATTER_KEYS_VERSION;
 }
 
-/** True if this note was rendered by an older renderer, and so needs re-rendering even though the device side hasn't changed. */
+/** True if this note was rendered by an older renderer, or with another *Notebook background*, and so needs re-rendering even though the device side hasn't changed. */
 function isStaleRender(row: SyncIndexRow): boolean {
-	return row.status === "active" && (row.renderVersion ?? 0) < RENDER_VERSION;
+	return row.status === "active" && ((row.renderVersion ?? 0) < RENDER_VERSION || row.redraw === true);
 }
 
 /** `row` carrying `ocrRetry`, or without one when there is nothing to retry. */
@@ -2078,6 +2099,25 @@ export function settleMarginNotesChoice(data: { syncIndex: SyncIndex; marginNote
 	if (data.marginNotesSynced === data.marginNotes) return false;
 	if (data.marginNotesSynced !== undefined) data.syncIndex = invalidateRenders(data.syncIndex);
 	data.marginNotesSynced = data.marginNotes;
+	return true;
+}
+
+/**
+ * The same for *Notebook background* (Pro), for the notebooks only: `on` is the switch and the licence
+ * together (`notebookBackgroundOn`). A licence that ended draws no new backgrounds and takes none away,
+ * so only the switch itself makes the notes due when it goes off. Nothing is read again for it (`redraw`).
+ */
+export function settleNotebookBackground(data: { syncIndex: SyncIndex; notebookBackground: boolean; notebookBackgroundDrawn?: boolean }, on: boolean): boolean {
+	if ((data.notebookBackgroundDrawn ?? false) === on) return false;
+	if (on || !data.notebookBackground) {
+		const rows = Object.entries(data.syncIndex.rows).map(([key, row]): [string, SyncIndexRow] => [
+			key,
+			// Only a PDF or a book has a source page count, and a render that keeps its own background.
+			row.status === "active" && row.sourcePageCount === undefined ? { ...row, redraw: true } : row,
+		]);
+		data.syncIndex = { ...data.syncIndex, rows: Object.fromEntries(rows) };
+	}
+	data.notebookBackgroundDrawn = on;
 	return true;
 }
 
@@ -2772,7 +2812,8 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 
 	const entries = await api.listItems();
 	const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
-	const readBackground = actionsReading(deps.actions, ocrBackend, false).settings === null ? undefined : backgroundReader(api, entries);
+	const drawing = { background: deps.notebookBackground ?? false };
+	const readBackground = drawing.background || actionsReading(deps.actions, ocrBackend, false).settings !== null ? backgroundReader(api, entries) : undefined;
 	// A trashed document is not a document any more: it still enumerates (the tombstone only comes
 	// with the next cloud sync) and its own tags and page tags are still in its `.content`, so
 	// without this it would keep writing notes -- and the orphan sweep below would keep it alive.
@@ -3053,7 +3094,8 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			untouchedKeys.add(row.syncKey);
 			bar.finish();
 			if (digest.failed) return;
-			rows[row.syncKey] = withOcrRetry({ ...row, renderVersion: RENDER_VERSION }, digest.ocrRetry);
+			const { redraw: _drawn, ...kept } = row;
+			rows[row.syncKey] = withOcrRetry({ ...kept, renderVersion: RENDER_VERSION }, digest.ocrRetry);
 			if (digest.ocr === "unavailable") unavailableOcrUnits++;
 			else failedOcrUnits++;
 			if (deps.readwise !== undefined) {
@@ -3098,9 +3140,9 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 						place: places.get(docPages[i].id),
 					}));
 				} else {
-					const scenes = await Promise.all(docPages.map((page) => renderPage(api, entry.id, page, pageHashes.get(page.id), readBackground)));
+					const scenes = await renderNotePages(api, entry.id, docPages, pageHashes, readBackground);
 					ocrPages = notebookOcrPages(scenes, pageOrder);
-					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles)); // throws on an empty notebook -- surfaced, not written as a blank note
+					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles), drawing); // throws on an empty notebook -- surfaced, not written as a blank note
 					sawScreen(entry, scenes);
 					renderScenes = scenes;
 					highlights = collectHighlights(scenes.map((scene, i) => ({ pageLabel: i + 1, embedPage: i + 1, highlights: scene.highlights ?? [] })));
@@ -3266,9 +3308,9 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 						place: places.get(unit.pageId),
 					}));
 				} else {
-					const scenes = [await renderPage(api, entry.id, pageRefById.get(unit.pageId)!, pageHashes.get(unit.pageId), readBackground)];
+					const scenes = await renderNotePages(api, entry.id, [pageRefById.get(unit.pageId)!], pageHashes, readBackground);
 					ocrPages = [{ scene: scenes[0], pageLabel: pageIndex, embedPage: 1, id: unit.pageId }];
-					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles));
+					pdfBytes = await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, imageFiles), drawing);
 					sawScreen(entry, scenes);
 					renderScenes = scenes;
 					highlights = collectHighlights([{ pageLabel: pageIndex, embedPage: 1, highlights: scenes[0].highlights ?? [] }]);
@@ -3402,6 +3444,8 @@ export interface ReTranscribeDeps {
 	layerReader?: LayerReader;
 	/** The Actions settings, as the sync gets them (`SyncDeps.actions`): the note's block is written as a sync writes it. */
 	actions?: ActionsSettings;
+	/** See `SyncDeps.notebookBackground`: the render written again is drawn as a sync draws it. */
+	notebookBackground?: boolean;
 	/** The clock, as the sync's (`SyncDeps.now`): the day a page is first seen and Actions stops. */
 	now: () => string;
 	/**
@@ -3445,7 +3489,7 @@ async function ocrPagesForRow(
 ): Promise<{ pages: OcrPage[]; scenes: RmPage[] | null } | null> {
 	if (row.pageId === null) {
 		if (pdfBacked) return { pages: annotationOcrPages(await annotatedPdfPages(api, docId, docPages, pageHashes)), scenes: null };
-		const scenes = await Promise.all(docPages.map((page) => renderPage(api, docId, page, pageHashes.get(page.id), readBackground)));
+		const scenes = await renderNotePages(api, docId, docPages, pageHashes, readBackground);
 		return { pages: notebookOcrPages(scenes, docPages.map((page) => page.id)).map((page, index) => ({ ...page, typed: isDocumentText(scenes[index]) })), scenes };
 	}
 	const pageIndex = docPages.findIndex((candidate) => candidate.id === row.pageId);
@@ -3453,7 +3497,7 @@ async function ocrPagesForRow(
 	// A single-page embed, so the `#page=` anchor is 1 -- matching the page-tag branch of `runSync`.
 	const labels = { pageLabel: pageIndex + 1, embedPage: 1 };
 	if (pdfBacked) return { pages: [{ scene: (await annotatedPdfPages(api, docId, [docPages[pageIndex]], pageHashes))[0]?.annotations ?? null, ...labels }], scenes: null };
-	const scene = await renderPage(api, docId, docPages[pageIndex], pageHashes.get(row.pageId), readBackground);
+	const [scene] = await renderNotePages(api, docId, [docPages[pageIndex]], pageHashes, readBackground);
 	// With its id, as the sync's page-tag branch: the page's first-seen day and prompt record go by it.
 	return { pages: [{ scene, ...labels, typed: isDocumentText(scene), id: row.pageId }], scenes: [scene] };
 }
@@ -3533,7 +3577,7 @@ interface ReTranscribeDoc {
 	readonly docPages: DocPageRef[];
 	readonly pageHashes: Map<string, string>;
 	readonly images: DocumentFiles["images"];
-	/** The run's reader of templates; a row that is not read for Actions does not use it. */
+	/** The run's reader of templates; used for a row read for Actions, or with the notebook background on. */
 	readonly readBackground: BackgroundReader;
 }
 
@@ -3583,10 +3627,11 @@ async function reTranscribeRow(deps: ReTranscribeDeps, row: SyncIndexRow, doc: R
 	// Drawn here, before a page is sent, so a render that fails costs nothing and leaves the note as it
 	// was. None for an empty notebook, which `renderPagesToPdf` refuses and which has nothing to search.
 	let render: { scenes: RmPage[]; pdf: Uint8Array } | null = null;
+	const drawing = { background: deps.notebookBackground ?? false };
 	try {
-		rendered = await ocrPagesForRow(api, entry.id, row, docPages, pageHashes, pdfBacked, reading.settings === null ? undefined : doc.readBackground);
+		rendered = await ocrPagesForRow(api, entry.id, row, docPages, pageHashes, pdfBacked, drawing.background || reading.settings !== null ? doc.readBackground : undefined);
 		const scenes = rendered?.scenes;
-		if (scenes?.length) render = { scenes, pdf: await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, doc.images)) };
+		if (scenes?.length) render = { scenes, pdf: await renderPagesToPdf(scenes, await fetchPageImages(api, scenes, doc.images), drawing) };
 	} catch (error) {
 		console.warn(`Tagged Sync: failed to re-fetch or render "${entry.visibleName}" for re-transcribe, skipping`, error);
 		bar.finish(); // counted before it failed; the bar must still reach its total

@@ -4,6 +4,7 @@ import { TRANSCRIPTION_PROMPT, transcriptionPrompt } from "./llm-transcript";
 import type { Entitlement } from "./licence-state";
 import { isGated } from "./ocr-resolution";
 import { ocrBackendEntries } from "./ocr-registry";
+import { notebookBackgroundAllowed, notebookBackgroundOn } from "./page-background";
 import { allowedTransports } from "./ssh-transport";
 import { readwiseProAllowed, readwiseRecorderFor } from "./readwise-push";
 import { planTagRouting, tagLimitFor } from "./tag-routing-view";
@@ -261,6 +262,24 @@ const ACTIONS_CAPABILITY: ProCapability = {
 };
 
 /**
+ * Notebook background: what a page's template prints, drawn under the ink in the synced PDF.
+ *
+ * `run` drives the production function that decides what a sync draws, with the switch on.
+ */
+const NOTEBOOK_BACKGROUND_CAPABILITY: ProCapability = {
+	id: "notebook-background",
+	label: "Your notebook's template, its lines or checkboxes, drawn under the ink in the synced PDF",
+	locked: (entitlement) => !notebookBackgroundAllowed(entitlement),
+	// The toggle is shown, disabled, with "(Pro)". A licence that ended draws no new backgrounds and
+	// leaves the ones in the vault (`settleNotebookBackground`).
+	whenLocked: "refused-in-place",
+	enforcedAt: {
+		site: "src/page-background.ts notebookBackgroundOn, called from src/main.ts runSyncNow and renderDeps, and notebookBackgroundAllowed, called from src/settings-tab.ts vaultGroup",
+		run: (entitlement) => (notebookBackgroundOn(true, entitlement) ? "allowed" : "refused-in-place"),
+	},
+};
+
+/**
  * Every gated capability this build ships.
  *
  * The `filter` is the single most important line here. The obvious form --
@@ -271,7 +290,7 @@ export function proCapabilities(): ProCapability[] {
 	const backends = ocrBackendEntries()
 		.filter((entry) => BACKEND_TIER[entry.id]?.paid)
 		.map(backendCapability);
-	return [...backends, TAG_MAPPING_CAPABILITY, SSH_TRANSPORT_CAPABILITY, FRONTMATTER_CAPABILITY, ZOTERO_CAPABILITY, READWISE_CAPABILITY, ACTIONS_CAPABILITY];
+	return [...backends, TAG_MAPPING_CAPABILITY, SSH_TRANSPORT_CAPABILITY, FRONTMATTER_CAPABILITY, ZOTERO_CAPABILITY, READWISE_CAPABILITY, ACTIONS_CAPABILITY, NOTEBOOK_BACKGROUND_CAPABILITY];
 }
 
 /**
@@ -318,6 +337,10 @@ export const TIER_READERS: Record<string, { readonly reads: number; readonly why
 	"src/actions.ts": {
 		reads: 1,
 		why: "`actionsAllowed`, the Actions gate. A gate, and it is in the list -- `main.ts` and the settings tab ask it through `actionsOn` and `actionsAllowed` rather than reading the tier themselves.",
+	},
+	"src/page-background.ts": {
+		reads: 1,
+		why: "`notebookBackgroundAllowed`, the notebook-background gate. A gate, and it is in the list -- `main.ts` asks it through `notebookBackgroundOn`, the settings tab directly.",
 	},
 	"src/settings-tab.ts": {
 		reads: 4,

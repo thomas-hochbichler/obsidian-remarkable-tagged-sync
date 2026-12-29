@@ -238,3 +238,120 @@
       layer: unit
       file: src/pdf-renderer.test.ts
       test: "renderPagesToPdf > renders the same pages to the same bytes, whatever the clock says"
+
+- feature: D31
+  name: Notebook background in the PDF (issue #319)
+  code: src/pdf-renderer.ts
+  tier: pro
+  scenarios:
+    - id: D31.1
+      scenario: A page's template prints a line across the page, and there is ink
+      expect: The line is in the PDF in the template's grey and width, from edge to edge, painted before the ink
+      layer: unit
+      file: src/pdf-renderer.test.ts
+      test: "renderPagesToPdf > what a page's template prints > draws a line in the template's grey and width, at its place on the page and under the ink"
+
+    - id: D31.2
+      scenario: A template prints a box, a filled area, and an area with an edge
+      expect: Each outline is closed, and filled as the reader's picture fills it; a shape with neither line nor fill draws nothing
+      layer: unit
+      file: src/pdf-renderer.test.ts
+      test: "renderPagesToPdf > what a page's template prints > closes a box, and fills an area with or without its edge"
+
+    - id: D31.3
+      scenario: A template prints plain and bold words, one with a letter the PDF font does not have
+      expect: The words are text in the PDF, bold in the bold font, with a dot for the missing letter
+      layer: unit
+      file: src/pdf-renderer.test.ts
+      test: "renderPagesToPdf > what a page's template prints > writes its words, bold ones in the bold font, with a dot for a letter the font does not have"
+
+    - id: D31.4
+      scenario: The writer panned sideways, so the page is wider than the screen
+      expect: The template stays on the page's midline, as on the tablet
+      layer: unit
+      file: src/pdf-renderer.test.ts
+      test: "renderPagesToPdf > what a page's template prints > keeps it on the midline of a page widened by panning"
+
+    - id: D31.5
+      scenario: A page has its template, as Actions reads it, and the PDF is drawn without the background
+      expect: The PDF is byte for byte the one without a template
+      layer: unit
+      file: src/pdf-renderer.test.ts
+      test: "renderPagesToPdf > what a page's template prints > draws none of it unless asked, down to the last byte"
+
+    - id: D31.6
+      scenario: A page of a Paper Pro notebook was never drawn on and names an installed template
+      expect: The page gets the template, laid out for the notebook's screen
+      layer: unit
+      file: src/page-background.test.ts
+      test: "backgroundReader > puts the drawing on a page without ink too, for the PDF"
+
+    - id: D31.7
+      scenario: Such a page without ink reaches a reader for Actions
+      expect: The reader's picture shows no template
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > draws nothing of it on a page without ink"
+
+    - id: D31.8
+      scenario: A notebook is synced with Notebook background on, off and not set, each with Actions on and off
+      expect: The template is in the PDF exactly when the switch is on, on the page that has one
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > draws the template into the PDF with Notebook background on, whether Actions is on or not, and never without it"
+
+    - id: D31.9
+      scenario: The switch goes on and off again, with nothing changed on the tablet; the pages have typed text
+      expect: The PDF is drawn again each time, no page is sent to the reader, and the note stays as it was
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > draws the PDF again when the switch moved, with no page read again and the note as it was"
+
+    - id: D31.10
+      scenario: Re-transcribe this note runs with the switch on and off
+      expect: The PDF it writes again has the template exactly when the switch is on
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > draws the template on Re-transcribe this note too, and only with Notebook background on"
+
+    - id: D31.11
+      scenario: The background went on since the last sync, or the user turned it off; the vault has a notebook, a PDF and an orphaned note
+      expect: Only the notebook is drawn again, and it keeps its render version, so none of its pages is read again
+      layer: unit
+      file: src/sync-engine.test.ts
+      test: "settleNotebookBackground > makes the notebooks due when the background goes on, and again when the user turns it off"
+
+    - id: D31.12
+      scenario: The switch stands where the last sync left it, or was never on
+      expect: Nothing is due
+      layer: unit
+      file: src/sync-engine.test.ts
+      test: "settleNotebookBackground > does nothing while the background stays as the last sync drew it, or was never on"
+
+    - id: D31.13
+      scenario: The licence ends with the switch on, and is renewed later
+      expect: No background is taken away; after the renewal the notebooks are drawn again, so the missing ones come
+      layer: unit
+      file: src/sync-engine.test.ts
+      test: "settleNotebookBackground > takes no background away when the licence ends, and draws the missing ones once it is back"
+
+    - id: D31.14
+      scenario: A sync starts with the switch on, in a trial and without a licence
+      expect: The run is told to draw backgrounds and the notebooks are due in the trial, and neither without a licence
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "the switch for the notebook background, at the start of a sync > draws the notebooks again with the background once it is on, and asks the licence"
+
+    - id: D31.15
+      scenario: The Vault output settings are opened without a licence and in a trial
+      expect: The switch is shown and locked with "(Pro)", or open and off
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "vault output > offers the notebook background locked to a free user, and off but open past the paywall"
+
+    - id: D31.16
+      scenario: The user switches the background on, then off
+      expect: Each time the setting is saved and a sync starts, as nothing on the tablet would start one
+      layer: vault
+      file: src/settings-tab.test.ts
+      test: "vault output > starts a sync when the notebook background is switched, on and off"

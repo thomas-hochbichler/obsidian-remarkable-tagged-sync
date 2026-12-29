@@ -873,6 +873,7 @@ describe("vault output", () => {
 		expect(rowsOf(tab, "Vault output")).toEqual([
 			{ name: "Attachments folder", kind: "folder", key: "attachmentsFolder", shown: true },
 			{ name: "Your notes on PDFs", kind: "toggle", key: "marginNotes", shown: true },
+			{ name: "Notebook background (Pro)", kind: "toggle", key: "notebookBackground", shown: true },
 			{ name: "Frontmatter properties (Pro)", kind: "render", shown: true },
 		]);
 		expect(itemsOf(tab, "Vault output")[0]).toMatchObject({
@@ -941,6 +942,28 @@ describe("vault output", () => {
 
 	// An active trial -- the cheapest entitlement that unlocks Pro, with no key to fake.
 	const TRIAL = { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() };
+
+	it("offers the notebook background locked to a free user, and off but open past the paywall", async () => {
+		const free = await tabWith();
+		expect(toggle(draw(free.tab), "Notebook background (Pro)").disabled).toBe(true);
+
+		const trial = await tabWith({ licence: TRIAL });
+		expect(toggle(draw(trial.tab), "Notebook background")).toMatchObject({ disabled: false, value: false });
+	});
+
+	// Nothing on the tablet changed, so without a sync of its own the switch would seem to do nothing.
+	it("starts a sync when the notebook background is switched, on and off", async () => {
+		const { plugin, tab } = await tabWith({ licence: TRIAL });
+		const saved: unknown[] = [];
+		(plugin as unknown as { syncNow(): void }).syncNow = () => void saved.push((plugin.saves.at(-1) as { notebookBackground: boolean }).notebookBackground);
+
+		for (const on of [true, false]) {
+			toggle(draw(tab), "Notebook background").toggle(on);
+			await settle();
+		}
+
+		expect(saved).toEqual([true, false]);
+	});
 
 	it("offers frontmatter properties locked to a free user and open past the paywall", async () => {
 		// Shown and disabled rather than hidden -- the transport dropdown's rule, on a toggle.

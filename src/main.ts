@@ -54,6 +54,7 @@ import { reachableHost } from "./ssh-pairing";
 import { actionsOn, type ActionsSettings } from "./actions";
 import { dateOrderFor } from "./due-dates";
 import { frontmatterAllowed } from "./frontmatter";
+import { notebookBackgroundOn } from "./page-background";
 import type { ZoteroClient } from "./zotero-client";
 import { createZoteroClientFor, zoteroSettingsStore } from "./zotero-settings";
 import type { SendRoutes } from "./zotero-send";
@@ -77,7 +78,7 @@ import {
 	tokenFingerprint,
 } from "./readwise-push";
 import { linkedDocumentIds } from "./zotero-links";
-import { type ActionsReRead, invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, planActionsReRead, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleZoteroSwitches, type SyncDeps, type SyncIndex, type SyncProgress } from "./sync-engine";
+import { type ActionsReRead, invalidateRows, isStaleFrontmatter, markLegacyOcrLosses, planActionsReRead, reTranscribeAll, reTranscribeNote, runSync, settleMarginNotesChoice, settleNotebookBackground, settleZoteroSwitches, type SyncDeps, type SyncIndex, type SyncProgress } from "./sync-engine";
 import type { TextLayerTally } from "./text-layer";
 import { type Scheduler, windowScheduler } from "./scheduler";
 import { type SettingsGroup, TaggedSyncSettingTab } from "./settings-tab";
@@ -874,10 +875,11 @@ export default class TaggedSyncPlugin extends Plugin {
 			}
 			// Readwise's backfill, before opening the source for the same reason (Readwise spec §5).
 			if (startReadwiseRecording(this.data, readwiseRecordingOn(this.data.readwise, this.entitlement()))) await this.saveData(this.data);
-			// The switches, for the same reason: both settled before either is saved, one save between them.
+			// The switches, for the same reason: all settled before any is saved, one save between them.
 			const marginNotesMoved = settleMarginNotesChoice(this.data);
 			const zoteroSwitchesMoved = settleZoteroSwitches(this.data, linkedDocumentIds(this.data.zoteroLinks));
-			if (marginNotesMoved || zoteroSwitchesMoved) await this.saveData(this.data);
+			const backgroundMoved = settleNotebookBackground(this.data, notebookBackgroundOn(this.data.notebookBackground, this.entitlement()));
+			if (marginNotesMoved || zoteroSwitchesMoved || backgroundMoved) await this.saveData(this.data);
 			const opened = await this.openSource(!auto);
 			transport = opened.transport;
 			session = opened.session;
@@ -1186,8 +1188,10 @@ export default class TaggedSyncPlugin extends Plugin {
 	}
 
 	/** What writing a render takes: the sync and both re-transcribe commands write the same PDF (searchable-pdf spec §2.5). */
-	private async renderDeps(): Promise<Pick<SyncDeps, "attachmentStore" | "attachmentsFolder" | "layerReader">> {
+	private async renderDeps(): Promise<Pick<SyncDeps, "attachmentStore" | "attachmentsFolder" | "layerReader" | "notebookBackground">> {
 		return {
+			// Asked per run, so a licence that ended draws no new backgrounds, and takes none away either.
+			notebookBackground: notebookBackgroundOn(this.data.notebookBackground, this.entitlement()),
 			attachmentStore: createAttachmentStore(this.app.vault),
 			// Resolved to the vault's real casing before any path is derived from it (issue #73).
 			attachmentsFolder: await resolveFolderCasing(this.app.vault, normalizePath(normalizeAttachmentsFolder(this.data.attachmentsFolder))),

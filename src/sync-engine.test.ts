@@ -36,6 +36,7 @@ import {
 	reTranscribeNote,
 	runSync,
 	settleMarginNotesChoice,
+	settleNotebookBackground,
 	settleZoteroSwitches,
 	type SyncApi,
 	type SyncIndex,
@@ -4708,6 +4709,47 @@ describe("settleMarginNotesChoice", () => {
 	});
 });
 
+describe("settleNotebookBackground", () => {
+	const rows = (): SyncIndex => ({
+		...EMPTY_SYNC_INDEX,
+		rows: {
+			notebook: { status: "active", docId: "n", renderVersion: 7 } as SyncIndexRow,
+			paper: { status: "active", docId: "p", renderVersion: 7, sourcePageCount: 12 } as SyncIndexRow,
+			gone: { status: "orphaned", docId: "g", renderVersion: 7 } as SyncIndexRow,
+		},
+	});
+	const due = (index: SyncIndex) => Object.keys(index.rows).filter((key) => index.rows[key].redraw === true);
+
+	// Reading a PDF's margin notes again would cost money on a paid backend, for a PDF that stays the same.
+	it("makes the notebooks due when the background goes on, and again when the user turns it off", () => {
+		const data: Parameters<typeof settleNotebookBackground>[0] = { syncIndex: rows(), notebookBackground: true };
+		expect(settleNotebookBackground(data, true)).toBe(true);
+		expect(due(data.syncIndex)).toEqual(["notebook"]);
+		expect(data.syncIndex.rows.notebook.renderVersion).toBe(7);
+
+		const off = { ...data, syncIndex: rows(), notebookBackground: false };
+		expect(settleNotebookBackground(off, false)).toBe(true);
+		expect(due(off.syncIndex)).toEqual(["notebook"]);
+	});
+
+	it("does nothing while the background stays as the last sync drew it, or was never on", () => {
+		for (const drawn of [true, false, undefined]) {
+			const data = { syncIndex: rows(), notebookBackground: drawn === true, notebookBackgroundDrawn: drawn };
+			expect(settleNotebookBackground(data, drawn === true)).toBe(false);
+			expect(due(data.syncIndex)).toEqual([]);
+		}
+	});
+
+	it("takes no background away when the licence ends, and draws the missing ones once it is back", () => {
+		const data = { syncIndex: rows(), notebookBackground: true, notebookBackgroundDrawn: true };
+		expect(settleNotebookBackground(data, false)).toBe(true);
+		expect(due(data.syncIndex)).toEqual([]);
+
+		expect(settleNotebookBackground(data, true)).toBe(true);
+		expect(due(data.syncIndex)).toEqual(["notebook"]);
+	});
+});
+
 describe("settleZoteroSwitches", () => {
 	const rows = (): SyncIndex => ({
 		...EMPTY_SYNC_INDEX,
@@ -9219,6 +9261,59 @@ describe("What a page's template prints is read for Actions (Pro)", () => {
 			const deps = { api: onTemplate("root-form-c"), noteStore: first.noteStore, attachmentStore: fakeAttachmentStore(), ocrBackend: read(), actions, now: () => NOW };
 			await run(deps, first.index);
 			expect(shapesRead(deps.ocrBackend)).toEqual([shapes]);
+		}
+	});
+
+	/** The strokes of the template's one box, in what the vault got for a note: the PDF as it was last written. */
+	async function boxDrawn(store: AttachmentStore, page = 0): Promise<boolean> {
+		const written = (store.writeBinary as ReturnType<typeof vi.fn>).mock.calls.filter(([path]) => path === "tagged-sync/attachments/doc-1.pdf");
+		const doc = await PDFDocument.load(written.at(-1)![1] as ArrayBuffer);
+		const contents = doc.getPage(page).node.Contents();
+		const refs = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
+		const ops = refs.map((ref) => inflateSync((doc.context.lookup(ref) as PDFRawStream).contents).toString("latin1")).join("\n");
+		return ops.includes("0 G\n") && /h\nS/.test(ops);
+	}
+
+	// #319. The switch for the PDF and Actions are two things: either works without the other.
+	it("draws the template into the PDF with Notebook background on, whether Actions is on or not, and never without it", async () => {
+		for (const actions of [actionsWith(false), ON]) {
+			for (const notebookBackground of [true, false, undefined]) {
+				const deps = { ...baseDeps(onTemplate("root-form-f"), { sync: "Target" }), ocrBackend: read(), actions, notebookBackground };
+				await runSync(deps, EMPTY_SYNC_INDEX);
+
+				expect([await boxDrawn(deps.attachmentStore), await boxDrawn(deps.attachmentStore, 1)]).toEqual([notebookBackground === true, false]);
+			}
+		}
+	});
+
+	// The pages' ink hangs off typed text: after a change of the renderer such a page is read again.
+	it("draws the PDF again when the switch moved, with no page read again and the note as it was", async () => {
+		const first = { ...baseDeps(onTemplate("root-form-g"), { sync: "Target" }), ocrBackend: scriptedPageBackend(["Eins", "Zwei"]) };
+		const data: Parameters<typeof settleNotebookBackground>[0] = { syncIndex: (await runSync(first, EMPTY_SYNC_INDEX)).index, notebookBackground: true };
+		const note = await first.noteStore.read(NOTE);
+		expect(await boxDrawn(first.attachmentStore)).toBe(false);
+
+		for (const on of [true, false]) {
+			data.notebookBackground = on;
+			settleNotebookBackground(data, on);
+			const again = { ...first, attachmentStore: fakeAttachmentStore(), ocrBackend: read(), notebookBackground: on };
+			data.syncIndex = (await runSync(again, data.syncIndex)).index;
+
+			expect(await boxDrawn(again.attachmentStore)).toBe(on);
+			expect(again.ocrBackend.recognize).not.toHaveBeenCalled();
+			expect(await first.noteStore.read(NOTE)).toBe(note);
+			expect(data.syncIndex.rows[KEY].redraw).toBeUndefined();
+		}
+	});
+
+	it("draws the template on Re-transcribe this note too, and only with Notebook background on", async () => {
+		for (const notebookBackground of [true, false]) {
+			const first = { ...baseDeps(onTemplate("root-form-h"), { sync: "Target" }), ocrBackend: scriptedPageBackend(["Eins", "Zwei"]) };
+			const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+			const deps = { api: onTemplate("root-form-h"), noteStore: first.noteStore, attachmentStore: fakeAttachmentStore(), ocrBackend: read(), notebookBackground, now: () => NOW };
+			await reTranscribeNote(deps, index.rows[KEY], index);
+
+			expect(await boxDrawn(deps.attachmentStore)).toBe(notebookBackground);
 		}
 	});
 

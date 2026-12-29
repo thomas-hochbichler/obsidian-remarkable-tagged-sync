@@ -250,6 +250,14 @@ function formBounds(ink: InkBounds, background: PageBackground): InkBounds {
 }
 
 /**
+ * What a reader is shown of a page's template: nothing on a page without ink, where there is nothing to
+ * read beside a box. The PDF draws the template there all the same.
+ */
+export function readableBackground(page: RmPage): PageBackground | undefined {
+	return page.layers.some((layer) => layer.strokes.length > 0) ? page.background : undefined;
+}
+
+/**
  * Rasterizes a parsed `.rm` scene into a white-background grayscale bitmap, for OCR backends that
  * need a page image (the Vision and LLM-vision backends).
  *
@@ -261,7 +269,7 @@ function formBounds(ink: InkBounds, background: PageBackground): InkBounds {
  */
 export function rasterizePage(page: RmPage, options?: { paddingPx?: number; background?: boolean }): RasterImage {
 	const padding = Math.max(0, Math.round(options?.paddingPx ?? 0));
-	const background = options?.background === true ? page.background : undefined;
+	const background = options?.background === true ? readableBackground(page) : undefined;
 	const ink = inkBounds(page);
 	const bounds = ink !== null && background !== undefined ? formBounds(ink, background) : ink;
 	const width = (bounds?.width ?? PAGE_WIDTH_PX) + 2 * padding;

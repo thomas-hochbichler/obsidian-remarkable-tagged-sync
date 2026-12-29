@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pageOf, stroke } from "../tests/support/crossed-dot-page";
 import { backgroundReader } from "./page-background";
+import { PAPER_PRO, RM_1_2 } from "./pdf-renderer";
+import type { RmPage } from "./rm-parser";
 
 const ID = "0f0e0d0c-0b0a-4909-8807-060504030201";
 const ITEMS = [{ id: ID, hash: "h-template" }];
@@ -12,7 +14,8 @@ function account(template: unknown = ROWS, files = [`${ID}.content`, `${ID}.temp
 		getEntries: vi.fn(async () => ({ entries: files.map((id) => ({ id, hash: `h-${id}`, type: 0 as const, subfiles: 0, size: 0 })) })),
 		getHash: vi.fn(async () => new TextEncoder().encode(typeof template === "string" ? template : JSON.stringify(template))),
 	};
-	return { raw, read: backgroundReader({ raw } as unknown as Parameters<typeof backgroundReader>[0], ITEMS) };
+	const reader = backgroundReader({ raw } as unknown as Parameters<typeof backgroundReader>[0], ITEMS);
+	return { raw, read: (scene: RmPage, template: string | undefined, canvas = RM_1_2) => reader(scene, template, canvas) };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -30,20 +33,25 @@ describe("backgroundReader", () => {
 		expect(PAGE.background).toBeUndefined();
 	});
 
-	it("lays the template out for the screen the page was drawn on, and down to the end of a scrolled page", async () => {
+	it("lays the template out for the notebook's screen, and down to the end of a scrolled page", async () => {
 		const { read } = account();
-		const scrolled = await read({ ...pageOf(stroke([0, 100], [0, 4000])), paperSize: { width: 1620, height: 2160 } }, `${ID}:p`);
+		const scrolled = await read(pageOf(stroke([0, 100], [0, 4000])), `${ID}:p`, PAPER_PRO);
 		expect(scrolled.background?.widthPx).toBe(1620);
 		expect(scrolled.background?.shapes).toHaveLength(5);
 	});
 
-	// The tablet's own templates are in its firmware, about one page in twelve names none, and a page
-	// without ink has nothing to be read beside a box.
-	it("asks the account nothing for a built-in template, a page that names none, or a page without ink", async () => {
+	// A page never drawn on names no screen, so the notebook has to say which one it is.
+	it("puts the drawing on a page without ink too, for the PDF", async () => {
+		const { read } = account();
+		const empty = await read(pageOf(), `${ID}:p`, PAPER_PRO);
+		expect(empty.background?.widthPx).toBe(1620);
+		expect(empty.background?.shapes).toHaveLength(3);
+	});
+
+	// The tablet's own templates are in its firmware, and about one page in twelve names none.
+	it("asks the account nothing for a built-in template, or a page that names none", async () => {
 		const { raw, read } = account();
 		for (const template of ["Blank", "P Lines medium", undefined]) expect(await read(PAGE, template)).toBe(PAGE);
-		const empty = pageOf();
-		expect(await read(empty, `${ID}:p`)).toBe(empty);
 		expect(raw.getEntries).not.toHaveBeenCalled();
 	});
 

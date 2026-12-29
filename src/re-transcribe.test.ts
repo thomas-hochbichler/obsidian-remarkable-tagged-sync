@@ -66,13 +66,16 @@ const engine = vi.hoisted(() => ({
 	release: null as (() => void) | null,
 	digestRowKeys: [] as string[],
 	syncs: 0,
+	/** What the sync was handed. */
+	syncDeps: null as unknown,
 }));
 vi.mock("./sync-engine", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./sync-engine")>();
 	return {
 		...actual,
-		runSync: async (_deps: unknown, index: unknown) => {
+		runSync: async (deps: unknown, index: unknown) => {
 			engine.syncs++;
+			engine.syncDeps = deps;
 			if (engine.release === null) await new Promise<void>((resolve) => (engine.release = resolve));
 			return {
 				index,
@@ -946,6 +949,27 @@ describe("the switch for margin notes, at the start of a sync", () => {
 		await plugin.syncNow();
 
 		expect(versionOf(plugin)).toBeUndefined();
+	});
+});
+
+describe("the switch for the notebook background, at the start of a sync", () => {
+	const rows = { rows: { a: { notePath: "n0.md", status: "active", docId: "d", renderVersion: 33 } } };
+	const TRIAL = { ...NO_LICENCE, trialStartedAt: new Date().toISOString() };
+	const redraw = (plugin: Plugin) => (plugin.data.syncIndex as unknown as { rows: { a: { redraw?: boolean } } }).rows.a.redraw;
+
+	beforeEach(() => {
+		engine.release = () => undefined;
+	});
+
+	it("draws the notebooks again with the background once it is on, and asks the licence", async () => {
+		for (const [licence, on] of [[TRIAL, true], [{ ...NO_LICENCE }, false]] as const) {
+			const plugin = await pluginWith({ syncIndex: rows, notebookBackground: true, licence });
+
+			await plugin.syncNow();
+
+			expect(engine.syncDeps).toMatchObject({ notebookBackground: on });
+			expect(redraw(plugin)).toBe(on || undefined);
+		}
 	});
 });
 
