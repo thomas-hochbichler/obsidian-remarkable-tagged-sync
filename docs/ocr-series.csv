@@ -11885,3 +11885,123 @@ measured_at,run_id,backend,page,trait,cer,problem,structure,backend_status,promp
 2026-12-29T09:22:56.228Z,52489681055,openrouter/qwen/qwen3.6-35b-a3b,13,corrections,0.190265,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1036,73,0,0.00010290
 2026-12-29T09:22:56.228Z,52489681055,openrouter/qwen/qwen3.6-35b-a3b,14,margin-note,0.046154,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1348,100,0,0.00013740
 2026-12-29T09:22:56.228Z,52489681055,openrouter/qwen/qwen3.6-35b-a3b,15,tall-scrolled,0.056478,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,185,10,0,0.00001625
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,01,clean-prose,0.124000,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,02,rushed-prose,0.292000,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,03,bulleted-list,0.137755,,list:ok,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,04,numbered-list,0.060897,,list:ok,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,05,table,0.717791,,table:lost,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,06,formula,0.261905,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,07,mixed-language,0.128878,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,08,diagram,0.562500,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,09,nearly-empty,0.409091,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,10,dense,0.248514,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,11,numbers,0.156522,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,12,special-chars,0.114846,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,13,corrections,0.225664,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,14,margin-note,0.146154,,,pass,,33,,,,,,
+2026-12-29T20:01:54.277Z,52602423695,vision/apple,15,tall-scrolled,0.086379,,,pass,,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,01,clean-prose,0.000000,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,2046,247,0,0.00656200
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,02,rushed-prose,0.008000,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,2214,261,0,0.00703800
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,03,bulleted-list,0.005102,,list:ok,pass,635b0b92a4432be2,33,anthropic,Anthropic,1066,111,0,0.00324200
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,04,numbered-list,0.035256,,list:ok,pass,635b0b92a4432be2,33,anthropic,Anthropic,1475,119,0,0.00414000
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,05,table,0.030675,,table:ok,pass,635b0b92a4432be2,33,anthropic,Anthropic,772,116,0,0.00270400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,06,formula,0.023810,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,1102,81,0,0.00301400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,07,mixed-language,0.000000,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,1742,203,0,0.00551400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,08,diagram,0.187500,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,592,40,0,0.00158400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,09,nearly-empty,0.000000,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,234,12,0,0.00058800
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,10,dense,0.005945,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,2095,423,0,0.00842000
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,11,numbers,0.034783,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,1942,208,0,0.00596400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,12,special-chars,0.016807,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,1924,201,0,0.00585800
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,13,corrections,0.185841,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,1402,146,0,0.00426400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,14,margin-note,0.189744,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,2464,197,0,0.00689800
+2026-12-29T20:05:17.788Z,52602423695,openrouter/anthropic/claude-sonnet-5,15,tall-scrolled,0.083056,,,pass,635b0b92a4432be2,33,anthropic,Anthropic,262,14,0,0.00066400
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,01,clean-prose,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,02,rushed-prose,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,03,bulleted-list,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,04,numbered-list,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,05,table,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,06,formula,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,07,mixed-language,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,08,diagram,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,09,nearly-empty,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,10,dense,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,11,numbers,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,12,special-chars,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,13,corrections,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,14,margin-note,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-2.5-flash,15,tall-scrolled,,unavailable,,unknown,635b0b92a4432be2,33,,,,,,
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,01,clean-prose,0.000000,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1204,125,0,0.00048850
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,02,rushed-prose,0.010000,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1193,147,0,0.00051875
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,03,bulleted-list,0.010204,,list:ok,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1166,54,0,0.00037250
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,04,numbered-list,0.003205,,list:ok,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1178,85,0,0.00042200
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,05,table,0.030675,,table:ok,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1190,107,0,0.00045800
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,06,formula,0.023810,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1174,62,0,0.00038650
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,07,mixed-language,0.000000,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1152,96,0,0.00043200
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,08,diagram,0.187500,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1190,21,0,0.00032900
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,09,nearly-empty,0.000000,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1130,5,0,0.00029000
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,10,dense,0.000000,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1190,212,0,0.00061550
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,11,numbers,0.026087,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1171,185,0,0.00057025
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,12,special-chars,0.025210,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1161,127,0,0.00048075
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,13,corrections,0.185841,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1178,69,0,0.00039800
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,14,margin-note,0.189744,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1159,104,0,0.00044575
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemini-3.1-flash-lite,15,tall-scrolled,0.013289,,,pass,635b0b92a4432be2,33,google-ai-studio,Google AI Studio,1184,9,0,0.00030950
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,01,clean-prose,0.012000,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,373,150,0,0.00007894
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,02,rushed-prose,0.020000,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,360,146,0,0.00007654
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,03,bulleted-list,0.127551,,list:ok,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,370,69,0,0.00005516
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,04,numbered-list,0.012821,,list:ok,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,366,87,0,0.00006000
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,05,table,0.030675,,table:ok,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,376,105,0,0.00006617
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,06,formula,0.172619,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,372,77,0,0.00005767
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,07,mixed-language,0.000000,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,360,99,0,0.00006291
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,08,diagram,0.937500,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,364,26,0,0.00004212
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,09,nearly-empty,0.000000,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,358,6,0,0.00003575
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,10,dense,0.013080,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,364,244,0,0.00010534
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,11,numbers,0.026087,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,355,189,0,0.00008854
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,12,special-chars,0.039216,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,352,120,0,0.00006824
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,13,corrections,0.115044,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,373,57,0,0.00005197
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,14,margin-note,0.200000,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,352,91,0,0.00005983
+2026-12-29T20:05:17.788Z,52602423695,openrouter/google/gemma-4-31b-it,15,tall-scrolled,0.029900,,,pass,635b0b92a4432be2,33,chutes/fp4,Chutes,370,10,0,0.00003805
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,01,clean-prose,0.000000,,,pass,635b0b92a4432be2,33,openai,OpenAI,1199,120,0,0.00419750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,02,rushed-prose,0.038000,,,pass,635b0b92a4432be2,33,openai,OpenAI,1199,122,0,0.00421750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,03,bulleted-list,0.000000,,list:ok,pass,635b0b92a4432be2,33,openai,OpenAI,859,59,0,0.00273750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,04,numbered-list,0.012821,,list:ok,pass,635b0b92a4432be2,33,openai,OpenAI,1199,83,0,0.00382750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,05,table,0.030675,,table:ok,pass,635b0b92a4432be2,33,openai,OpenAI,519,101,0,0.00230750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,06,formula,0.250000,,,pass,635b0b92a4432be2,33,openai,OpenAI,859,72,0,0.00286750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,07,mixed-language,0.004773,,,pass,635b0b92a4432be2,33,openai,OpenAI,1199,92,0,0.00391750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,08,diagram,0.270833,,,pass,635b0b92a4432be2,33,openai,OpenAI,519,22,0,0.00151750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,09,nearly-empty,0.000000,,,pass,635b0b92a4432be2,33,openai,OpenAI,519,5,0,0.00134750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,10,dense,0.008323,,,pass,635b0b92a4432be2,33,openai,OpenAI,1539,207,0,0.00591750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,11,numbers,0.031884,,,pass,635b0b92a4432be2,33,openai,OpenAI,859,137,0,0.00351750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,12,special-chars,0.028011,,,pass,635b0b92a4432be2,33,openai,OpenAI,1199,110,0,0.00409750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,13,corrections,0.008850,,,pass,635b0b92a4432be2,33,openai,OpenAI,1199,48,0,0.00347750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,14,margin-note,0.046154,,,pass,635b0b92a4432be2,33,openai,OpenAI,859,86,0,0.00300750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/openai/gpt-4o,15,tall-scrolled,0.079734,,,pass,635b0b92a4432be2,33,openai,OpenAI,519,9,0,0.00138750
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,01,clean-prose,0.014000,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1488,148,0,0.00048300
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,02,rushed-prose,0.100000,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1632,163,0,0.00052193
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,03,bulleted-list,0.000000,,list:ok,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,768,70,0,0.00023618
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,04,numbered-list,0.012821,,list:ok,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1095,83,0,0.00032768
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,05,table,0.012270,,table:ok,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,576,105,0,0.00021443
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,06,formula,0.017857,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,824,64,0,0.00024568
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,07,mixed-language,0.002387,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1300,107,0,0.00039693
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,08,diagram,0.291667,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,434,24,0,0.00011818
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,09,nearly-empty,0.000000,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,180,6,0,0.00004118
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,10,dense,0.054697,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1526,248,0,0.00055918
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,11,numbers,0.034783,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1422,187,0,0.00048743
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,12,special-chars,0.042017,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1412,128,0,0.00044068
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,13,corrections,0.154867,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1032,75,0,0.00030593
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,14,margin-note,0.076923,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,1835,104,0,0.00052843
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3-vl-8b-instruct,15,tall-scrolled,0.009967,,,pass,635b0b92a4432be2,33,parasail/bf16,Parasail,181,10,0,0.00004443
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,01,clean-prose,0.006000,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1342,150,0,0.00017210
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,02,rushed-prose,0.044000,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1332,153,0,0.00017370
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,03,bulleted-list,0.005102,,list:ok,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,772,59,0,0.00007990
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,04,numbered-list,0.006410,,list:ok,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1099,89,0,0.00011725
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,05,table,0.036810,,table:ok,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,580,93,0,0.00009410
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,06,formula,0.017857,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,828,65,0,0.00008690
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,07,mixed-language,0.011933,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1304,94,0,0.00013100
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,08,diagram,0.333333,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,438,18,0,0.00003450
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,09,nearly-empty,0.000000,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,184,6,0,0.00001340
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,10,dense,0.011891,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1324,216,0,0.00021740
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,11,numbers,0.043478,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1321,187,0,0.00019695
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,12,special-chars,0.030812,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1342,126,0,0.00015530
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,13,corrections,0.176991,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1036,64,0,0.00009660
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,14,margin-note,0.061538,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,1348,86,0,0.00012760
+2026-12-29T20:05:17.788Z,52602423695,openrouter/qwen/qwen3.6-35b-a3b,15,tall-scrolled,0.132890,,,pass,635b0b92a4432be2,33,darkbloom/fp4,Darkbloom,185,10,0,0.00001625
