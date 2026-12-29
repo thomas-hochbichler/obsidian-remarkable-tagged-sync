@@ -79,6 +79,17 @@ template is. No keyword and no rule stands for a single template.
 - Only such a page gets three more sentences in the prompt, on printed forms. They are no part of the
   prompt recorded for a page, so no page already synced counts as read with an earlier table.
 - An empty box with nothing beside it is left out of the note.
+- An item below a printed heading gets that heading as a tag, after the tag of its sign. The heading is
+  found by geometry: the template says where it is printed, the scene where the ink is. No rule names a
+  template. A model asked to copy the headings left them out by chance.
+- So such a page is read one field at a time, and the plugin writes the heading over each answer. A field
+  is a printed heading with ink under or beside it. A page with more than twelve fields, or with typed
+  text on it, is read whole; a heading the reader copies there counts the same.
+- A stray dot alone is no field. The dot of a letter goes with the writing it is closest to.
+- A heading that asks for a day or a time, an hour, a single letter and one of more than five words give
+  no tag. Nor does a heading the writer wrote: it is no part of the form.
+- The field printed for the page's date or deadline is where that day is read first, and only its numbers
+  count there, whatever mark was read between them.
 - Apple Vision, pages read without Actions, margin notes and pages added to a PDF get no template.
   The synced PDF shows it only with *Notebook background* (Pro) on, a switch of its own that is off at
   first and works without Actions too.
@@ -339,6 +350,9 @@ On 2026-12-29, after a meeting template gave no task, the user decided: the read
 its background, for any template and without keywords in the settings; both boxes are in the default
 table; Actions always reads the background, while showing it in the PDF becomes a Pro switch that is
 off at first.
+Later that day, after a page of four priority fields came back without its headings, the user decided:
+Actions must take the context of the template into account, and a task carries the printed heading of its
+field as a tag, not as a heading inside the Actions section.
 
 Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
 tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown

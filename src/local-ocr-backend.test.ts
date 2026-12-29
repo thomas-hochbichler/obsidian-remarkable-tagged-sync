@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "../tests/stubs/fake-obsidian";
 import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
-import { FORM_PAGE, WRITTEN } from "../tests/support/form-page";
+import { FIELDS_PAGE, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
 import { MODEL_GENERATIONS } from "./local-model-artefacts";
 import { isLocalModelBusy, pageArgs } from "./local-ocr-runtime";
 import { writeLock } from "./local-model-runtime";
@@ -107,6 +107,15 @@ describe("LocalOcrBackend", () => {
 		expect(runPage).toHaveBeenNthCalledWith(1, shown, transcriptionPrompt("page", { actions: true }, FORM_PAGE), true);
 		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(WRITTEN), TRANSCRIPTION_PROMPT, false);
 		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(WRITTEN, "note"), NOTE_TRANSCRIPTION_PROMPT, false);
+	});
+
+	it("reads a form field by field for Actions, each answer under its printed heading, as one page", async () => {
+		const { backend, runPage } = backendOver([textOutcome("- [ ] Rechnung"), textOutcome("Later\n- [ ] Holz")]);
+		const onPage = vi.fn();
+		const result = await backend.recognize([FIELDS_PAGE], onPage, "page", { actions: true });
+		expect(result.pages).toEqual([{ status: "ok", text: "## Urgent\n- [ ] Rechnung\n\n## Later\n- [ ] Holz" }]);
+		expect(runPage).toHaveBeenCalledTimes(2);
+		expect(onPage).toHaveBeenCalledTimes(1);
 	});
 
 	// Handwriting with a second loop in its a: the 8B read "agenda" as "@gnula" and "action" as "@action".

@@ -390,6 +390,36 @@ export function pageDeadline(lines: readonly string[], signed: (line: string) =>
 	return null;
 }
 
+/**
+ * The numbers of a day written in a field printed for one, as a date the patterns above know, or "" for a
+ * line that says anything else. Such a field holds a day and nothing more, so a mark read between its
+ * numbers ("29. '12.") or a missing dot ("30. 12") is no reason to lose it, as it would be on any other line.
+ */
+function loneDay(text: string): string {
+	const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+	const numbers = text.replace(/\p{L}+/gu, " ").match(/^\D*(\d{1,2})\D+(\d{1,2})(?:\D+(\d{4}|\d{2}))?\D*$/u);
+	if (numbers === null || !words.every((word) => DATE_VOCABULARY.has(word))) return "";
+	const [, first, second, year = ""] = numbers;
+	return text.includes(".") ? `${first}.${second}.${year}` : `by ${first}/${second}${year && `/${year}`}`;
+}
+
+/** The deadline written in the field a template prints for it; otherwise as {@link pageDeadline}. */
+export function deadlineField(text: string, anchor: Date | null, yearFrom: Date, order: DateOrder): string | null {
+	const due = dueDate(`by ${text}`, anchor, yearFrom, order);
+	return due === undefined ? (dueDate(loneDay(text), anchor, yearFrom, order) ?? null) : due;
+}
+
+/** The date written in the field a template prints for the page's day; otherwise as {@link writtenDate}. */
+export function dateField(text: string, seen: Date, order: DateOrder): Date | null {
+	const date = dateOn(text, seen, order);
+	return date === undefined ? (dateOn(loneDay(text), seen, order) ?? null) : date;
+}
+
+/** The day a line of a page is dated with. */
+function dateOn(line: string, seen: Date, order: DateOrder): Date | null | undefined {
+	return absolute(searched(line), (month, day) => writtenBefore(month, day, seen), [FIRST_PAGES, seen.getUTCFullYear() + 1], order);
+}
+
 /** How many lines at the top of a page may hold its date, before the first signed line. */
 const TOP_LINES = 3;
 /** The year the first reMarkable came out: no page is dated earlier. */
@@ -406,7 +436,7 @@ export function writtenDate(lines: readonly string[], signed: (line: string) => 
 		if (line.trim() === "" || deadlineWords(line) !== null) continue;
 		if (signed(line) || read === TOP_LINES) return null;
 		read++;
-		const date = absolute(searched(line), (month, day) => writtenBefore(month, day, seen), [FIRST_PAGES, seen.getUTCFullYear() + 1], order);
+		const date = dateOn(line, seen, order);
 		if (date) return date;
 	}
 	return null;

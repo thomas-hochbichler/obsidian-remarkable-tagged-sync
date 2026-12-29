@@ -1652,3 +1652,190 @@
       layer: engine
       file: src/sync-engine.test.ts
       test: "What a page's template prints is read for Actions (Pro) > takes a box read as [✓] for a ticked one, and leaves boxes with nothing beside them out of the note, now and at the next sync"
+
+- feature: L12
+  name: A task takes the printed heading it stands under as its tag
+  code: src/form-fields.ts
+  tier: pro
+  scenarios:
+    - id: L12.1
+      scenario: "A template prints Date, Urgent, Tasks for others and Unnecessary. The page has a task under no heading, one under Date, two under Urgent, one there under a heading of the writer's own, and one under Tasks for others; page 2 has a heading Urgent and a template without it"
+      expect: "The tasks get #urgent and #tasks-for-others, after the tag of the sign and before the due date; those under no heading, under Date and on page 2 get none, and the writer's own heading gives none"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > gives a task the printed heading it stands under as a tag, after the tag of its sign and before its due date"
+
+    - id: L12.2
+      scenario: "An event stands under the printed heading Event"
+      expect: "The line has #event once"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > writes a tag once when the sign and the printed heading give the same"
+
+    - id: L12.3
+      scenario: "A page of a form is synced and one of its tasks ticked in Obsidian; then only the other page changes on the tablet"
+      expect: "Only the other page is read again; the form's tasks keep their tags and the tick"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > keeps the tags and a tick of a page that is not read again"
+
+    - id: L12.4
+      scenario: "A page has its date or its deadline in the field printed for it, below other fields and with tasks before it, read as \"29. '12.\", \"29 / 12 / 2026\", \"Mon 29 12\", \"30/12\" or \"30. 12\"; another says \"Kapitel 3 und 4\" there"
+      expect: "Relative words count from that date, and tasks without a date are due on that deadline; the words that name no day change nothing"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > reads the page's date and its deadline in the field printed for it, wherever that field stands and whatever mark was read between the numbers"
+
+    - id: L12.5
+      scenario: "A form of four fields, two by two, with a goal and a date above them, has a line in each, high or low in its field"
+      expect: "Each line is under its own heading, the fields in reading order"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > puts each line under the heading it was written below, side by side and one below the other, however far down it stands"
+
+    - id: L12.6
+      scenario: "Two fields side by side are written in"
+      expect: "The reader is shown each field's own column, up to the printed line between them"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > shows a reader the field's own column alone"
+
+    - id: L12.7
+      scenario: "A long line ends below a heading printed further right"
+      expect: "The line stays whole, under the heading it starts below, or under none"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > keeps a long line whole when its end stands under a heading printed further right"
+
+    - id: L12.8
+      scenario: "Two columns have no line between them, but a printed box before each task"
+      expect: "Writing that ends close to the second box stays in the first column, and what follows the box is in the second"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > parts two columns without a line between them where a printed box stands between the writing"
+
+    - id: L12.9
+      scenario: "The headings are centred between printed lines"
+      expect: "A line that starts left of its heading is under it"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > takes a heading centred between two printed lines for the whole column"
+
+    - id: L12.10
+      scenario: "A page has writing under no heading, a deadline field above it and a field Doing beside it"
+      expect: "It is read after the deadline and before Doing, so it does not read as part of that field"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > puts writing under no heading before the first field that names a task, and after a day to fill in"
+
+    - id: L12.11
+      scenario: "A page has a stray dot at its edge, and the dot of an i stands above a printed heading"
+      expect: "No field is read for the stray dot, and the other dot stays with its word; a page with a stray dot alone has no fields"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > reads no field whose only ink is a stray dot, and keeps the dot of a letter with its word"
+
+    - id: L12.26
+      scenario: "A line in the right column starts with a drawn bullet, and the writing in the left one ends right at the printed line between them"
+      expect: "The bullet is in the right column, with its line"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > keeps the bullet of a line in its own column, however close the writing on the other side of the printed line ends"
+
+    - id: L12.12
+      scenario: "One field is written in beside its heading, another below it"
+      expect: "Only the first says so"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > says whether a field's writing starts beside its heading or below it"
+
+    - id: L12.13
+      scenario: "A day planner prints 8 am and 14 Uhr"
+      expect: "The hours are no headings"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > takes no hour of a day planner for a heading"
+
+    - id: L12.14
+      scenario: "A page has no template, one without a printed word, a pattern, or no ink"
+      expect: "It has no fields, so it is read whole"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > finds no field on a page without a template, without a printed word, on a pattern, or without ink"
+
+    - id: L12.15
+      scenario: "A template prints headings of several words, with a comma, a slash, an umlaut or a colon"
+      expect: "Each becomes one tag that Obsidian accepts, in small letters"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "headingTag > makes one word of a printed heading that Obsidian takes as a tag"
+
+    - id: L12.16
+      scenario: "A template prints Date, Deadline, Time, 2027, a single letter or a whole sentence"
+      expect: "None gives a tag"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "headingTag > gives none for a day or a time to fill in, a letter, digits alone, or a sentence to the writer"
+
+    - id: L12.17
+      scenario: "The reader copies a printed heading as ##, in bold or in capitals; the writer has a task of the same word"
+      expect: "The copies count as the heading, the task stays a task"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "headingOf > knows a printed heading however the reader marked it up, and leaves a task of the same words to the writer"
+
+    - id: L12.18
+      scenario: "A page of a form is read with Actions; the same without, as a page added to a PDF and as a margin note; a page without a template"
+      expect: "Only the first is taken apart into its fields"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "pageParts > takes a page apart by the headings its template prints, for a page read for Actions alone"
+
+    - id: L12.19
+      scenario: "A form has typed text on it, or thirteen fields written in"
+      expect: "It is read whole; one with twelve is read field by field"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "pageParts > reads a form whole with typed text on it, or with more fields than it may cost images"
+
+    - id: L12.20
+      scenario: "The reader copies its own field's heading and another one into a field's answer"
+      expect: "The transcript has the field's heading once, over its lines, and not the other"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "partText > writes the printed heading over what was read, once, whatever headings the reader copied"
+
+    - id: L12.21
+      scenario: "The reader answers \"Date 29.12.\" for a day written beside the printed Date, and \"Date night\" for a line below it"
+      expect: "The label is taken off the first and stays in the second"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "partText > takes the printed label off a line written beside it, and off no line written below it"
+
+    - id: L12.22
+      scenario: "Nothing is read in a field, or a part is no field of a form"
+      expect: "No heading is written for the empty field, and the other answer stays as it is"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "partText > leaves out a field nothing was read in, and any other answer as it is"
+
+    - id: L12.23
+      scenario: "The managed local model reads a form with two of three fields written in"
+      expect: "Two runs of the model, one page, each answer under its heading; the bar moves once"
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > reads a form field by field for Actions, each answer under its printed heading, as one page"
+
+    - id: L12.24
+      scenario: "An OpenAI-compatible reader reads the same form"
+      expect: "Each answer is under its heading"
+      layer: unit
+      file: src/openai-compat-ocr-backend.test.ts
+      test: "OpenAiCompatOcrBackend > reads a form field by field for Actions, each answer under its printed heading"
+
+    - id: L12.25
+      scenario: "The Anthropic reader reads the same form"
+      expect: "Each answer is under its heading"
+      layer: unit
+      file: pro/anthropic-ocr-backend.test.ts
+      test: "AnthropicOcrBackend > reads a form field by field for Actions, each answer under its printed heading"

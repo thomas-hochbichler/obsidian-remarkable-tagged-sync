@@ -17,11 +17,16 @@ workflow publishes the section as the GitHub release body. See
 - **Actions reads the printed checkboxes of your templates (Pro).** Write beside a checkbox that a
   template prints, and the line becomes a task; tick or cross the box, and the task is done. This works
   for templates from Methods, for your own, and for the tablet's own checklist and its day and week
-  planners. The reader now sees what the template prints, so its headings are in the transcript too. The
-  box has to stand in front of the line: a column of boxes on the right gives no tasks yet. With a cloud backend, what the template prints goes to your
-  provider together with the page. A page already in your vault changes when it is read again: open its
+  planners. The box has to stand in front of the line: a column of boxes on the right gives no tasks yet.
+  With a cloud backend, what the template prints goes to your provider together with the page. A page already in your vault changes when it is read again: open its
   note and run *Re-transcribe this note*. See
   [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).
+- **A task takes the printed heading it stands under as its tag (Pro).** On a priority matrix, a task under
+  "Urgent" gets `#urgent`, one under "Tasks for others" `#tasks-for-others`. This works for any template
+  that prints headings, and the transcript shows them over your lines. A date written in a printed "Date" or
+  "Deadline" field counts too. The page is read field by field, so it takes longer, and a cloud backend gets
+  one request for each field you wrote in. See
+  [Template headings as tags](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#template-headings-as-tags).
 - **A deadline for the whole page (Pro).** Write "Deadline 30/12" above the tasks, or fill in that field on
   the tablet's checklist, and every task on the page without a date of its own is due that day. Events
   are left out. See

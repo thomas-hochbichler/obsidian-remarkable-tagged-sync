@@ -22,6 +22,7 @@ export {
 	OCR_REQUEST_TIMEOUT_MS,
 	OcrTimeoutError,
 	pageCount,
+	pageParts,
 	readAgain,
 	refusalDetail,
 	LLM_MAX_PARALLELISM,

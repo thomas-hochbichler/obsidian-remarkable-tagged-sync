@@ -1,6 +1,8 @@
+import { formFields, headingOf, printedHeadings } from "./form-fields";
 import { type OcrFraming, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
 import { inkBounds, readableBackground } from "./page-rasterizer";
 import type { RmPage, RmStroke } from "./rm-parser";
+import { hasTypedText } from "./scene-text";
 import { layoutText } from "./text-layout";
 import { mapWithConcurrency } from "./concurrency";
 import { CHROMIUM_UNREACHABLE } from "./explain-error";
@@ -155,8 +157,46 @@ export function triedAgain(framing: OcrFraming): string {
 	return framing === "page" ? "" : " A later sync tries them again.";
 }
 
-/** One part of a page in reading order: ink to transcribe, or typed text to place exactly as it is. */
-export type PagePart = { kind: "ink"; scene: RmPage } | { kind: "typed"; text: string };
+/**
+ * One part of a page in reading order: ink to transcribe, or typed text to place exactly as it is. Ink of
+ * a form carries the words the form prints, and the first part of a field the heading it stands under.
+ */
+export type PagePart = ({ kind: "ink"; scene: RmPage } & FieldPart) | { kind: "typed"; text: string };
+
+/** What a part of a form knows of its field; `beside` as in `FormField`. */
+interface FieldPart {
+	readonly heading?: string;
+	readonly beside?: boolean;
+	readonly printed?: readonly string[];
+}
+
+/**
+ * The most fields a form is read in, one image each. A week planner has seven, a page of four fields with a
+ * title, a date and notes has seven too. A form with more is read whole, as every form was before.
+ */
+const MAX_FORM_FIELDS = 12;
+
+/**
+ * The parts a page is read in. A page read for Actions whose template prints headings goes field by field
+ * (`formFields`), so the heading over each line is known and not left to the reader; any other page, and
+ * one with typed text on it, is split at that text alone (`splitAtTypedText`).
+ */
+export function pageParts(page: RmPage, framing: OcrFraming, options: RecognizeOptions = {}, split: { splitTall?: boolean } = {}): PagePart[] {
+	const fields = framing === "page" && options.actions === true && !hasTypedText(page) ? formFields(page) : null;
+	if (fields === null || fields.length > MAX_FORM_FIELDS) return splitAtTypedText(page, split);
+	const printed = printedHeadings(page);
+	return fields.flatMap(({ heading, beside, scene }) => splitAtTypedText(scene, split).map((part, i) => ({ ...part, printed, ...(i === 0 && heading !== null ? { heading, beside } : {}) })));
+}
+
+/** A part's answer as the transcript holds it: under its printed heading, without the ones the reader copied. "" when nothing was read. */
+export function partText({ heading, beside, printed = [] }: FieldPart, answer: string): string {
+	let own = printed.length === 0 ? answer : answer.split("\n").filter((line) => headingOf(line, printed) === undefined).join("\n").trim();
+	if (heading !== undefined && beside === true) {
+		const label = heading.replace(/[^\p{L}\p{N}]+$/u, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		own = own.replace(new RegExp(`^[#*_\\s]*${label}(?![\\p{L}\\p{N}])[:*_\\s]*(?=\\S)`, "iu"), "");
+	}
+	return own === "" || heading === undefined ? own : `## ${heading}\n${own}`;
+}
 
 /**
  * The most images one page may cost.
@@ -562,11 +602,12 @@ export async function transcribePages(
 	run: (page: RmPage, index: number) => Promise<LlmPageOutcome>,
 	warnings?: (failedPages: number) => string | null,
 	onPage?: () => void,
+	partsOf: (page: RmPage) => PagePart[] = (page) => splitAtTypedText(page),
 ): Promise<OcrResult> {
 	const pageResults = await mapWithConcurrency(pages, LLM_MAX_PARALLELISM, async (page, index): Promise<OcrPageResult> => {
 		const read: string[] = [];
 		let failed = false;
-		for (const part of splitAtTypedText(page)) {
+		for (const part of partsOf(page)) {
 			if (part.kind === "typed") {
 				read.push(part.text);
 				continue;
@@ -576,7 +617,8 @@ export async function transcribePages(
 				failed = true;
 				break;
 			}
-			if (outcome.text !== "") read.push(outcome.text);
+			const text = partText(part, outcome.text);
+			if (text !== "") read.push(text);
 		}
 		// After the whole page, not after each part: a page that failed is as finished as one that
 		// read, and the progress bar counts pages that are over -- one tick per page, whatever a page

@@ -32,7 +32,7 @@ const PICTURE_CAPTION =
 	'The meeting is made up, the result is real. Select a task to see the line it came from. I wrote "printer", and the model read "printers".';
 const BOXES_TITLE = "New: the checkboxes of your template count too";
 const BOXES_INTRO =
-	"Write beside a checkbox that your template prints, and the line becomes a task. Tick or cross the box, and the task is done. The box has to stand in front of the line. With a cloud model, what the template prints goes to your provider together with the page.";
+	"Write beside a checkbox that your template prints, and the line becomes a task. Tick or cross the box, and the task is done. The box has to stand in front of the line. A task under a printed heading gets it as a tag, such as #urgent. With a cloud model, what the template prints goes to your provider together with the page.";
 const ACTIONS_HERE_TITLE = "Will Actions work here?";
 const BACKGROUND_TITLE = "New: your template in the PDF ";
 const BACKGROUND_INTRO =

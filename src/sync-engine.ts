@@ -1602,7 +1602,7 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 		settings !== null && input.keepActions === undefined
 			? renderActions({
 					embedPath: input.embedPath,
-					items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable),
+					items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable, input.ocrPages),
 					previous: previousBlock,
 					moves,
 					reread: (page) => rereadPages.has(page),

@@ -3,11 +3,13 @@
 // Spec: `docs/specs/actions-from-signs.md`. The extraction is code over the transcript, never a
 // second model call; what makes it possible is the sign-keeping prompt in `llm-transcript.ts`.
 
-import { type DateOrder, dayOf, dueDate, pageDeadline, writtenDate } from "./due-dates";
+import { dateField, type DateOrder, dayOf, deadlineField, dueDate, pageDeadline, writtenDate } from "./due-dates";
+import { dayLabel, headingOf, headingTag, printedHeadings } from "./form-fields";
 import { levenshtein } from "./levenshtein";
 import type { Entitlement } from "./licence-state";
 import { MEASURED_SIGNS } from "./llm-transcript";
 import type { TranscriptPage } from "./note-builder";
+import type { RmPage } from "./rm-parser";
 
 /**
  * The Actions gate: whether this vault may have Actions at all. The one place that reads the tier
@@ -272,7 +274,8 @@ export interface ActionItem {
 	readonly kind: ActionKind;
 	/** The rest of the line, as written. */
 	readonly text: string;
-	readonly tag: string | null;
+	/** The tag of its sign, then the one of the printed heading it stands under. */
+	readonly tags: readonly string[];
 	/** The notebook page ordinal a human reads. */
 	readonly pageLabel: number;
 	/** The `#page=` anchor into the embed. */
@@ -315,29 +318,50 @@ const OTHER_SIGNS: readonly string[] = [">", "<", "—"];
  * plugin first saw the page. A page with neither gets due dates from absolute dates alone, their year
  * from the year anchor. An item without date words is due on the page's deadline (`pageDeadline`), unless
  * it is an event: that one happens on a day of its own, which the page does not say.
+ *
+ * `scenes` are the pages as drawn, which hold what their templates print. An item below a printed heading
+ * gets it as a tag too (`headingTag`); a heading the writer wrote gives none. The field a template prints
+ * for a day is where that day is read first, wherever on the page it stands.
  */
-export function actionItems(pages: readonly TranscriptPage[], dates: ItemDates, table: readonly SignRow[]): ActionItem[] {
+export function actionItems(pages: readonly TranscriptPage[], dates: ItemDates, table: readonly SignRow[], scenes: readonly { pageLabel: number; scene: RmPage | null }[]): ActionItem[] {
 	// Whether a line starts with a sign: one of the table's, or another the writer marks lines with.
 	const signed = (line: string): boolean => signedBy(table, line) !== null || OTHER_SIGNS.includes(FIRST_TOKEN.exec(line)?.[1] ?? "");
 	const items: ActionItem[] = [];
 	for (const page of pages) {
-		const lines = page.text.split("\n");
+		const written = underHeadings(page.text, scenes.filter(({ pageLabel }) => pageLabel === page.pageLabel).flatMap(({ scene }) => printedHeadings(scene)));
+		// What stands in the field printed for a day is that day, and no line of the page beside it.
+		const inField = (label: "date" | "deadline") => written.find(({ line, heading }) => heading !== null && dayLabel(heading) === label && line.trim() !== "" && !signed(line));
+		const [dateLine, deadlineLine] = [inField("date"), inField("deadline")];
+		const lines = written.filter((entry) => entry !== dateLine && entry !== deadlineLine).map(({ line }) => line);
 		const day = dates.firstSeen.get(page.pageLabel);
 		const seen = day ? dayOf(day) : null;
 		// Where a date without a year on the page takes its year from, when no date stands at its top.
 		const year = seen ?? dayOf(dates.yearAnchor);
-		const anchor = writtenDate(lines, signed, year, dates.order) ?? seen;
-		const deadline = pageDeadline(lines, signed, anchor, year, dates.order);
-		for (const line of lines) {
+		const anchor = (dateLine && dateField(dateLine.line, year, dates.order)) ?? writtenDate(lines, signed, year, dates.order) ?? seen;
+		const deadline = (deadlineLine && deadlineField(deadlineLine.line, anchor, year, dates.order)) ?? pageDeadline(lines, signed, anchor, year, dates.order);
+		for (const { line, heading } of written) {
 			const match = signedBy(table, line);
 			if (match === null || match.text === "" || STRUCK.test(match.text)) continue;
 			const { row, text } = match;
 			const named = dueDate(text, anchor, year, dates.order);
 			const due = named === undefined && row.tag !== EVENT_TAG ? deadline : (named ?? null);
-			items.push({ kind: row.kind, text, tag: row.tag, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
+			const field = heading === null ? null : headingTag(heading);
+			const tags = [row.tag, field?.toLowerCase() === row.tag?.toLowerCase() ? null : field].filter((tag) => tag !== null);
+			items.push({ kind: row.kind, text, tags, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
 		}
 	}
 	return items;
+}
+
+/** The lines of a page, each with the printed heading it stands under; the printed headings themselves are none. */
+function underHeadings(text: string, printed: readonly string[]): { line: string; heading: string | null }[] {
+	let heading: string | null = null;
+	return text.split("\n").flatMap((line) => {
+		const own = headingOf(line, printed);
+		if (own === undefined) return [{ line, heading }];
+		heading = own;
+		return [];
+	});
 }
 
 /**
@@ -512,9 +536,9 @@ export interface RenderedActions {
 export function renderActions({ embedPath, items, previous, moves, reread, others, heading, fresh, deleted }: ActionsBlockInput): RenderedActions {
 	const all: BlockLine[] = items.map((item) => {
 		const box = item.kind === "done" ? "[x]" : "[ ]";
-		const tag = item.tag === null ? "" : ` ${item.tag}`;
+		const tags = item.tags.map((tag) => ` ${tag}`).join("");
 		const due = item.due === undefined ? "" : ` 📅 ${item.due}`;
-		const line = `- ${box} ${item.text} ${pageLink(embedPath, item.embedPage, item.pageLabel)}${tag}${due}`;
+		const line = `- ${box} ${item.text} ${pageLink(embedPath, item.embedPage, item.pageLabel)}${tags}${due}`;
 		return { page: item.embedPage, text: normal(item.text), due: item.due ?? null, line, done: item.kind === "done" };
 	});
 	// A deleted task is remembered while its page shows it, by the words read now, and while its page is

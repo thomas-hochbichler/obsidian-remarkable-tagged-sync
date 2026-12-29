@@ -4,12 +4,15 @@
 
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
+import { pageOf, stroke } from "../tests/support/crossed-dot-page";
+import { FIELDS_PAGE, FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
 import {
 	isUnreachable,
 	LLM_MAX_PARALLELISM,
 	NOTE_TRANSCRIPTION_PROMPT,
 	pageCount,
+	pageParts,
+	partText,
 	readAgain,
 	refusalDetail,
 	sanitizeTranscript,
@@ -378,6 +381,52 @@ describe("transcribePages over a page in parts", () => {
 
 		expect(onPage).toHaveBeenCalledTimes(1);
 		expect(result.pages?.[0].text).toBe("ink\n\ntyped line\n\nink");
+	});
+});
+
+describe("pageParts", () => {
+	const ACTIONS = { actions: true };
+	const headingsOf = (parts: ReturnType<typeof pageParts>) => parts.map((part) => (part.kind === "ink" ? part.heading : "<typed>"));
+
+	it("takes a page apart by the headings its template prints, for a page read for Actions alone", () => {
+		expect(headingsOf(pageParts(FIELDS_PAGE, "page", ACTIONS))).toEqual(["Urgent", "Later"]);
+		const above = pageOf(stroke([-500, 20], [-300, 20]), ...FIELDS_PAGE.layers[0].strokes);
+		expect(headingsOf(pageParts({ ...above, background: FIELDS_PAGE.background }, "page", ACTIONS))).toEqual([undefined, "Urgent", "Later"]);
+		for (const parts of [pageParts(FIELDS_PAGE, "page"), pageParts(FIELDS_PAGE, "added-page", ACTIONS), pageParts(FIELDS_PAGE, "note", ACTIONS), pageParts(WRITTEN, "page", ACTIONS)]) expect(headingsOf(parts)).toEqual([undefined]);
+	});
+
+	it("reads a form whole with typed text on it, or with more fields than it may cost images", () => {
+		const typed = { ...FIELDS_PAGE, text: pageWithText("typed").text };
+		expect(headingsOf(pageParts(typed, "page", ACTIONS))).toEqual(headingsOf(splitAtTypedText(typed)));
+
+		const many = (count: number): RmPage => ({
+			...pageWithInkAndText("", Array.from({ length: count }, (_, i) => 60 + 100 * i)),
+			text: undefined,
+			background: { widthPx: 1404, shapes: Array.from({ length: count }, (_, i) => ({ kind: "text" as const, text: `Field ${i}`, x: -600, y: 30 + 100 * i, size: 20, bold: true })) },
+		});
+		expect(headingsOf(pageParts(many(12), "page", ACTIONS))).toHaveLength(12);
+		expect(headingsOf(pageParts(many(13), "page", ACTIONS))).toEqual([undefined]);
+	});
+});
+
+describe("partText", () => {
+	const field = { heading: "Urgent", printed: ["Urgent", "Later"] };
+
+	it("writes the printed heading over what was read, once, whatever headings the reader copied", () => {
+		expect(partText(field, "## Urgent\n- [ ] Rechnung\n**Later**\n- [ ] Urgent")).toBe("## Urgent\n- [ ] Rechnung\n- [ ] Urgent");
+	});
+
+	// Seen on a real page: the reader copied the label into the line written beside it, "Date 29.12."
+	it("takes the printed label off a line written beside it, and off no line written below it", () => {
+		const label = { heading: "Date:", printed: ["Date:"] };
+		expect(["Date 29.12.\nDate night", "**Date:** 29.12.", "29.12."].map((answer) => partText({ ...label, beside: true }, answer))).toEqual(["## Date:\n29.12.\nDate night", "## Date:\n29.12.", "## Date:\n29.12."]);
+		expect(partText(label, "Date night")).toBe("## Date:\nDate night");
+		expect(partText({ ...label, beside: true }, "Dates to set")).toBe("## Date:\nDates to set");
+	});
+
+	it("leaves out a field nothing was read in, and any other answer as it is", () => {
+		expect([partText(field, ""), partText(field, "Urgent")]).toEqual(["", ""]);
+		expect(partText({}, "## Urgent\n\ntext")).toBe("## Urgent\n\ntext");
 	});
 });
 
