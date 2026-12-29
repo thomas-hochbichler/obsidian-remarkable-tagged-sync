@@ -237,14 +237,15 @@ export function inkBounds(page: RmPage): InkBounds | null {
  */
 const FORM_MARGIN_PX = 160;
 
-/** The box a page with a template is shown in: the whole width of the screen, and the height its ink takes. */
+/** The box a page with a template is shown in: the width of the screen, or of the one field shown, and the height its ink takes. */
 function formBounds(ink: InkBounds, background: PageBackground): InkBounds {
-	const minX = Math.min(ink.minX, -background.widthPx / 2);
+	const { left, right } = background.column ?? { left: -background.widthPx / 2, right: background.widthPx / 2 };
+	const minX = Math.min(ink.minX, left);
 	const minY = Math.min(ink.minY, Math.max(0, ink.minY - FORM_MARGIN_PX));
 	return {
 		minX,
 		minY,
-		width: Math.min(Math.ceil(Math.max(ink.minX + ink.width, background.widthPx / 2) - minX), MAX_RASTER_WIDTH_PX),
+		width: Math.min(Math.ceil(Math.max(ink.minX + ink.width, right) - minX), MAX_RASTER_WIDTH_PX),
 		height: Math.min(Math.ceil(ink.minY + ink.height + FORM_MARGIN_PX - minY), MAX_RASTER_HEIGHT_PX),
 	};
 }

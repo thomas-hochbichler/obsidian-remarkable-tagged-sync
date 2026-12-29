@@ -3,7 +3,7 @@
 // Everything that decides what a unit's transcript and status become lives here and is testable
 // without a 5.5 GB model; `local-ocr-runtime.ts` is the half that spawns `llama-mtmd-cli`.
 
-import { splitAtTypedText, transcriptionPrompt } from "./llm-transcript";
+import { pageParts, partText, transcriptionPrompt } from "./llm-transcript";
 import type { ModelGeneration } from "./local-model-artefacts";
 import { recordPageDuration, startTimingsFor } from "./local-model-settings";
 import { holdsDoubtfulAt, withoutMisreadAt } from "./misread-at";
@@ -147,13 +147,13 @@ export class LocalOcrBackend implements OcrBackend {
 		const warnings: string[] = [];
 		for (const page of pages) {
 			// Typed text is not on the image -- the rasterizer draws ink -- and it must not go through the
-			// model either, being exact already. `splitAtTypedText` says where it belongs among the ink,
-			// and hands back the runs of ink to read as scenes of their own; a page with none is one part
-			// and one invocation, as every page was before.
+			// model either, being exact already. `pageParts` says where it belongs among the ink, and hands
+			// back the runs of ink to read as scenes of their own, or the fields of a form; a page with
+			// neither is one part and one invocation, as every page was before.
 			const read: string[] = [];
 			let pageFailed = false;
 
-			for (const part of splitAtTypedText(page, { splitTall: this.generation.splitsTallPages })) {
+			for (const part of pageParts(page, framing, options, { splitTall: this.generation.splitsTallPages })) {
 				if (part.kind === "typed") {
 					read.push(part.text);
 					continue;
@@ -195,6 +195,7 @@ export class LocalOcrBackend implements OcrBackend {
 					const second = await this.runPage(...asked, true);
 					if (second.kind === "text") text = withoutMisreadAt(text, second.text.trim());
 				}
+				text = partText(part, text);
 				if (text !== "") read.push(text);
 			}
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
-import { FORM_PAGE } from "../tests/support/form-page";
+import { FIELDS_PAGE, FORM_PAGE } from "../tests/support/form-page";
 import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, OCR_REQUEST_TIMEOUT_MS, TRANSCRIPTION_PROMPT, transcriptionPrompt } from "./llm-transcript";
 import { tallyOcr } from "./ocr-tally";
 import { ocrImage } from "./ocr-backend";
@@ -107,6 +107,13 @@ describe("OpenAiCompatOcrBackend", () => {
 		const content = requestBody().messages[0].content as { type: string; text?: string; image_url?: { url: string } }[];
 		expect(content[0].text).toBe(transcriptionPrompt("page", { actions: true }, FORM_PAGE));
 		expect(content[1].image_url?.url).toBe(`data:image/png;base64,${Buffer.from(ocrImage(FORM_PAGE, "page", { actions: true })).toString("base64")}`);
+	});
+
+	it("reads a form field by field for Actions, each answer under its printed heading", async () => {
+		fetchMock.mockResolvedValueOnce(chatResponse("- [ ] Rechnung")).mockResolvedValueOnce(chatResponse("- [ ] Holz"));
+		const backend = new OpenAiCompatOcrBackend({ id: "ollama", baseURL: "http://localhost:11434/v1", model: "qwen3-vl:8b", fetchFn: fetchMock });
+
+		expect((await backend.recognize([FIELDS_PAGE], undefined, "page", { actions: true })).text).toBe("## Urgent\n- [ ] Rechnung\n\n## Later\n- [ ] Holz");
 	});
 
 	it("names its model for the diagnostics", () => {

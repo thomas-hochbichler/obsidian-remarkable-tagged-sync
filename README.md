@@ -494,7 +494,7 @@ list that opens under its field. The default:
 
 Many templates print checkboxes: a to-do list, meeting minutes, a week planner. With Actions on, the
 reader sees what the page's template prints, so a line you write beside a printed box becomes a task,
-and a tick or a cross in the box makes it done. The template's headings are in the transcript too.
+and a tick or a cross in the box makes it done.
 
 - **Templates you installed count**, from Methods or your own.
 - **The tablet's own checklist and its day and week planners count too.** reMarkable's cloud holds only
@@ -513,6 +513,21 @@ and a tick or a cross in the box makes it done. The template's headings are in t
   *Re-transcribe this note*. Changing only the template on the tablet does not read a page again.
 - **With a cloud backend**, what the template prints goes to your provider as part of the page image.
 - The synced PDF shows your ink alone, unless [Notebook background](#notebook-background-pro) is on.
+
+### Template headings as tags
+
+A task takes the printed heading it stands under as its tag. Under "Urgent" it gets `#urgent`, under
+"Tasks for others" `#tasks-for-others`, so you can query one field of a form in Tasks. This works for the
+same templates as the checkboxes, and for lines with a drawn sign too. The plugin finds the heading by its
+place on the page, and the transcript shows it over your lines.
+
+- **Some headings give no tag**: one that asks for a day or a time ("Date", "Deadline", "Time"), an hour, a
+  single letter, and one of more than five words. A heading you write yourself gives none either.
+- **A date in the field printed for it counts**, wherever that field stands: "Date" is the day relative
+  words count from, "Deadline" the due date of the page's tasks.
+- **Such a page is read field by field**, one image for each field you wrote in, so it takes longer, and a
+  cloud backend gets several requests for it. A page with more than twelve such fields, or with typed text
+  on it, is read as a whole. Its headings are then the reader's to find, and it can miss one.
 
 ### Due dates
 

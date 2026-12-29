@@ -9272,19 +9272,85 @@ describe("What a page's template prints is read for Actions (Pro)", () => {
 	const ON = actionsWith(actionsOn(true, PRO));
 
 	/** The two-page notebook, its first page on an installed template, its second on one of the tablet's own; page 2 is tagged too. */
-	function onTemplate(rootHash: string, own = "Isometric") {
-		const api = notebook(rootHash, "hash-1");
+	function onTemplate(rootHash: string, own = "Isometric", file = TEMPLATE_FILE, hash = "hash-1", hashes = FIRST) {
+		const api = notebook(rootHash, hash, hashes);
 		const order = cPages(Object.keys(FIRST))!;
 		const names = [`${TEMPLATE}:p`, own];
 		const pages = order.pages.map((page, i) => ({ ...page, template: { timestamp: "1:1", value: names[i] } }));
 		api.getContent.mockResolvedValue(documentContent({ cPages: { ...order, pages }, pageTags: [{ name: "todo", timestamp: 0, pageId: "page-a" }] }));
 		// The account lists a template as a folder.
-		api.listItems.mockResolvedValue([documentEntry({ visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] }), collectionEntry({ id: TEMPLATE, hash: "h-template", visibleName: "Form" })]);
+		api.listItems.mockResolvedValue([documentEntry({ hash, visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] }), collectionEntry({ id: TEMPLATE, hash: "h-template", visibleName: "Form" })]);
 		const entriesOf = api.raw.getEntries.getMockImplementation() as (ref: ItemRef) => Promise<unknown>;
 		api.raw.getEntries.mockImplementation(async (ref: ItemRef) => (ref.id === TEMPLATE ? { entries: [{ id: `${TEMPLATE}.template`, hash: "h-drawing" }] } : entriesOf(ref)));
-		api.raw.getHash.mockImplementation(async ({ id }: ItemRef) => (id === `${TEMPLATE}.template` ? new TextEncoder().encode(TEMPLATE_FILE) : PAGE_BYTES));
+		api.raw.getHash.mockImplementation(async ({ id }: ItemRef) => (id === `${TEMPLATE}.template` ? new TextEncoder().encode(file) : PAGE_BYTES));
 		return api;
 	}
+
+	/** A template that prints these headings, one below the other. */
+	const printing = (...headings: string[]) => JSON.stringify({ items: headings.map((text, i) => ({ type: "text", text, fontSize: 24, position: { x: 100, y: 100 + 200 * i } })) });
+	/** The task lines of the note's block, without their page link. */
+	const tasksOf = async (deps: { noteStore: NoteStore }) => (await deps.noteStore.read(NOTE))!.split("<!-- tagged-sync:actions -->")[1].split("\n").filter((line) => line.startsWith("- [")).map((line) => line.replace(` ${LINK}`, ""));
+
+	it("gives a task the printed heading it stands under as a tag, after the tag of its sign and before its due date", async () => {
+		const page = "- [ ] Ohne Feld\n\n## Date\n29.12.\n- [ ] Unter dem Datum\n\n## Urgent\n- [ ] Rechnung bis 30.12.\n○ Demo\n\n## Meine Notiz\n- [x] Holz\n\n## Tasks for others\n- [ ] Ben fragen";
+		const deps = { ...baseDeps(onTemplate("root-form-i", "Blank", printing("Date", "Urgent", "Tasks for others", "Unnecessary")), { sync: "Target" }), ocrBackend: scriptedPageBackend([page, "## Urgent\n- [ ] Kein Formular"]), actions: ON };
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		// "Meine Notiz" is the writer's own heading, inside the field. Page 2 prints nothing.
+		expect(await tasksOf(deps)).toEqual([
+			"- [ ] Ohne Feld",
+			"- [ ] Unter dem Datum",
+			"- [ ] Rechnung bis 30.12. #urgent 📅 2025-12-30",
+			"- [ ] Demo #event #urgent",
+			"- [x] Holz #urgent",
+			"- [ ] Ben fragen #tasks-for-others",
+			`- [ ] Kein Formular ${pageLink(2)}`,
+		]);
+	});
+
+	it("writes a tag once when the sign and the printed heading give the same", async () => {
+		const deps = { ...baseDeps(onTemplate("root-form-j", "Blank", printing("Event")), { sync: "Target" }), ocrBackend: scriptedPageBackend(["## Event\n○ Demo", "Text"]), actions: ON };
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await tasksOf(deps)).toEqual(["- [ ] Demo #event"]);
+	});
+
+	it("keeps the tags and a tick of a page that is not read again", async () => {
+		const file = printing("Urgent");
+		const deps = { ...baseDeps(onTemplate("root-form-k", "Blank", file), { sync: "Target" }), ocrBackend: scriptedPageBackend(["## Urgent\n- [ ] Rechnung\n- [ ] Holz", "Eins"]), actions: ON };
+		const first = await runSync(deps, EMPTY_SYNC_INDEX);
+		await deps.noteStore.write(NOTE, (await deps.noteStore.read(NOTE))!.replace("- [ ] Holz", "- [x] Holz"));
+
+		const again = { ...deps, api: onTemplate("root-form-k2", "Blank", file, "hash-2", { ...FIRST, "page-b": "h-b2" }), ocrBackend: scriptedPageBackend(["- [ ] Neu"]) };
+		await runSync(again, first.index);
+
+		expect(shapesRead(again.ocrBackend)).toEqual([[null]]);
+		expect(await tasksOf(deps)).toEqual(["- [ ] Rechnung #urgent", "- [x] Holz #urgent", `- [ ] Neu ${pageLink(2)}`]);
+	});
+
+	// A form has a line for the day. The reader is shown that line alone, so the date is all it writes, and a
+	// printed slash or a pen stroke beside a digit is no reason to lose it.
+	// First seen on 1.1.2026: "morgen" is the day after the page's own date, else 2.1.
+	it("reads the page's date and its deadline in the field printed for it, wherever that field stands and whatever mark was read between the numbers", async () => {
+		const days: [label: string, written: string, tomorrow: string, other: string][] = [
+			["Date", "29. '12.", " 📅 2025-12-30", ""],
+			["Datum", "29 / 12 / 2026", " 📅 2026-12-30", ""],
+			["Date", "Mon 29 12", " 📅 2025-12-30", ""],
+			["Deadline", "30/12", " 📅 2026-01-02", " 📅 2025-12-30"],
+			["Due date", "30. 12", " 📅 2026-01-02", " 📅 2025-12-30"],
+			["Deadline", "Friday", " 📅 2026-01-02", " 📅 2026-01-02"],
+			["Date", "Kapitel 3 und 4", " 📅 2026-01-02", ""],
+			["Date", "31.2.", " 📅 2026-01-02", ""],
+			["Deadline", "bald", " 📅 2026-01-02", ""],
+		];
+		for (const [label, written, tomorrow, other] of days) {
+			const page = `## Goal\nRelease\nMehr Text\nNoch mehr\n\n## Urgent\n- [ ] Holz morgen\n- [ ] Beton\n\n## ${label}\n${written}`;
+			const deps = { ...baseDeps(onTemplate(`root-form-l-${label}-${written}`, "Blank", printing("Goal", label, "Urgent")), { sync: "Target" }), ocrBackend: scriptedPageBackend([page, "Text"]), actions: ON };
+			await runSync(deps, EMPTY_SYNC_INDEX);
+
+			expect(await tasksOf(deps), `${label} ${written}`).toEqual([`- [ ] Holz morgen #urgent${tomorrow}`, `- [ ] Beton #urgent${other}`]);
+		}
+	});
 
 	/** For each page handed to the reader, in each call, how many shapes its template prints; null without one. */
 	const shapesRead = (backend: OcrBackend) => (backend.recognize as ReturnType<typeof vi.fn>).mock.calls.map(([pages]) => (pages as RmPage[]).map((page) => page.background?.shapes.length ?? null));

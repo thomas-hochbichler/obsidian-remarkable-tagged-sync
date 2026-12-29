@@ -7,6 +7,7 @@ import {
 	OCR_REQUEST_TIMEOUT_MS,
 	OcrTimeoutError,
 	pageCount,
+	pageParts,
 	readAgain,
 	realSleep,
 	refusalDetail,
@@ -261,6 +262,7 @@ export class OpenAiCompatOcrBackend implements OcrBackend {
 				return null;
 			},
 			onPage,
+			(page) => pageParts(page, framing, options),
 		);
 		if (this.unreachable || this.serverError) result.retryable = true;
 		if (this.refused) result.refused = true;
