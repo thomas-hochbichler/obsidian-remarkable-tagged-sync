@@ -18,6 +18,7 @@ workflow publishes the section as the GitHub release body. See
   template prints, and the line becomes a task; tick or cross the box, and the task is done. This works
   for templates from Methods, for your own, and for the tablet's own checklist and its day and week
   planners. The box has to stand in front of the line: a column of boxes on the right gives no tasks yet.
+  When the model reads a line and leaves out its box, the plugin puts it back from the place of your ink.
   With a cloud backend, what the template prints goes to your provider together with the page. A page already in your vault changes when it is read again: open its
   note and run *Re-transcribe this note*. See
   [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).

@@ -1,4 +1,5 @@
-import { formFields, headingOf, printedHeadings } from "./form-fields";
+import { withPrintedBoxes, writtenBoxes } from "./form-boxes";
+import { formFields,headingOf, printedHeadings } from "./form-fields";
 import { type OcrFraming, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
 import { inkBounds, readableBackground } from "./page-rasterizer";
 import type { RmPage, RmStroke } from "./rm-parser";
@@ -168,6 +169,8 @@ interface FieldPart {
 	readonly heading?: string;
 	readonly beside?: boolean;
 	readonly printed?: readonly string[];
+	/** The printed checkbox of each written line (`writtenBoxes`); absent where that cannot be told. */
+	readonly boxes?: readonly (boolean | null)[];
 }
 
 /**
@@ -179,22 +182,32 @@ const MAX_FORM_FIELDS = 12;
 /**
  * The parts a page is read in. A page read for Actions whose template prints headings goes field by field
  * (`formFields`), so the heading over each line is known and not left to the reader; any other page, and
- * one with typed text on it, is split at that text alone (`splitAtTypedText`).
+ * one with typed text on it, is split at that text alone (`splitAtTypedText`). Read for Actions, each part
+ * knows the printed checkboxes its lines stand beside.
  */
 export function pageParts(page: RmPage, framing: OcrFraming, options: RecognizeOptions = {}, split: { splitTall?: boolean } = {}): PagePart[] {
-	const fields = framing === "page" && options.actions === true && !hasTypedText(page) ? formFields(page) : null;
-	if (fields === null || fields.length > MAX_FORM_FIELDS) return splitAtTypedText(page, split);
+	if (framing !== "page" || options.actions !== true) return splitAtTypedText(page, split);
+	const inked = (scene: RmPage) => splitAtTypedText(scene, split).map((part) => {
+		const boxes = part.kind === "ink" ? writtenBoxes(part.scene) : null;
+		return boxes === null ? part : { ...part, boxes };
+	});
+	const fields = hasTypedText(page) ? null : formFields(page);
+	if (fields === null || fields.length > MAX_FORM_FIELDS) return inked(page);
 	const printed = printedHeadings(page);
-	return fields.flatMap(({ heading, beside, scene }) => splitAtTypedText(scene, split).map((part, i) => ({ ...part, printed, ...(i === 0 && heading !== null ? { heading, beside } : {}) })));
+	return fields.flatMap(({ heading, beside, scene }) => inked(scene).map((part, i) => ({ ...part, printed, ...(i === 0 && heading !== null ? { heading, beside } : {}) })));
 }
 
-/** A part's answer as the transcript holds it: under its printed heading, without the ones the reader copied. "" when nothing was read. */
-export function partText({ heading, beside, printed = [] }: FieldPart, answer: string): string {
+/**
+ * A part's answer as the transcript holds it: under its printed heading, without the ones the reader copied,
+ * and with the printed checkboxes it left out. "" when nothing was read.
+ */
+export function partText({ heading, beside, printed = [], boxes }: FieldPart, answer: string): string {
 	let own = printed.length === 0 ? answer : answer.split("\n").filter((line) => headingOf(line, printed) === undefined).join("\n").trim();
 	if (heading !== undefined && beside === true) {
 		const label = heading.replace(/[^\p{L}\p{N}]+$/u, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 		own = own.replace(new RegExp(`^[#*_\\s]*${label}(?![\\p{L}\\p{N}])[:*_\\s]*(?=\\S)`, "iu"), "");
 	}
+	if (own !== "" && boxes !== undefined) own = withPrintedBoxes(own, boxes);
 	return own === "" || heading === undefined ? own : `## ${heading}\n${own}`;
 }
 

@@ -499,10 +499,12 @@ and a tick or a cross in the box makes it done.
 
 - **Templates you installed count**, from Methods or your own.
 - **The tablet's own checklist and its day and week planners count too.** reMarkable's cloud holds only
-  their names, so the plugin draws them itself. On two pages of the checklist, the managed local model
-  read all 11 tasks. After a script had crossed one box and ticked another on each page, all four came
-  back as done, but on one page the three open tasks were missing. The tablet's other templates with
-  boxes or headings do not count yet, nor do the landscape ones: draw your own sign there.
+  their names, so the plugin draws them itself. The tablet's other templates with boxes or headings do
+  not count yet, nor do the landscape ones: draw your own sign there.
+- **The plugin puts back a box the model leaves out.** It knows where the boxes and your lines are. On 32
+  invented pages of the tablet's checklist, the managed local model alone gave 111 of 177 tasks; with
+  this, all 177, each open or done as drawn. It works only when the model gives as many lines as you
+  wrote. If it joins two lines into one, a task can still be missing, so check the list against the page.
 - **The box must stand in front of the line.** The managed local model read 54 of 54 tasks right on ten
   filled-in pages of five invented forms: a to-do list, meeting minutes, a week, a day, and a list with
   round boxes. Without the template it was 12 of 54. On a table with its boxes in a column on the

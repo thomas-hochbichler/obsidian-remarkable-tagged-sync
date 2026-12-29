@@ -335,6 +335,16 @@ them. So the measurement runs in two steps.
    the box, so a tick at the start of a line counts as one too, unless it has a row of its own. Two added sentences on boxes to the right of
    their line changed nothing, so they were left out and the README names the limit. All forms carry
    one person's handwriting.
+   A sixth run (2026-12-29) took the tablet's own checklist: 32 invented pages of three to eight lines,
+   one box crossed or ticked on most, on both screen sizes. The model read all 177 lines and gave 111
+   as tasks; it left out the boxes of a whole page, or of its open lines only. Shown as one image it
+   lost others, and boxes drawn darker lost fewer, but still some. So code gives a line its box back:
+   the template says where the boxes are and the strokes say which line stands beside which box and
+   whether the box holds ink. A line the reader marked itself stays as read, and an answer with more or
+   fewer lines than were written is not touched, nor is a page with lines side by side. That gave all
+   177 tasks, each open or done as drawn. The eight forms of the fifth run, filled in again, came out
+   the same with and without it, and a line without a printed box became no task. The measured pages
+   have one line of ink for each task; a line the reader joins with the next one is not covered.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per

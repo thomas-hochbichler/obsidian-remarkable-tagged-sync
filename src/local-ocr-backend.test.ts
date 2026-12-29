@@ -109,6 +109,12 @@ describe("LocalOcrBackend", () => {
 		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(WRITTEN, "note"), NOTE_TRANSCRIPTION_PROMPT, false);
 	});
 
+	it("puts back the printed box the model left out, when the run asks for Actions alone", async () => {
+		const { backend } = backendOver([textOutcome("Rechnung"), textOutcome("Rechnung")]);
+		expect((await backend.recognize([FORM_PAGE], undefined, "page", { actions: true })).text).toBe("- [ ] Rechnung");
+		expect((await backend.recognize([FORM_PAGE])).text).toBe("Rechnung");
+	});
+
 	it("reads a form field by field for Actions, each answer under its printed heading, as one page", async () => {
 		const { backend, runPage } = backendOver([textOutcome("- [ ] Rechnung"), textOutcome("Later\n- [ ] Holz")]);
 		const onPage = vi.fn();

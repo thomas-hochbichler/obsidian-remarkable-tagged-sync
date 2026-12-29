@@ -1674,6 +1674,104 @@
       file: src/sync-engine.test.ts
       test: "What a page's template prints is read for Actions (Pro) > takes a line that starts with a tick for a done task, as a ticked box, unless the tick has a row of its own"
 
+    - id: L11.38
+      scenario: "The managed model gives a line written beside a printed box without the box, on a run with Actions and on one without"
+      expect: "With Actions the line has its box; without, it stays as read"
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > puts back the printed box the model left out, when the run asks for Actions alone"
+
+    - id: L11.39
+      scenario: "A server or cloud model gives a line written beside a printed box without the box, on a run with Actions and on one without"
+      expect: "With Actions the line has its box; without, it stays as read"
+      layer: unit
+      file: src/openai-compat-ocr-backend.test.ts
+      test: "OpenAiCompatOcrBackend > puts back the printed box the model left out, when the run asks for Actions alone"
+
+    - id: L11.40
+      scenario: "Three lines of a checklist are written on, the second in two pieces with a cross in its box, the third with a tick that ends outside the box; two boxes have nothing beside them"
+      expect: "Open, done, done, and nothing for the empty boxes"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > says for each written line whether its printed box holds a cross or a tick, and passes over boxes with nothing beside them"
+
+    - id: L11.41
+      scenario: "The letters of a line hang below its box, and a dot lies near the next box"
+      expect: "Two lines written, two boxes; the dot makes no third"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > takes the line for the box it stands beside when the letters hang below it or a dot lies near the next one"
+
+    - id: L11.42
+      scenario: "A title is written above the first box"
+      expect: "It counts as a line without a box"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > knows a line above the boxes as one without a box"
+
+    - id: L11.43
+      scenario: "Two columns of boxes are written on at the same height, or a line stands left of a box and one right of it"
+      expect: "Nothing is said about the boxes, as the order of the lines is not certain"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > says nothing about a page where lines stand side by side, so their order is not certain"
+
+    - id: L11.44
+      scenario: "One field of a form with two columns of boxes is shown"
+      expect: "Only the boxes of that field count"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > keeps to the boxes of the field that is shown"
+
+    - id: L11.45
+      scenario: "A template prints squares to write in, or a frame and a line"
+      expect: "None is taken for a checkbox"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > takes no squares to write in for checkboxes, nor a frame or a lone line"
+
+    - id: L11.46
+      scenario: "A page has no template, only a pattern, no ink, or ink in a box alone"
+      expect: "Nothing is said about boxes"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > says nothing about a page without a template, on a pattern, or without writing beside a box"
+
+    - id: L11.47
+      scenario: "The reader gives four lines, one of them with its box and one as a list item; the first and third box are empty, the others hold ink"
+      expect: "The other three get their box, ticked where it holds ink; blank lines stay"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "withPrintedBoxes > gives each line without its box the one printed beside it, ticked where it holds ink"
+
+    - id: L11.48
+      scenario: "Lines start with a box, X, ✓, @, • or >, and the first stands beside no box"
+      expect: "Every line stays as read"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "withPrintedBoxes > leaves a line that starts with a box or a sign of its own, and one without a printed box"
+
+    - id: L11.49
+      scenario: "The reader gives more or fewer lines than were written; or as many, with empty boxes between them"
+      expect: "The answer stays as read; empty boxes are not counted, so the last one gets its boxes"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "withPrintedBoxes > changes nothing when the reader gave more or fewer lines than were written, not counting empty boxes"
+
+    - id: L11.50
+      scenario: "A template lists its boxes from the bottom up, and the lower line was written first; one stroke has no points"
+      expect: "The lines come from the top, each with its own box"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > goes by the place on the page, whatever order the template lists its boxes in"
+
+    - id: L11.51
+      scenario: "A template draws a box as one square inside another, and the box is crossed"
+      expect: "It is one box, and it holds ink"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > counts a box drawn with two lines once"
+
 - feature: L12
   name: A task takes the printed heading it stands under as its tag
   code: src/form-fields.ts
