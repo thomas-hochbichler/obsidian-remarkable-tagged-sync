@@ -870,7 +870,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		};
 		const header: SettingDefinition = {
 			name: unlocked ? "Sign table" : "Sign table (Pro)",
-			desc: "A handwritten line that starts with one of these signs becomes a task. Leave a space after the sign. A sign without letters or digits, such as @, may also touch the next word, and then stays in the task.",
+			desc: "A handwritten line that starts with one of these signs becomes a task. A checkbox may also be printed by an installed template. Leave a space after the sign. A sign without letters or digits, such as @, may also touch the next word, and then stays in the task.",
 			render: this.guarded("Sign table", (setting) => {
 				setting
 					.addButton((button) =>

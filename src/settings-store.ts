@@ -17,7 +17,7 @@
  *    **idempotent**, and those two properties are what its tests assert instead of a version.
  */
 
-import { actionsHeading, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, isSignTable, type SignRow } from "./actions";
+import { actionsHeading, DEFAULT_ACTIONS_HEADING, DEFAULT_SIGN_TABLE, isDefaultWithoutBoxes, isSignTable, type SignRow } from "./actions";
 import { DEFAULT_ATTACHMENTS_FOLDER } from "./attachment-writer";
 import { type DateOrderChoice, isDateOrderChoice } from "./due-dates";
 import { type LicenceState, NO_LICENCE } from "./licence-state";
@@ -131,6 +131,11 @@ export interface TaggedSyncData {
 	 * extraction.
 	 */
 	signTable: readonly SignRow[];
+	/**
+	 * The default table's two boxes were offered to this vault, so a table without them is the user's
+	 * choice from here on. Absent in a file written before they were in the default.
+	 */
+	boxSignsAdded: true;
 	/** The heading of the Actions block. The block is found by its markers, so a new heading keeps the ticks. */
 	actionsHeading: string;
 	/**
@@ -193,6 +198,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	actions: false,
 	dateOrder: "automatic",
 	signTable: DEFAULT_SIGN_TABLE,
+	boxSignsAdded: true,
 	actionsHeading: DEFAULT_ACTIONS_HEADING,
 	actionsQuestionAsked: false,
 	licence: NO_LICENCE,
@@ -320,7 +326,9 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		dateOrder: isDateOrderChoice(stored?.dateOrder) ? stored.dateOrder : DEFAULT_DATA.dateOrder,
 		// Checked whole, for the same reason: a table the editor would refuse would reach the prompt. The
 		// settings replace the table on every edit and never change it in place, so the default is shared.
-		signTable: isSignTable(stored?.signTable) ? stored.signTable : DEFAULT_DATA.signTable,
+		// Every save writes the table out, the untouched default too: one from before the boxes gets them, once.
+		signTable: isSignTable(stored?.signTable) && (stored.boxSignsAdded === true || !isDefaultWithoutBoxes(stored.signTable)) ? stored.signTable : DEFAULT_DATA.signTable,
+		boxSignsAdded: true,
 		actionsHeading: actionsHeading(stored?.actionsHeading),
 		actionsQuestionAsked: stored?.actionsQuestionAsked ?? DEFAULT_DATA.actionsQuestionAsked,
 		// Spread over the default so a `data.json` written by an older version, or one a user has

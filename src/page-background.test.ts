@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { pageOf, stroke } from "../tests/support/crossed-dot-page";
+import { backgroundReader } from "./page-background";
+
+const ID = "0f0e0d0c-0b0a-4909-8807-060504030201";
+const ITEMS = [{ id: ID, hash: "h-template" }];
+const PAGE = pageOf(stroke([0, 100], [50, 100]));
+const ROWS = { items: [{ type: "group", boundingBox: { x: 0, y: 0, width: "templateWidth", height: 936 }, repeat: { rows: "down" }, children: [{ type: "path", data: ["M", 0, 0, "L", "parentWidth", 0] }] }] };
+
+function account(template: unknown = ROWS, files = [`${ID}.content`, `${ID}.template`]) {
+	const raw = {
+		getEntries: vi.fn(async () => ({ entries: files.map((id) => ({ id, hash: `h-${id}`, type: 0 as const, subfiles: 0, size: 0 })) })),
+		getHash: vi.fn(async () => new TextEncoder().encode(typeof template === "string" ? template : JSON.stringify(template))),
+	};
+	return { raw, read: backgroundReader({ raw } as unknown as Parameters<typeof backgroundReader>[0], ITEMS) };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("backgroundReader", () => {
+	it("puts the drawing of an installed template on every page that names it, fetching it once", async () => {
+		const { raw, read } = account();
+		const [first, second] = await Promise.all([read(PAGE, `${ID}:p`), read(PAGE, `${ID}:p`)]);
+
+		expect(first).toMatchObject({ layers: PAGE.layers, background: { widthPx: 1404 } });
+		expect(first.background?.shapes).toHaveLength(2);
+		expect(second.background).toEqual(first.background);
+		expect(raw.getHash).toHaveBeenCalledTimes(1);
+		expect(raw.getHash).toHaveBeenCalledWith(expect.objectContaining({ id: `${ID}.template` }));
+		expect(PAGE.background).toBeUndefined();
+	});
+
+	it("lays the template out for the screen the page was drawn on, and down to the end of a scrolled page", async () => {
+		const { read } = account();
+		const scrolled = await read({ ...pageOf(stroke([0, 100], [0, 4000])), paperSize: { width: 1620, height: 2160 } }, `${ID}:p`);
+		expect(scrolled.background?.widthPx).toBe(1620);
+		expect(scrolled.background?.shapes).toHaveLength(5);
+	});
+
+	// The tablet's own templates are in its firmware, about one page in twelve names none, and a page
+	// without ink has nothing to be read beside a box.
+	it("asks the account nothing for a built-in template, a page that names none, or a page without ink", async () => {
+		const { raw, read } = account();
+		for (const template of ["Blank", "P Lines medium", undefined]) expect(await read(PAGE, template)).toBe(PAGE);
+		const empty = pageOf();
+		expect(await read(empty, `${ID}:p`)).toBe(empty);
+		expect(raw.getEntries).not.toHaveBeenCalled();
+	});
+
+	it("reads the page as ink alone when its template is gone, empty, not JSON or beyond the plugin, and says so in the console", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const unreadable: [string, ReturnType<typeof account>, string][] = [
+			["gone from the account", account(), "11111111-2222-4333-8444-555555555555:p"],
+			["no drawing", account(ROWS, [`${ID}.content`]), `${ID}:p`],
+			["not JSON", account("<svg/>"), `${ID}:p`],
+			["an item the plugin does not know", account({ items: [{ type: "image" }] }), `${ID}:p`],
+		];
+		for (const [i, [what, { read }, template]] of unreadable.entries()) {
+			expect(await read(PAGE, template), what).toBe(PAGE);
+			expect(warn, what).toHaveBeenCalledTimes(i + 1);
+		}
+	});
+
+	// Read as ink alone, the page would count as read, and no later sync would look for its boxes.
+	it("fails when the account cannot be reached, so the page is read at the next sync", async () => {
+		const { raw, read } = account();
+		raw.getEntries.mockRejectedValue(new TypeError("Failed to fetch"));
+		await expect(read(PAGE, `${ID}:p`)).rejects.toThrow("Failed to fetch");
+	});
+});

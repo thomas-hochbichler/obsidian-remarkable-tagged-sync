@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { inkBounds, rasterizePage } from "./page-rasterizer";
+import { describe, expect, it, vi } from "vitest";
+import { FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
+import { inkBounds, type RasterImage, rasterizePage } from "./page-rasterizer";
+import type { TemplateShape } from "./page-template";
 import { parseRmV6, type RmPage } from "./rm-parser";
 
 const FIXTURE_PATH = "./test-fixtures/rmv6/normal-a-stroke-2-layers.rm";
@@ -266,6 +268,74 @@ function pageWith(points: RmPage["layers"][number]["strokes"][number]["points"],
 		],
 	};
 }
+
+describe("rasterizePage with what the page's template prints", () => {
+	/** The grey at a place of the page: the picture starts at the left edge of the screen, 160 px above the ink. */
+	const at = (image: RasterImage, x: number, y: number) => image.pixels[(y - (600 - 160 - 1)) * image.width + x + 702];
+	const drawn = (...shapes: TemplateShape[]) => rasterizePage({ ...WRITTEN, background: { widthPx: 1404, shapes } }, { background: true });
+	const square = (left: number, top: number, size: number) => [[[left, top], [left + size, top], [left + size, top + size], [left, top + size], [left, top]].map(([x, y]) => ({ x, y }))];
+
+	it("shows the whole width of the screen and a strip above and below the ink, printed box and writing where they stand", () => {
+		const image = rasterizePage(FORM_PAGE, { background: true });
+
+		expect([image.width, image.height]).toEqual([1404, 321]);
+		// The box's left edge, its empty middle, and the line written right of it.
+		expect([at(image, -600, 600), at(image, -580, 600), at(image, -400, 600)]).toEqual([0, 255, 0]);
+	});
+
+	it("draws nothing of it unless asked, so every other reader gets the picture it always got", () => {
+		expect(rasterizePage(FORM_PAGE)).toEqual(rasterizePage(WRITTEN));
+		expect(rasterizePage(WRITTEN, { background: true })).toEqual(rasterizePage(WRITTEN));
+	});
+
+	it("keeps the ink black over a filled area, and the darker of two printed lines", () => {
+		const line = (grey: number): TemplateShape => ({ kind: "path", lines: [[{ x: 0, y: 650 }, { x: 100, y: 650 }]], width: 3, stroke: grey, fill: null });
+		const image = drawn({ kind: "path", lines: square(-450, 550, 100), width: 1, stroke: null, fill: 200 }, line(0), line(225));
+
+		expect([at(image, -400, 570), at(image, -400, 600), at(image, -455, 570)]).toEqual([200, 0, 255]);
+		expect(at(image, 50, 650)).toBe(0);
+	});
+
+	// On five invented pages a dot grid cost the model 2 or 3 of 18 dates; lines and squares cost none.
+	it("leaves out the dots of a dot grid, and keeps a small checkbox", () => {
+		const image = drawn({ kind: "path", lines: square(0, 600, 4), width: 1, stroke: null, fill: 0 }, { kind: "path", lines: square(100, 600, 20), width: 2, stroke: 0, fill: null });
+
+		expect([at(image, 2, 602), at(image, 100, 610)]).toEqual([255, 0]);
+	});
+
+	it("cuts what the template prints past the picture", () => {
+		const image = drawn({ kind: "path", lines: square(-900, 0, 5000), width: 2, stroke: 0, fill: 200 }, { kind: "path", lines: square(0, 1500, 100), width: 2, stroke: 0, fill: null });
+
+		expect([image.width, image.height]).toEqual([1404, 321]);
+		expect([...new Set(image.pixels)].sort((a, b) => a - b)).toEqual([0, 200]);
+
+		// A filled triangle that stands left of the picture in its first row, and reaches into it further down.
+		const triangle = [[[-900, 430], [-900, 640], [-600, 640], [-900, 430]].map(([x, y]) => ({ x, y }))];
+		const cut = drawn({ kind: "path", lines: triangle, width: 1, stroke: null, fill: 200 });
+		expect([at(cut, 0, 439), at(cut, -700, 630), at(cut, -500, 630)]).toEqual([255, 200, 255]);
+	});
+
+	it("draws the template's words where they stand on the page", () => {
+		// A canvas that comes back black all over, so the words' box shows.
+		class Canvas {
+			getContext() {
+				return this;
+			}
+			measureText() {
+				return { width: 50 };
+			}
+			fillText() {}
+			getImageData(_x: number, _y: number, width: number, height: number) {
+				return { data: new Uint8ClampedArray(width * height * 4).fill(255) };
+			}
+		}
+		vi.stubGlobal("OffscreenCanvas", Canvas);
+		const image = drawn({ kind: "text", text: "Tasks", x: 100, y: 700, size: 20, bold: true });
+		vi.unstubAllGlobals();
+
+		expect([at(image, 99, 690), at(image, 101, 690), at(image, 140, 690), at(image, 160, 690)]).toEqual([255, 0, 0, 255]);
+	});
+});
 
 describe("inkBounds", () => {
 	it("has nothing to bound on a page with no ink", () => {

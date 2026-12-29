@@ -8679,21 +8679,22 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 	const EMPTY_BOX: SignRow = { sign: "☐", kind: "open", tag: null };
 	const TICKED_BOX: SignRow = { sign: "☑", kind: "done", tag: null };
 	const BOXED_PAGE = "- [ ] Angebot prüfen\n- [x] Bericht\n- [X] Rechnung";
+	const NO_BOXES = DEFAULT_SIGN_TABLE.filter((row) => row.sign !== "☐" && row.sign !== "☑");
 
 	// With a box in the table the transcript shows the box lines as ☐ and ☑, so Tasks lists each task once:
 	// from the block, where ticking is safe. Each box converts only when its own row is in the table.
 	it("shows drawn boxes as ☐ and ☑ and lists them as tasks while the table has box rows, and as today without", async () => {
-		const boxed = await syncedOnce("root-box-a", [BOXED_PAGE, "Nur Text"], [...DEFAULT_SIGN_TABLE, EMPTY_BOX, TICKED_BOX]);
+		const boxed = await syncedOnce("root-box-a", [BOXED_PAGE, "Nur Text"]);
 		const note = (await boxed.deps.noteStore.read(NOTE))!;
 		expect(note).toContain(`## Actions\n- [ ] Angebot prüfen ${LINK}\n- [x] Bericht ${LINK}\n- [x] Rechnung ${LINK}\n<!-- tagged-sync:actions-end -->`);
 		expect(note).toContain(`### ${LINK}\n\n☐ Angebot prüfen\n☑ Bericht\n☑ Rechnung\n`);
 
-		const emptyOnly = await syncedOnce("root-box-b", [BOXED_PAGE, "Nur Text"], [...DEFAULT_SIGN_TABLE, EMPTY_BOX]);
+		const emptyOnly = await syncedOnce("root-box-b", [BOXED_PAGE, "Nur Text"], [...NO_BOXES, EMPTY_BOX]);
 		const half = (await emptyOnly.deps.noteStore.read(NOTE))!;
 		expect(half).toContain(`## Actions\n- [ ] Angebot prüfen ${LINK}\n<!-- tagged-sync:actions-end -->`);
 		expect(half).toContain(`### ${LINK}\n\n☐ Angebot prüfen\n- [x] Bericht\n- [X] Rechnung\n`);
 
-		const without = await syncedOnce("root-box-c", [BOXED_PAGE, "Nur Text"]);
+		const without = await syncedOnce("root-box-c", [BOXED_PAGE, "Nur Text"], NO_BOXES);
 		const today = (await without.deps.noteStore.read(NOTE))!;
 		expect(today).not.toContain("<!-- tagged-sync:actions -->");
 		expect(today).toContain(`### ${LINK}\n\n${BOXED_PAGE}\n`);
@@ -8702,7 +8703,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 	// The note is the page store: a page kept from it comes back with its ☐ and ☑ lines, which must give the
 	// same note again -- and Markdown checkboxes again once the box rows are gone.
 	it("gives the same note when a notebook with boxes syncs again unchanged, and checkboxes again once the box rows are gone", async () => {
-		const table = [...DEFAULT_SIGN_TABLE, EMPTY_BOX, TICKED_BOX];
+		const table = [...NO_BOXES, EMPTY_BOX, TICKED_BOX];
 		const first = await syncedOnce("root-box-d", [BOXED_PAGE, "Nur Text"], table);
 		const before = await first.deps.noteStore.read(NOTE);
 
@@ -8711,7 +8712,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		expect(again.ocrBackend.recognize).not.toHaveBeenCalled();
 		expect(await first.deps.noteStore.read(NOTE)).toBe(before);
 
-		const gone = { ...again, api: notebook("root-box-d3", "hash-3"), actions: actionsWith(true) };
+		const gone = { ...again, api: notebook("root-box-d3", "hash-3"), actions: actionsWith(true, { signTable: NO_BOXES }) };
 		await runSync(gone, unchanged.index);
 		const note = (await first.deps.noteStore.read(NOTE))!;
 		expect(gone.ocrBackend.recognize).not.toHaveBeenCalled();
@@ -8739,7 +8740,7 @@ describe("Own sign table and heading (Pro, Actions spec ticket 08)", () => {
 		const plain = await syncedOnce("root-plain-b", ["# Baustelle\n* Notiz\n• Holz", "Nur Text"]);
 		expect(await plain.deps.noteStore.read(NOTE)).toContain(`### ${LINK}\n\n# Baustelle\n* Notiz\n• Holz\n`);
 
-		const dashed = await syncedOnce("root-plain-c", ["- Holz\n- [ ] Beton", "Nur Text"], [...DEFAULT_SIGN_TABLE, DASH]);
+		const dashed = await syncedOnce("root-plain-c", ["- Holz\n- [ ] Beton", "Nur Text"], [...NO_BOXES, DASH]);
 		expect(await dashed.deps.noteStore.read(NOTE)).toContain(`### ${LINK}\n\n\\- Holz\n- [ ] Beton\n`);
 	});
 
@@ -9159,6 +9160,100 @@ describe("Readers and when Actions stops (Pro, Actions spec ticket 10)", () => {
 
 // Ticket 11: both re-transcribe commands write the Actions block with the sync's own code, so the block's
 // advice ("Run Re-transcribe this note.") does what it says.
+// #319. The scene file holds the ink alone, so a line written beside a printed checkbox was read without it.
+describe("What a page's template prints is read for Actions (Pro)", () => {
+	const TEMPLATE = "0f0e0d0c-0b0a-4909-8807-060504030201";
+	const TEMPLATE_FILE = JSON.stringify({ items: [{ type: "path", strokeWidth: 2, data: ["M", 100, 100, "L", 140, 100, "L", 140, 140, "L", 100, 140, "Z"] }] });
+	const KEY = notebookSyncKey("doc-1", "sync");
+	const ON = actionsWith(actionsOn(true, PRO));
+
+	/** The two-page notebook, its first page on an installed template, its second on one of the tablet's own; page 2 is tagged too. */
+	function onTemplate(rootHash: string) {
+		const api = notebook(rootHash, "hash-1");
+		const order = cPages(Object.keys(FIRST))!;
+		const names = [`${TEMPLATE}:p`, "P Lines medium"];
+		const pages = order.pages.map((page, i) => ({ ...page, template: { timestamp: "1:1", value: names[i] } }));
+		api.getContent.mockResolvedValue(documentContent({ cPages: { ...order, pages }, pageTags: [{ name: "todo", timestamp: 0, pageId: "page-a" }] }));
+		// The account lists a template as a folder.
+		api.listItems.mockResolvedValue([documentEntry({ visibleName: "Notebook", tags: [{ name: "sync", timestamp: 0 }] }), collectionEntry({ id: TEMPLATE, hash: "h-template", visibleName: "Form" })]);
+		const entriesOf = api.raw.getEntries.getMockImplementation() as (ref: ItemRef) => Promise<unknown>;
+		api.raw.getEntries.mockImplementation(async (ref: ItemRef) => (ref.id === TEMPLATE ? { entries: [{ id: `${TEMPLATE}.template`, hash: "h-drawing" }] } : entriesOf(ref)));
+		api.raw.getHash.mockImplementation(async ({ id }: ItemRef) => (id === `${TEMPLATE}.template` ? new TextEncoder().encode(TEMPLATE_FILE) : PAGE_BYTES));
+		return api;
+	}
+
+	/** For each page handed to the reader, in each call, how many shapes its template prints; null without one. */
+	const shapesRead = (backend: OcrBackend) => (backend.recognize as ReturnType<typeof vi.fn>).mock.calls.map(([pages]) => (pages as RmPage[]).map((page) => page.background?.shapes.length ?? null));
+	const read = () => scriptedPageBackend(["- [ ] Angebot einholen", "Nur Text"]);
+
+	it("hands the reader a page with its installed template, for the notebook and for a tagged page, and lists the box as a task", async () => {
+		const deps = { ...baseDeps(onTemplate("root-form-a"), { sync: "Target", todo: "Pages" }), ocrBackend: read(), actions: ON };
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(shapesRead(deps.ocrBackend)).toEqual([[1, null], [1]]);
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Angebot einholen ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	it("fetches no template while Actions is off, or for a reader that cannot do Actions", async () => {
+		for (const [ocrBackend, actions] of [[read(), actionsWith(false)], [scriptedPageBackend(["Text", "Text"], "none"), ON]] as const) {
+			const api = onTemplate("root-form-b");
+			await runSync({ ...baseDeps(api, { sync: "Target" }), ocrBackend, actions }, EMPTY_SYNC_INDEX);
+
+			expect(shapesRead(ocrBackend)).toEqual([[null, null]]);
+			expect(api.raw.getEntries.mock.calls.map(([ref]) => (ref as ItemRef).id)).not.toContain(TEMPLATE);
+		}
+	});
+
+	// A user who synced a form before this gets its tasks with the command the notes already name.
+	it.each<[string, (deps: Parameters<typeof reTranscribeNote>[0], index: SyncIndex) => Promise<unknown>]>([
+		["Re-transcribe this note", (deps, index) => reTranscribeNote(deps, index.rows[KEY], index)],
+		["Re-transcribe all synced notes", (deps, index) => reTranscribeAll(deps, index)],
+	])("hands the reader the template on %s too, and none while Actions is off", async (_command, run) => {
+		const synced = async () => {
+			const deps = { ...baseDeps(onTemplate("root-form-c"), { sync: "Target" }), ocrBackend: scriptedPageBackend(["Text", "Text"]), actions: actionsWith(false) };
+			return { noteStore: deps.noteStore, index: (await runSync(deps, EMPTY_SYNC_INDEX)).index };
+		};
+		for (const [actions, shapes] of [[ON, [1, null]], [actionsWith(false), [null, null]]] as const) {
+			const first = await synced();
+			const deps = { api: onTemplate("root-form-c"), noteStore: first.noteStore, attachmentStore: fakeAttachmentStore(), ocrBackend: read(), actions, now: () => NOW };
+			await run(deps, first.index);
+			expect(shapesRead(deps.ocrBackend)).toEqual([shapes]);
+		}
+	});
+
+	// Both seen on invented forms with the managed 8B: a tick came back as [✓], and a planner's unused boxes
+	// as a row of empty lines, although the prompt asks to leave them out.
+	it("takes a box read as [✓] for a ticked one, and leaves boxes with nothing beside them out of the note, now and at the next sync", async () => {
+		const page = "## Monday\n- [✓] Holz bestellen\n- [ ]\n- [ ] \n\n## Tuesday\n- [ ] Beton\n- [ ]";
+		const deps = { ...baseDeps(onTemplate("root-form-e"), { sync: "Target" }), ocrBackend: scriptedPageBackend([page, "Nur Text"]), actions: ON };
+		const first = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`### ${LINK}\n\n## Monday\n☑ Holz bestellen\n\n## Tuesday\n☐ Beton\n`);
+		expect(note).toContain(`## Actions\n- [x] Holz bestellen ${LINK}\n- [ ] Beton ${LINK}\n<!-- tagged-sync:actions-end -->`);
+
+		const later = onTemplate("root-form-e2");
+		later.listItems.mockResolvedValue((await later.listItems()).map((entry: Entry) => (entry.id === "doc-1" ? { ...entry, hash: "hash-2" } : entry)));
+		await runSync({ ...deps, api: later, ocrBackend: read() }, first.index);
+		expect(await deps.noteStore.read(NOTE)).toBe(note);
+	});
+
+	// The sentences about forms are no part of what a sync records, or every vault would be told that its
+	// pages were read with an earlier sign table.
+	it("names no page as read with an earlier sign table, neither for the template nor for the two box rows", async () => {
+		const table = DEFAULT_SIGN_TABLE.filter((row) => row.sign !== "☐" && row.sign !== "☑");
+		const deps = { ...baseDeps(notebook("root-form-d", "hash-1"), { sync: "Target" }), ocrBackend: scriptedPageBackend(["• Holz", "• Beton"]), actions: actionsWith(true, { signTable: table }) };
+		const first = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const later = onTemplate("root-form-d2");
+		later.listItems.mockResolvedValue((await later.listItems()).map((entry: Entry) => (entry.id === "doc-1" ? { ...entry, hash: "hash-2" } : entry)));
+		await runSync({ ...deps, api: later, ocrBackend: read(), actions: ON }, first.index);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] Holz ${LINK}\n- [ ] Beton ${pageLink(2)}\n<!-- tagged-sync:actions-end -->`);
+	});
+});
+
 describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)", () => {
 	const KEY = notebookSyncKey("doc-1", "sync");
 	const THREE = { "page-a": "h-a", "page-b": "h-b", "page-c": "h-c" };

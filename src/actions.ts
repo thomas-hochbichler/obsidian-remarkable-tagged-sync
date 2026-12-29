@@ -54,14 +54,35 @@ export interface SignRow {
 }
 
 /**
- * The sign table a vault has until the user writes their own (`TaggedSyncData.signTable`): the user's
- * bullet-journal notation, with the event circle as an open task tagged `#event`.
+ * The two box signs of the palette: an empty box and a ticked one, drawn by hand or printed by the page's
+ * template. The model writes a box as a Markdown checkbox, so a box row adds nothing to the prompt; the
+ * transcript shows its lines with these instead.
  */
-export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
+export const EMPTY_BOX = "☐";
+export const TICKED_BOX = "☑";
+const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
+
+/** The default sign table of 1.13.0: bullet-journal notation, with the event circle as an open task tagged `#event`. */
+const JOURNAL_SIGNS: readonly SignRow[] = [
 	{ sign: "•", kind: "open", tag: null },
 	{ sign: "X", kind: "done", tag: null },
 	{ sign: "○", kind: "open", tag: "#event" },
 ];
+
+/**
+ * The sign table a vault has until the user writes their own (`TaggedSyncData.signTable`): the user's
+ * bullet-journal notation, and the two boxes, so the printed checkboxes of a template count as they are.
+ */
+export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
+	...JOURNAL_SIGNS,
+	{ sign: EMPTY_BOX, kind: "open", tag: null },
+	{ sign: TICKED_BOX, kind: "done", tag: null },
+];
+
+/** Whether a table is the default from before the boxes were in it, so its user never wrote their own. */
+export function isDefaultWithoutBoxes(table: readonly SignRow[]): boolean {
+	return table.length === JOURNAL_SIGNS.length && JOURNAL_SIGNS.every(({ sign, kind, tag }, at) => table[at].sign === sign && table[at].kind === kind && table[at].tag === tag);
+}
 
 /**
  * What a model may write for a drawn sign besides the sign itself. A drawn X comes back as x or × as
@@ -130,15 +151,6 @@ export function actionsHeading(value: unknown): string {
 	return actionsHeadingRefusal(heading) === null ? heading : DEFAULT_ACTIONS_HEADING;
 }
 
-/**
- * The two box signs of the palette: a drawn empty box and a ticked one. The model writes a drawn box as
- * a Markdown checkbox, so a box row adds nothing to the prompt; the transcript shows its lines with
- * these instead.
- */
-export const EMPTY_BOX = "☐";
-export const TICKED_BOX = "☑";
-const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
-
 // Each box with the Markdown checkbox line the prompt has the model write for it: empty, or ticked or
 // crossed. Read back, a box becomes the checkbox on the right.
 const BOX_FORMS: readonly { box: string; checkbox: RegExp; back: RegExp; written: string }[] = [
@@ -151,9 +163,17 @@ const BOX_FORMS: readonly { box: string; checkbox: RegExp; back: RegExp; written
  * written as that box (`☐ text`, `☑ text`) rather than as a Markdown checkbox, so the Tasks plugin lists
  * the task once, from the Actions block, where ticking is safe. A box the table does not hold stays a
  * checkbox, as it always was.
+ *
+ * Whatever the table holds, a tick the model wrote as `[✓]` counts as `[x]`, and an empty box with nothing
+ * beside it is left out: a printed form has many, and the model lists them although the prompt says not to.
  */
 export function withBoxes(text: string, table: readonly SignRow[]): string {
-	return BOX_FORMS.filter(({ box }) => table.some((row) => row.sign === box)).reduce((boxed, { box, checkbox }) => boxed.replace(checkbox, `$1${box} `), text);
+	const filled = text
+		.replace(/^([ \t]*- \[)[✓✔](?=\])/gmu, "$1x")
+		.split("\n")
+		.filter((line) => !/^\s*- \[ ?\]\s*$/u.test(line))
+		.join("\n");
+	return BOX_FORMS.filter(({ box }) => table.some((row) => row.sign === box)).reduce((boxed, { box, checkbox }) => boxed.replace(checkbox, `$1${box} `), filled);
 }
 
 /**

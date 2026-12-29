@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
+import { FORM_PAGE } from "../tests/support/form-page";
 import { AnthropicOcrBackend } from "./anthropic-ocr-backend";
-import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, OCR_REQUEST_TIMEOUT_MS } from "../src/llm-transcript";
+import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, OCR_REQUEST_TIMEOUT_MS, transcriptionPrompt } from "../src/llm-transcript";
 import { ocrImage } from "../src/ocr-backend";
 import type { RmPage } from "../src/rm-parser";
 
@@ -75,6 +76,17 @@ describe("AnthropicOcrBackend", () => {
 
 		const content = requestBody().messages[0].content as { type: string; source?: { data: string } }[];
 		expect(content[1].source?.data).toBe(Buffer.from(ocrImage(pageOf(FALLING, RISING, WORDS))).toString("base64"));
+	});
+
+	it("shows the model a page's template and asks about it as a form when the run asks for Actions", async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse(200, { content: [{ type: "text", text: "- [ ] text" }] }));
+		const backend = new AnthropicOcrBackend({ apiKey: "k", model: "claude-x", fetchFn: fetchMock });
+
+		await backend.recognize([FORM_PAGE], undefined, "page", { actions: true });
+
+		const content = requestBody().messages[0].content as { type: string; text?: string; source?: { data: string } }[];
+		expect(content[0].text).toBe(transcriptionPrompt("page", { actions: true }, FORM_PAGE));
+		expect(content[1].source?.data).toBe(Buffer.from(ocrImage(FORM_PAGE, "page", { actions: true })).toString("base64"));
 	});
 
 	it("skips OCR for an empty page list without making a request", async () => {

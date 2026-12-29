@@ -80,6 +80,17 @@ function actionsTranscriptionPrompt(added: readonly string[]): string {
 	);
 }
 
+/**
+ * What a page shown with its template is asked beyond the Actions prompt. Without it the model saw every
+ * printed checkbox and still gave no task: it wrote a form's columns as a table, whose cells hold the
+ * lines, and "never write a table" alone did not stop it (2026-12-29, managed Qwen3-VL-8B). It names no
+ * heading and no template, so it holds for any form. On 51 lines of five pages without a form it cost no
+ * sign and no date.
+ */
+const FORM_PROMPT =
+	" The page may be a printed form filled in by hand. Write each printed heading as ## heading, and below it the lines written there, one line each. " +
+	"Where two areas stand side by side, write the left one first and the right one below it, never a table. Leave out empty checkboxes with nothing written beside them.";
+
 /** The page prompt with Actions on and the default sign table: the measured one. */
 export const ACTIONS_TRANSCRIPTION_PROMPT = actionsTranscriptionPrompt([]);
 
@@ -89,10 +100,15 @@ export const ACTIONS_TRANSCRIPTION_PROMPT = actionsTranscriptionPrompt([]);
  * Only a `page` gets the Actions prompt: `added-page` reads like a page but belongs to a PDF's digest,
  * which goes on to Zotero and Readwise, and no sign may reach either. So the branch names `page`
  * rather than "not a note".
+ *
+ * `scene` is the page itself, where one is being read: a page shown with its template gets the sentences
+ * about forms too (`ocrImage` draws it by the same rule). What a sync records as a page's prompt is asked
+ * without one, so no page already read counts as read with an earlier sign table.
  */
-export function transcriptionPrompt(framing: OcrFraming = "page", options: RecognizeOptions = {}): string {
+export function transcriptionPrompt(framing: OcrFraming = "page", options: RecognizeOptions = {}, scene?: RmPage): string {
 	if (framing === "note") return NOTE_TRANSCRIPTION_PROMPT;
-	return framing === "page" && options.actions === true ? actionsTranscriptionPrompt(options.signs ?? []) : TRANSCRIPTION_PROMPT;
+	if (framing !== "page" || options.actions !== true) return TRANSCRIPTION_PROMPT;
+	return actionsTranscriptionPrompt(options.signs ?? []) + (scene?.background === undefined ? "" : FORM_PROMPT);
 }
 
 /**

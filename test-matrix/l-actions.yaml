@@ -6,7 +6,8 @@
 # carry it to a reader (L2), the block the sync writes (L3), reading a transcript back past the block
 # (L4), the switch with its gate (L5), ticking in Obsidian (L6), the due dates of the block's
 # lines (L7), which readers can do Actions and what a note keeps when Actions stops (L8), the user's
-# own sign table (L9), and re-transcribing with the block and the switch-on question (L10).
+# own sign table (L9), re-transcribing with the block and the switch-on question (L10), and what the
+# page's template prints, shown to the reader (L11).
 
 - feature: L1
   name: The prompt a handwritten page is read with when Actions is on
@@ -897,7 +898,7 @@
 
     - id: L8.12
       scenario: "Copy diagnostics is pressed in a trial vault with Actions on and a backend whose settings name the measured model, then in a free vault with Actions on and Ollama, then with a sign table of four rows"
-      expect: "The copied text says \"Actions: on\", \"Sign rows: 3\" (the default table) and \"measured\", then \"Actions: on, but Pro is not active\", 3 rows and \"not measured\", then \"Sign rows: 4\" (the user's own table, ticket 08)"
+      expect: "The copied text says \"Actions: on\", \"Sign rows: 5\" (the default table) and \"measured\", then \"Actions: on, but Pro is not active\", 5 rows and \"not measured\", then \"Sign rows: 4\" (the user's own table, ticket 08)"
       layer: unit
       file: src/settings-tab.test.ts
       test: "help at the bottom > copies whether Actions is on, its sign rows and what the backend means for it"
@@ -978,7 +979,7 @@
       test: "the Actions gate on the sync itself > hands the engine the sign table and the heading as they stand when the run starts"
 
     - id: L9.5
-      scenario: "A page reads \"- [ ] Angebot prüfen\", \"- [x] Bericht\", \"- [X] Rechnung\" with both box rows in the table, with the empty box alone, and with no box row"
+      scenario: "A page reads \"- [ ] Angebot prüfen\", \"- [x] Bericht\", \"- [X] Rechnung\" with the default table, which has both box rows, with the empty box alone, and with no box row"
       expect: "Both rows: the transcript shows ☐ / ☑ lines and the block lists one open and two done tasks. Empty box alone: only the open one converts and gives a task, the ticked lines stay checkboxes. No box row: the transcript keeps the checkboxes as written and the note has no block"
       layer: engine
       file: src/sync-engine.test.ts
@@ -1041,8 +1042,8 @@
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > keeps every page's prompt record on a rebuild for the renderer alone"
 
     - id: L9.12
-      scenario: A trial vault opens the settings, adds a sign, picks "!" from the new row's list, keeps "Open task", types the tag "wichtig", moves rows up and down, removes one, then presses Restore default
-      expect: "The default table shows as three rows (• open, X done, ○ open #event) with the kinds Open task and Done task, and each field is labelled with its row for a screen reader (Sign of row 1, Kind of row 1, Tag of row 1). Add a sign adds an empty row whose sign field takes the focus; its list offers the palette signs no row has (*, !, ?, @, Empty box, Ticked box), each with its name, and *, ! and ? marked Not measured. The pick fills the field and is saved at once without drawing the page again, and the new row can then move up and the row above it down; each step is saved to data.json (the tag as #wichtig); the first row cannot move up nor the last down; Restore default brings back and saves the three rows"
+      scenario: A trial vault opens the settings; another, whose table is the default without the two boxes, adds a sign, picks "!" from the new row's list, keeps "Open task", types the tag "wichtig", moves rows up and down, removes one, then presses Restore default
+      expect: "The default table shows as five rows (• open, X done, ○ open #event, ☐ open, ☑ done) with the kinds Open task and Done task, and each field is labelled with its row for a screen reader (Sign of row 1, Kind of row 1, Tag of row 1). Add a sign adds an empty row whose sign field takes the focus; its list offers the palette signs no row has (*, !, ?, @, Empty box, Ticked box), each with its name, and *, ! and ? marked Not measured. The pick fills the field and is saved at once without drawing the page again, and the new row can then move up and the row above it down; each step is saved to data.json (the tag as #wichtig); the first row cannot move up nor the last down; Restore default brings back and saves the five rows"
       layer: vault
       file: src/settings-tab.test.ts
       test: "the sign table and the Actions heading > shows the default table, and saves a sign added, moved and removed until Restore default brings it back"
@@ -1097,7 +1098,7 @@
       test: "Own sign table and heading (Pro, Actions spec ticket 08) > shows a sign Markdown would read as a heading, a quote or a list as drawn, and takes the task without the backslash"
 
     - id: L9.22
-      scenario: "A page reads \"# Baustelle\" and \"* Notiz\" with the default table; another reads \"- Holz\" and \"- [ ] Beton\" with - in the table"
+      scenario: "A page reads \"# Baustelle\" and \"* Notiz\" with the default table; another reads \"- Holz\" and \"- [ ] Beton\" with - and no box row in the table"
       expect: The heading and the list stay Markdown; the dash gets its backslash and the drawn checkbox stays a checkbox
       layer: engine
       file: src/sync-engine.test.ts
@@ -1373,3 +1374,253 @@
       layer: vault
       file: src/re-transcribe.test.ts
       test: "what both re-transcribe commands write the Actions block with > takes the question as settled when a sync leaves no page to read again"
+
+- feature: L11
+  name: What a page's template prints is shown to the reader (#319)
+  code: src/page-background.ts
+  tier: pro
+  scenarios:
+    - id: L11.1
+      scenario: "A Pro vault with Actions on syncs a notebook whose first page names a template of the account and whose second names one of the tablet's own; the first page is tagged on its own too. The reader answers \"- [ ] Angebot einholen\""
+      expect: "The reader is handed the first page with the template's shape and the second without any, and the tagged page with it again; the box is listed as an open task in the block"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > hands the reader a page with its installed template, for the notebook and for a tagged page, and lists the box as a task"
+
+    - id: L11.2
+      scenario: The same notebook is synced with Actions off, and with Actions on and a reader that keeps no signs
+      expect: The template is never asked for and both pages reach the reader as ink alone, so nothing changes for a vault without Actions
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > fetches no template while Actions is off, or for a reader that cannot do Actions"
+
+    - id: L11.3
+      scenario: The notebook was synced with Actions off; Re-transcribe this note runs with Actions on, and in another vault with Actions off
+      expect: The reader gets the first page with its template with Actions on, and without it with Actions off
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > hands the reader the template on Re-transcribe this note too, and none while Actions is off"
+
+    - id: L11.4
+      scenario: The same with Re-transcribe all synced notes
+      expect: The same
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > hands the reader the template on Re-transcribe all synced notes too, and none while Actions is off"
+
+    - id: L11.5
+      scenario: "A notebook is synced with the sign table of 1.13.0; later the table has the two box rows, the pages name their templates and the notebook changes, its pages' ink the same"
+      expect: "The block lists the same tasks and has no line \"read with an earlier sign table\": neither the template nor a box row changes what is recorded as a page's prompt"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > names no page as read with an earlier sign table, neither for the template nor for the two box rows"
+
+    - id: L11.6
+      scenario: Two pages that name the same installed template are read at the same time
+      expect: Both get its drawing and the file is fetched once; the scene handed in is not changed
+      layer: unit
+      file: src/page-background.test.ts
+      test: "backgroundReader > puts the drawing of an installed template on every page that names it, fetching it once"
+
+    - id: L11.7
+      scenario: A page drawn on a Paper Pro and scrolled down to 4000 px names a template of ruled lines
+      expect: The lines are laid out for that screen and go on to the end of the page
+      layer: unit
+      file: src/page-background.test.ts
+      test: "backgroundReader > lays the template out for the screen the page was drawn on, and down to the end of a scrolled page"
+
+    - id: L11.8
+      scenario: A page names Blank or another built-in template, or none; or it names an installed one and has no ink
+      expect: The page comes back as it is and the account is not asked, as a built-in template is in the tablet's firmware alone
+      layer: unit
+      file: src/page-background.test.ts
+      test: "backgroundReader > asks the account nothing for a built-in template, a page that names none, or a page without ink"
+
+    - id: L11.9
+      scenario: The template was deleted from the account, has no drawing, is not JSON, or holds an item the plugin does not know
+      expect: The page comes back as ink alone, as it was read before, and the console says so
+      layer: unit
+      file: src/page-background.test.ts
+      test: "backgroundReader > reads the page as ink alone when its template is gone, empty, not JSON or beyond the plugin, and says so in the console"
+
+    - id: L11.10
+      scenario: The network fails while the template is fetched
+      expect: The page fails like any other download, so it does not count as read without its boxes
+      layer: unit
+      file: src/page-background.test.ts
+      test: "backgroundReader > fails when the account cannot be reached, so the page is read at the next sync"
+
+    - id: L11.11
+      scenario: A template holds a group with a box and a line over the group's own size, using a constant of its own
+      expect: The line stands where the box puts it, with x measured from the middle of the screen as ink is
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > places a group's children by its box and its own size, x measured from the midline as ink is"
+
+    - id: L11.12
+      scenario: A label is centred by its own width
+      expect: It starts half its drawn width left of the middle, and keeps its size and weight
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > places a text by its own drawn width, so a centred label is centred"
+
+    - id: L11.13
+      scenario: A group repeats twice, down, up, right, left, and both ways, on a page of one screen and on a scrolled one
+      expect: It is drawn at every place inside the page, and further down on the scrolled one
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > repeats a group by a count, to the edges of the page, and down to where a scrolled page ends"
+
+    - id: L11.14
+      scenario: Lines with no width, with a width, with a colour, and areas filled white or see-through
+      expect: A line without a width is a pale hairline, as in the tablet's own export; one with a width is black; a filled area alone has no edge; a see-through colour fills nothing
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > draws a line without a width as a pale hairline, one with a width black, and a filled area without an edge"
+
+    - id: L11.15
+      scenario: A path closes itself, another is a curve
+      expect: The first ends where it began; the second passes through the curve's middle and ends at its end point
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > closes a path and follows a curve to its end"
+
+    - id: L11.16
+      scenario: Items are switched off, on, or shown only on a wide or a narrow screen
+      expect: Only what this screen shows is drawn
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > leaves out what is not visible on this screen"
+
+    - id: L11.17
+      scenario: "A template is empty, has an unknown item, path command or name, a broken path, a division by zero, a repeated group without a height, or more tiles or shapes than a page can hold"
+      expect: Each is refused as a whole, so no page is read with half a form
+      layer: unit
+      file: src/page-template.test.ts
+      test: "templateShapes > refuses a template as a whole when any part of it cannot be read, or it asks for more than a page can hold"
+
+    - id: L11.18
+      scenario: The expressions a template may use where a number stands are evaluated
+      expect: Order of operations, brackets, signs, comparisons, and/or and nested choices give the value the tablet gives
+      layer: unit
+      file: src/template-expr.test.ts
+      test: "evaluateExpression > reads arithmetic, comparisons and choices over the screen's size and the template's own names"
+
+    - id: L11.19
+      scenario: An expression is empty, unfinished, has a stray character or an unknown name, also in the branch a choice does not take
+      expect: Each is refused, on every screen size alike
+      layer: unit
+      file: src/template-expr.test.ts
+      test: "evaluateExpression > refuses what it cannot read, and a name it does not know in the branch not taken too"
+
+    - id: L11.20
+      scenario: A page with a printed box and one line written beside it is drawn for a reader
+      expect: The picture is as wide as the screen and reaches 160 px above and below the ink, with the box and the line where they stand
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > shows the whole width of the screen and a strip above and below the ink, printed box and writing where they stand"
+
+    - id: L11.21
+      scenario: The same page is drawn without asking for its template, and a page without one is drawn with asking
+      expect: Both are the picture of the ink alone, byte for byte, so the PDF's text layer and every other reader see no change
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > draws nothing of it unless asked, so every other reader gets the picture it always got"
+
+    - id: L11.22
+      scenario: Ink runs over a grey area, and a pale line is printed over a black one
+      expect: The ink stays black, and so does the black line
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > keeps the ink black over a filled area, and the darker of two printed lines"
+
+    - id: L11.23
+      scenario: A template prints a dot of 4 px and a checkbox of 20 px
+      expect: The dot is left out, as dot grids cost the model dates; the checkbox is drawn
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > leaves out the dots of a dot grid, and keeps a small checkbox"
+
+    - id: L11.24
+      scenario: A template prints an area bigger than the picture and a box below it
+      expect: The picture keeps its size and shows what falls inside it
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > cuts what the template prints past the picture"
+
+    - id: L11.25
+      scenario: A printed label is drawn into the picture
+      expect: Its letters stand on their line at their place, and no pixel beside them changes
+      layer: unit
+      file: src/printed-text.test.ts
+      test: "a template's printed words > stand on their line at their place, and leave the picture around them as it is"
+
+    - id: L11.26
+      scenario: Labels reach over the picture's corners
+      expect: Each is cut at the edge and never goes on in the next row
+      layer: unit
+      file: src/printed-text.test.ts
+      test: "a template's printed words > are cut at the edges of the picture"
+
+    - id: L11.27
+      scenario: A bold and a plain label are measured
+      expect: Each in the font it is drawn in
+      layer: unit
+      file: src/printed-text.test.ts
+      test: "a template's printed words > are measured in the font they are drawn in"
+
+    - id: L11.28
+      scenario: The code runs where there is no canvas
+      expect: Nothing is drawn and nothing fails; the width is a guess
+      layer: unit
+      file: src/printed-text.test.ts
+      test: "a template's printed words > are left out where there is no canvas, and measured by a guess"
+
+    - id: L11.29
+      scenario: A page is read with and without a template, with Actions on and off, and as an added page or a margin note
+      expect: Only a page with a template and Actions on gets the measured sentences on forms, after the Actions prompt; every other prompt is as before, word for word
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "what a handwritten page is sent with when Actions is on > adds the measured sentences on forms for a page shown with its template, and only with Actions on"
+
+    - id: L11.30
+      scenario: A page with a template has typed text between two parts of ink, so it is read in pieces
+      expect: Each piece keeps the template
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "what a handwritten page is sent with when Actions is on > keeps the template with every piece of a page that is read in pieces"
+
+    - id: L11.31
+      scenario: The managed local model reads a page with a template, with Actions, without, and as a margin note
+      expect: Only with Actions it gets the picture with the printed box and the sentences on forms
+      layer: unit
+      file: src/local-ocr-backend.test.ts
+      test: "LocalOcrBackend > shows the model a page's template and asks about it as a form when the run asks for Actions, and never otherwise"
+
+    - id: L11.32
+      scenario: An OpenAI-compatible reader gets a page with a template, with Actions
+      expect: The request carries the picture with the printed box and the sentences on forms
+      layer: unit
+      file: src/openai-compat-ocr-backend.test.ts
+      test: "OpenAiCompatOcrBackend > shows the model a page's template and asks about it as a form when the run asks for Actions"
+
+    - id: L11.33
+      scenario: The Anthropic reader gets a page with a template, with Actions
+      expect: The same
+      layer: unit
+      file: pro/anthropic-ocr-backend.test.ts
+      test: "AnthropicOcrBackend > shows the model a page's template and asks about it as a form when the run asks for Actions"
+
+    - id: L11.35
+      scenario: "A template prints a word on a page that is shown to the reader with its template"
+      expect: "The word is in the picture at its place on the page"
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "rasterizePage with what the page's template prints > draws the template's words where they stand on the page"
+
+    - id: L11.34
+      scenario: "The reader writes a planner's page with a tick as [✓] and with empty checkboxes that have nothing beside them; at the next sync the page's ink is the same"
+      expect: "The ticked line is a done task and shown as ☑; the empty checkboxes are not in the note. The next sync writes the same note"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > takes a box read as [✓] for a ticked one, and leaves boxes with nothing beside them out of the note, now and at the next sync"

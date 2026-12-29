@@ -12,6 +12,24 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+### Added
+
+- **Actions reads the printed checkboxes of your templates (Pro).** Write beside a checkbox that an
+  installed template prints, and the line becomes a task; tick or cross the box, and the task is done.
+  This works for templates from Methods and for your own. The reader now sees what the template prints,
+  so its headings are in the transcript too. The box has to stand in front of the line: a column of
+  boxes on the right gives no tasks yet. The tablet's built-in templates are not read yet, as
+  reMarkable's cloud does not hold them. With a cloud backend, what the template prints goes to your
+  provider together with the page. A page already in your vault changes when it is read again: open its
+  note and run *Re-transcribe this note*. See
+  [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).
+
+### Changed
+
+- **The sign table starts with an empty and a ticked box too**, as an open and a done task. If you never
+  changed the table, the two rows are added once. A table of your own stays as it is; add the boxes from
+  the list under a sign's field.
+
 ## [1.13.0] - 2026-12-29
 
 ### Added

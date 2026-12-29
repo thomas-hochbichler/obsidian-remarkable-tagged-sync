@@ -39,14 +39,17 @@ The plugin ships a default that the user can change:
 | • | open task | — |
 | X | done | — |
 | ○ | open task | `#event` |
+| ☐ | open task | — |
+| ☑ | done | — |
 
 A sign that is not in the table gives no item. Moved tasks (`>`, `<`), notes (`—`), struck-through
 lines and unsigned lines therefore need no meaning of their own. Follow-ups are no built-in meaning,
 because a follow-up and a task are not clearly apart for every user: "• @Ben …" is an open task,
 and `@Ben` stays in its text.
 
-The palette also offers an empty and a ticked box, so a user who draws checkboxes can set a box as
-the sign for an open task and a ticked box for done, instead of or beside •. With a box in the
+The two boxes joined the default on 2026-12-29, for drawn and printed checkboxes alike. A table
+saved before that gets them once if it was never changed; a user's own table is left alone, and its
+owner can pick the boxes from the palette. With a box in the
 table, the transcript shows such lines as `☐ text` and `☑ text` rather than Markdown checkboxes, so
 Tasks lists each task once, from the Actions section, where ticking is safe. Without a box in the
 table, drawn boxes stay Markdown checkboxes, exactly as today.
@@ -58,6 +61,23 @@ table's signs, it lost signs in the measurement. While it is off,
 pages are read with today's prompt word for word, so nobody's transcripts change unless they ask
 for the feature. Pages added to a PDF and margin notes never get the extended prompt. Free users
 see the table locked, with a sentence on what it does in Pro.
+
+### What the page's template prints
+
+A page's ink is only half of a filled-in form: the checkbox beside a task is part of the template. So
+a page read for Actions is shown to the reader with its template drawn behind the ink, whatever the
+template is. No keyword and no rule stands for a single template.
+
+- A template installed in the account (from Methods, or the user's own) is fetched from there and
+  drawn by the plugin: lines, shapes and text. The tablet's built-in templates are in its firmware
+  only, so a page on one is read with its ink alone, as is a page whose template cannot be read. If
+  the cloud does not answer, the page waits for the next sync.
+- Dot grids are left out: they cost dates in the measurement. Lines and grids did no harm.
+- Only such a page gets three more sentences in the prompt, on printed forms. They are no part of the
+  prompt recorded for a page, so no page already synced counts as read with an earlier table.
+- An empty box with nothing beside it is left out of the note.
+- Apple Vision, pages read without Actions, margin notes and pages added to a PDF get no template.
+  Neither does the synced PDF: showing the background there is a switch of its own, still to come.
 
 ### Actions section (Pro)
 
@@ -244,6 +264,22 @@ them. So the measurement runs in two steps.
    it was; the eighth keeps its @. An @ before a capital letter or at the start of a line is never doubted. The cost: a name
    written small after a sign or a word ("• @anna") loses its @ when the second reading gives
    "anna". Other readers were not measured and read once.
+   A fifth run (2026-12-29) followed a real page on an installed meeting template, which gave no task:
+   the printed checkboxes were not in the image. With the template drawn it gave all three. Then eight
+   invented forms, each filled in twice with single lines of the invented handwriting, read with the
+   ink alone and with the template:
+
+   | form | ink alone | with the template |
+   |---|---|---|
+   | to-do list, meeting minutes, week, day, list with round boxes (10 pages) | 12 of 54 | 54 of 54 |
+   | table with the boxes in a column on the right (2 pages) | 2 of 12 | 0 of 12 |
+   | notes page with signs drawn by hand (2 pages) | 8 of 8 | 8 of 8 |
+   | form without boxes (2 pages) | no task | no task |
+
+   With the template no line without a box became a task, and every line was read (108 of 108). One of the 54 had come back as
+   `[✓]`, which the plugin now takes for a ticked box. Two added sentences on boxes to the right of
+   their line changed nothing, so they were left out and the README names the limit. All forms carry
+   one person's handwriting.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per
@@ -289,6 +325,10 @@ example line was measured and dropped; the switch-on re-read skips notes edited 
 On 2026-12-28, after using the build, the user moved the section: first the embedded PDF, then the
 transcript, then the Actions (it had stood under the callout, before the embed). A note written
 with the block on top gets it moved down at its next write.
+On 2026-12-29, after a meeting template gave no task, the user decided: the reader gets the page with
+its background, for any template and without keywords in the settings; both boxes are in the default
+table; Actions always reads the background, while showing it in the PDF becomes a Pro switch that is
+off at first.
 
 Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
 tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown

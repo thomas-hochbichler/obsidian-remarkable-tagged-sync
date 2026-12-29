@@ -4,6 +4,7 @@
 
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
 import {
 	isUnreachable,
 	LLM_MAX_PARALLELISM,
@@ -148,6 +149,29 @@ describe("what a handwritten page is sent with when Actions is on", () => {
 		expect(prompt([{ sign: "?", kind: "open", tag: null }, { sign: "@", kind: "open", tag: "#followup" }, bang])).toBe(
 			MEASURED.replace("•, X, >, <, ○, —, @.", "•, X, >, <, ○, —, @, ?, !."),
 		);
+	});
+
+	// #319, measured on 2026-12-29: without these sentences the 8B wrote a form's columns as a table, and
+	// its three tasks were lost. Copied from the measurement, as MEASURED is.
+	const FORM_SENTENCES =
+		" The page may be a printed form filled in by hand. Write each printed heading as ## heading, and below it the lines written there, one line each. " +
+		"Where two areas stand side by side, write the left one first and the right one below it, never a table. Leave out empty checkboxes with nothing written beside them.";
+
+	it("adds the measured sentences on forms for a page shown with its template, and only with Actions on", () => {
+		expect(transcriptionPrompt("page", { actions: true }, FORM_PAGE)).toBe(MEASURED + FORM_SENTENCES);
+		expect(transcriptionPrompt("page", { actions: true }, WRITTEN)).toBe(MEASURED);
+		expect(transcriptionPrompt("page", {}, FORM_PAGE)).toBe(TRANSCRIPTION_PROMPT);
+		expect(transcriptionPrompt("added-page", { actions: true }, FORM_PAGE)).toBe(TRANSCRIPTION_PROMPT);
+		expect(transcriptionPrompt("note", { actions: true }, FORM_PAGE)).toBe(NOTE_TRANSCRIPTION_PROMPT);
+	});
+
+	it("keeps the template with every piece of a page that is read in pieces", () => {
+		const [line] = baselines("typed line");
+		const page = { ...pageWithInkAndText("typed line", [line - 100, line + 200]), background: FORM };
+
+		const scenes = splitAtTypedText(page).flatMap((part) => (part.kind === "ink" ? [part.scene] : []));
+
+		expect(scenes.map((scene) => scene.background)).toEqual([FORM, FORM]);
 	});
 });
 

@@ -2460,6 +2460,8 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Sign 1", kind: "render", shown: true },
 			{ name: "Sign 2", kind: "render", shown: true },
 			{ name: "Sign 3", kind: "render", shown: true },
+			{ name: "Sign 4", kind: "render", shown: true },
+			{ name: "Sign 5", kind: "render", shown: true },
 		]);
 		expect(itemsOf(free.tab, "Tagged Sync Pro")[1]).toMatchObject({ desc: `Paste the key from your purchase page. ${MONEY_BACK_MESSAGE}`, aliases: ["license"] });
 		expect(section(draw(free.tab), "Tagged Sync Pro").filter((item) => item.kind === "note")).toEqual([]);
@@ -2475,6 +2477,8 @@ describe("the Tagged Sync Pro section", () => {
 			"Sign 1",
 			"Sign 2",
 			"Sign 3",
+			"Sign 4",
+			"Sign 5",
 		]);
 	});
 
@@ -2891,7 +2895,7 @@ describe("help at the bottom", () => {
 		expect(takeNotices()).toEqual(["Diagnostics copied to the clipboard."]);
 	});
 
-	// Actions spec ticket 10: the switch and its gate, the default table's three rows, and the selected
+	// Actions spec ticket 10: the switch and its gate, the default table's five rows, and the selected
 	// backend's answer asked with its own settings -- the same answer the notice under the switch gives.
 	it("copies whether Actions is on, its sign rows and what the backend means for it", async () => {
 		const copy = async (saved: Record<string, unknown>) => {
@@ -2903,9 +2907,9 @@ describe("help at the bottom", () => {
 
 		const trial = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() } };
 		expect(await copy({ ...trial, actions: true, ocrBackend: "test-signs", llmProviders: { "test-signs": { model: "8b" } } })).toContain(
-			"Actions: on\nSign rows: 3\nActions with this backend: measured",
+			"Actions: on\nSign rows: 5\nActions with this backend: measured",
 		);
-		expect(await copy({ actions: true, ocrBackend: "ollama" })).toContain("Actions: on, but Pro is not active\nSign rows: 3\nActions with this backend: not measured");
+		expect(await copy({ actions: true, ocrBackend: "ollama" })).toContain("Actions: on, but Pro is not active\nSign rows: 5\nActions with this backend: not measured");
 		// The rows of the user's own table (ticket 08), not the default's.
 		const four = [
 			{ sign: "•", kind: "open", tag: null },
@@ -2969,11 +2973,13 @@ describe("what the paste field says about each answer", () => {
 // the kind, the tag, and buttons to move or remove it. A refused edit is not saved and says why on its row.
 describe("the sign table and the Actions heading", () => {
 	const TRIAL = { licence: { ...NO_LICENCE, trialStartedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() } };
-	const DEFAULT_TABLE = [
+	const JOURNAL = [
 		{ sign: "•", kind: "open", tag: null },
 		{ sign: "X", kind: "done", tag: null },
 		{ sign: "○", kind: "open", tag: "#event" },
 	];
+	/** A trial vault whose user took the two boxes out of the default table, so both are free to pick. */
+	const NO_BOXES = { ...TRIAL, signTable: JOURNAL, boxSignsAdded: true };
 
 	/** One row of the table as drawn: what its sign field, kind dropdown and tag field hold. */
 	function signRows(drawn: Drawn[]): [string, string, string][] {
@@ -3006,13 +3012,18 @@ describe("the sign table and the Actions heading", () => {
 	}
 
 	it("shows the default table, and saves a sign added, moved and removed until Restore default brings it back", async () => {
-		const { plugin, tab } = await tabWith(TRIAL);
-		const drawn = draw(tab);
-		expect(signRows(drawn)).toEqual([
+		const DEFAULT_ROWS = [
 			["•", "open", ""],
 			["X", "done", ""],
 			["○", "open", "#event"],
-		]);
+			["☐", "open", ""],
+			["☑", "done", ""],
+		];
+		expect(signRows(draw((await tabWith(TRIAL)).tab))).toEqual(DEFAULT_ROWS);
+
+		const { plugin, tab } = await tabWith(NO_BOXES);
+		const drawn = draw(tab);
+		expect(signRows(drawn)).toEqual(DEFAULT_ROWS.slice(0, 3));
 		expect(signRow(drawn, 1).kind.options).toEqual({ open: "Open task", done: "Done task" });
 		// The row's name is not shown; each field says which row it belongs to.
 		const first = signRow(drawn, 1);
@@ -3043,7 +3054,7 @@ describe("the sign table and the Actions heading", () => {
 		expect([opened.up.disabled, signRow(shown, 3).down.disabled]).toEqual([true, true]);
 		opened.pick("!");
 		await settle();
-		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "!", kind: "open", tag: null }]);
+		expect(plugin.data.signTable).toEqual([...JOURNAL, { sign: "!", kind: "open", tag: null }]);
 		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual(plugin.data.signTable);
 		expect([opened.sign.value, opened.up.disabled, opened.down.disabled, signRow(shown, 3).down.disabled]).toEqual(["!", false, true, false]);
 		const added = signRow(draw(tab), 4);
@@ -3051,7 +3062,7 @@ describe("the sign table and the Actions heading", () => {
 		added.kind.pick("open");
 		added.tag.type("wichtig");
 		await settle();
-		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "!", kind: "open", tag: "#wichtig" }]);
+		expect(plugin.data.signTable).toEqual([...JOURNAL, { sign: "!", kind: "open", tag: "#wichtig" }]);
 		expect(signRows(draw(tab))[3]).toEqual(["!", "open", "#wichtig"]);
 
 		await signRow(draw(tab), 4).up.click();
@@ -3063,25 +3074,21 @@ describe("the sign table and the Actions heading", () => {
 		await signRow(draw(tab), 2).remove.click();
 		await settle();
 		expect(signRows(draw(tab)).map(([sign]) => sign)).toEqual(["X", "!", "○"]);
-		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual([DEFAULT_TABLE[1], { sign: "!", kind: "open", tag: "#wichtig" }, DEFAULT_TABLE[2]]);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual([JOURNAL[1], { sign: "!", kind: "open", tag: "#wichtig" }, JOURNAL[2]]);
 		// The first row cannot go up, nor the last down.
 		const moved = draw(tab);
 		expect([signRow(moved, 1).up.disabled, signRow(moved, 1).down.disabled, signRow(moved, 3).down.disabled]).toEqual([true, false, true]);
 
 		await buttons(draw(tab), "Sign table")[1].click();
 		await settle();
-		expect(signRows(draw(tab))).toEqual([
-			["•", "open", ""],
-			["X", "done", ""],
-			["○", "open", "#event"],
-		]);
-		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual(DEFAULT_TABLE);
+		expect(signRows(draw(tab))).toEqual(DEFAULT_ROWS);
+		expect((plugin.saves.at(-1) as { signTable: unknown }).signTable).toEqual([...JOURNAL, { sign: "☐", kind: "open", tag: null }, { sign: "☑", kind: "done", tag: null }]);
 	});
 
 	// Typing draws nothing again, so the add button must draw the table as it stands when pressed: an edit
 	// just typed is kept. The new row is stored once it holds a sign the table takes; one such row at a time.
 	it("adds an empty row after the table as typed since the last draw, one at a time, stored once it has a sign", async () => {
-		const { plugin, tab } = await tabWith(TRIAL);
+		const { plugin, tab } = await tabWith(NO_BOXES);
 		const drawn = draw(tab);
 		signRow(drawn, 1).tag.type("heute");
 		signRow(drawn, 2).sign.type("*");
@@ -3093,7 +3100,7 @@ describe("the sign table and the Actions heading", () => {
 			["○", "open", "#event"],
 			["", "open", ""],
 		]);
-		expect(plugin.data.signTable).toEqual([{ sign: "•", kind: "open", tag: "#heute" }, { sign: "*", kind: "done", tag: null }, DEFAULT_TABLE[2]]);
+		expect(plugin.data.signTable).toEqual([{ sign: "•", kind: "open", tag: "#heute" }, { sign: "*", kind: "done", tag: null }, JOURNAL[2]]);
 
 		// Every palette sign in the table: the list has nothing to offer, and a sign of your own is typed.
 		const full = await tabWith({ ...TRIAL, signTable: ["•", "X", "○", "*", "!", "?", "@", "☐", "-"].map((sign) => ({ sign, kind: "open", tag: null })) });
@@ -3139,20 +3146,20 @@ describe("the sign table and the Actions heading", () => {
 		await addRow();
 		await buttons(draw(full.tab), "Sign table")[1].click();
 		await settle();
-		expect(signRows(draw(full.tab))).toHaveLength(3);
+		expect(signRows(draw(full.tab))).toHaveLength(5);
 	});
 
 	// A drawn X comes back from the model as X, x or ×, so the three are one sign: a row for x beside the
 	// X row would be taken and never used. Without an X row, x is a sign like any other.
 	it("refuses x and × beside an X row, and X beside an x row, and takes x alone", async () => {
-		const { plugin, tab } = await tabWith(TRIAL);
+		const { plugin, tab } = await tabWith(NO_BOXES);
 		const first = signRow(draw(tab), 1);
 		for (const sign of ["x", "×"]) {
 			first.sign.type(sign);
 			expect(first.setting.desc).toBe(`${sign} is read the same as X, the sign of another row.`);
 		}
 		await settle();
-		expect(plugin.data.signTable).toEqual(DEFAULT_TABLE);
+		expect(plugin.data.signTable).toEqual(JOURNAL);
 
 		const own = await tabWith({ ...TRIAL, signTable: [{ sign: "x", kind: "open", tag: null }, { sign: "•", kind: "open", tag: null }] });
 		const second = signRow(draw(own.tab), 2);
@@ -3162,7 +3169,7 @@ describe("the sign table and the Actions heading", () => {
 	});
 
 	it("refuses a sign in two rows, an empty or long sign and a tag that is no tag, each with its reason, and takes two open signs without a tag", async () => {
-		const { plugin, tab } = await tabWith(TRIAL);
+		const { plugin, tab } = await tabWith(NO_BOXES);
 		const first = signRow(draw(tab), 1);
 
 		first.sign.type("X");
@@ -3176,7 +3183,7 @@ describe("the sign table and the Actions heading", () => {
 		first.tag.type("2027");
 		expect(first.setting.desc).toBe("A tag is one word of letters, digits, _, - or /, and not only digits.");
 		await settle();
-		expect(plugin.data.signTable).toEqual(DEFAULT_TABLE);
+		expect(plugin.data.signTable).toEqual(JOURNAL);
 
 		// `!` in two rows, picked from the list this time. Once a row has it, no other row's list offers it;
 		// a pick from a list opened before is refused as a typed sign is, and the row keeps its sign.
@@ -3189,7 +3196,7 @@ describe("the sign table and the Actions heading", () => {
 		second.pick("!");
 		await settle();
 		expect([second.setting.desc, second.sign.value]).toEqual(["! is already the sign of another row.", "!"]);
-		expect((plugin.data.signTable as unknown[])[0]).toEqual(DEFAULT_TABLE[0]);
+		expect((plugin.data.signTable as unknown[])[0]).toEqual(JOURNAL[0]);
 
 		// On focus the list offers every free sign, whatever the field holds. Typed into, it keeps only the
 		// signs that start with what the field holds, so a sign of your own confirmed with Enter is not
@@ -3206,7 +3213,7 @@ describe("the sign table and the Actions heading", () => {
 		// • and * both as an open task without a tag: two signs may mean the same.
 		signRow(draw(tab), 4).pick("*");
 		await settle();
-		expect(plugin.data.signTable).toEqual([...DEFAULT_TABLE, { sign: "*", kind: "open", tag: null }]);
+		expect(plugin.data.signTable).toEqual([...JOURNAL, { sign: "*", kind: "open", tag: null }]);
 		expect(signRow(draw(tab), 4).desc()).toBe("");
 
 		// A tag is stored with its #, typed with or without it; a blank field is no tag.
@@ -3227,7 +3234,7 @@ describe("the sign table and the Actions heading", () => {
 
 		const { plugin, tab } = await tabWith({
 			...TRIAL,
-			signTable: [...DEFAULT_TABLE, { sign: "!", kind: "open", tag: null }, { sign: "☐", kind: "open", tag: null }, { sign: "->", kind: "done", tag: null }],
+			signTable: [...JOURNAL, { sign: "!", kind: "open", tag: null }, { sign: "☐", kind: "open", tag: null }, { sign: "->", kind: "done", tag: null }],
 		});
 		const drawn = draw(tab);
 		// A typed sign outside the palette stands in its field, and its list still offers the free signs.

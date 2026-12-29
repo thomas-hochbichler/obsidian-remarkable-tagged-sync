@@ -234,7 +234,7 @@
 
     - id: A8.49
       scenario: "data.json holds no sign table, one the settings would refuse (two rows with one sign, an empty or four-character sign, an unknown kind, a tag with a space or without its #, no list), two open signs without a tag, or an empty table; and no Actions heading, a blank one, a section's own (Transcript, Digest, Highlights), one over two lines, a number, or \"Aufgaben\""
-      expect: Every refused or missing table reads as the default (• open, X done, ○ open #event); the two open signs and the empty table are kept. Every refused or missing heading reads as "Actions"; "Aufgaben" is kept
+      expect: Every refused or missing table reads as the default (• open, X done, ○ open #event, ☐ open, ☑ done); the two open signs and the empty table are kept. Every refused or missing heading reads as "Actions"; "Aufgaben" is kept
       layer: unit
       file: src/settings-store.test.ts
       test: "migrateSettings > reads a sign table or an Actions heading the settings would refuse, or none, as the default"
@@ -245,6 +245,13 @@
       layer: unit
       file: src/settings-store.test.ts
       test: "migrateSettings > reads no record of the Actions question as not asked, and keeps one that it was"
+
+    - id: A8.51
+      scenario: "data.json holds the default sign table 1.13.0 wrote out on every save; the same table again after its user took the boxes out; or a table with a row more, or with another tag"
+      expect: "The first gets the two box rows at its end; the second is kept without them, as they are offered once; the user's own tables are kept as they are"
+      layer: unit
+      file: src/settings-store.test.ts
+      test: "migrateSettings > adds the two boxes to the untouched table of 1.13.0 once, and never to a table of the user's own"
 
 - feature: E12
   name: Unknown or retired backend id migrates

@@ -1,5 +1,7 @@
 import { isHighlighterOrShader } from "./pdf-renderer";
-import type { RmPage, RmPoint, RmStroke } from "./rm-parser";
+import type { TemplatePoint } from "./page-template";
+import { drawText } from "./printed-text";
+import type { PageBackground, RmPage, RmPoint, RmStroke } from "./rm-parser";
 
 // The reMarkable 1/2 device canvas, used only to size the bitmap for a page with no ink on it --
 // every other page is sized to its own ink (see `inkBounds`). Rasterizing in device px directly,
@@ -94,7 +96,7 @@ function maxStrokeRadiusPx(stroke: RmStroke): number {
 }
 
 /** Fills a filled disc of the given radius, clipped to the image bounds. */
-function fillDisc(image: RasterImage, cx: number, cy: number, radius: number): void {
+function fillDisc(image: RasterImage, cx: number, cy: number, radius: number, grey = 0): void {
 	const minX = Math.max(0, Math.floor(cx - radius));
 	const maxX = Math.min(image.width - 1, Math.ceil(cx + radius));
 	const minY = Math.max(0, Math.floor(cy - radius));
@@ -105,12 +107,65 @@ function fillDisc(image: RasterImage, cx: number, cy: number, radius: number): v
 		for (let x = minX; x <= maxX; x++) {
 			const dx = x - cx;
 			const dy = y - cy;
-			if (dx * dx + dy * dy <= radiusSq) image.pixels[y * image.width + x] = 0;
+			const at = y * image.width + x;
+			if (dx * dx + dy * dy <= radiusSq) image.pixels[at] = Math.min(image.pixels[at], grey);
 		}
 	}
 }
 
-/** Draws a stroke as a sequence of thick line segments, sampled densely enough to leave no gaps. */
+/** Draws a thick line as a row of discs, dense enough to leave no gaps. */
+function drawSegment(image: RasterImage, from: TemplatePoint, to: TemplatePoint, radius: number, grey = 0): void {
+	const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / radius));
+	for (let step = 0; step <= steps; step++) {
+		const t = step / steps;
+		fillDisc(image, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, radius, grey);
+	}
+}
+
+/** Fills the area inside a path's lines, row by row: a pixel is inside when an odd number of edges lie left of it. */
+function fillArea(image: RasterImage, lines: readonly TemplatePoint[][], grey: number): void {
+	const edges = lines.flatMap((line) => line.map((from, i) => [from, line[(i + 1) % line.length]] as const));
+	const ys = lines.flat().map((point) => point.y);
+	for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(image.height - 1, Math.ceil(Math.max(...ys))); y++) {
+		const middle = y + 0.5;
+		const crossings = edges
+			.filter(([a, b]) => a.y <= middle !== b.y <= middle)
+			.map(([a, b]) => a.x + ((middle - a.y) / (b.y - a.y)) * (b.x - a.x))
+			.sort((a, b) => a - b);
+		for (let i = 0; i + 1 < crossings.length; i += 2) {
+			const [from, to] = [Math.max(0, Math.round(crossings[i])), Math.min(image.width, Math.round(crossings[i + 1]))];
+			if (from < to) image.pixels.fill(grey, y * image.width + from, y * image.width + to);
+		}
+	}
+}
+
+/**
+ * Printed areas up to this size are the dots of a dot grid, and are left out. A model reads them as full
+ * stops and colons: on five invented pages (2026-12-29, Qwen3-VL-8B) dots cost 2 or 3 of 18 dates, where
+ * lines and squares cost none.
+ */
+const DOT_MAX_PX = 8;
+
+/** Draws what a page's template prints, before the ink goes over it. */
+function drawBackground(image: RasterImage, background: PageBackground, offsetX: number, offsetY: number): void {
+	for (const shape of background.shapes) {
+		if (shape.kind === "text") {
+			drawText(image, shape.text, shape.x - offsetX, shape.y - offsetY, shape.size, shape.bold);
+			continue;
+		}
+		const lines = shape.lines.map((line) => line.map(({ x, y }) => ({ x: x - offsetX, y: y - offsetY })));
+		const [xs, ys] = [lines.flat().map((point) => point.x), lines.flat().map((point) => point.y)];
+		const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+		if (Math.max(right - left, bottom - top) <= DOT_MAX_PX) continue;
+		// Off the image: a page is cut to its ink, and its template goes on past that.
+		if (right < 0 || left > image.width || bottom < 0 || top > image.height) continue;
+		if (shape.fill !== null) fillArea(image, lines, shape.fill);
+		if (shape.stroke === null) continue;
+		const radius = clamp(shape.width / 2, 0.5, MAX_STROKE_RADIUS_PX);
+		for (const line of lines) for (let i = 1; i < line.length; i++) drawSegment(image, line[i - 1], line[i], radius, shape.stroke);
+	}
+}
+
 /** Draws one stroke, with the scene-to-bitmap offset (the ink box's origin) applied to every point. */
 function drawStroke(image: RasterImage, stroke: RmStroke, offsetX: number, offsetY: number): void {
 	const at = (point: RmPoint) => {
@@ -131,13 +186,7 @@ function drawStroke(image: RasterImage, stroke: RmStroke, offsetX: number, offse
 		// instead is what the ink really does, and it measures 0.7 CER points *worse* -- a stroke
 		// thinned towards a point loses the letter's corner, which is exactly where a reader is.
 		const radius = Math.max(pointRadiusPx(stroke, stroke.points[i - 1]), pointRadiusPx(stroke, stroke.points[i]));
-		const distance = Math.hypot(to.x - from.x, to.y - from.y);
-		const steps = Math.max(1, Math.ceil(distance / radius));
-
-		for (let step = 0; step <= steps; step++) {
-			const t = step / steps;
-			fillDisc(image, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, radius);
-		}
+		drawSegment(image, from, to, radius);
 	}
 }
 
@@ -183,25 +232,45 @@ export function inkBounds(page: RmPage): InkBounds | null {
 }
 
 /**
+ * How far above and below its ink a page with a template is shown: enough for the heading over the first
+ * line. The empty rest of the form would only make the writing smaller, as models shrink a big image.
+ */
+const FORM_MARGIN_PX = 160;
+
+/** The box a page with a template is shown in: the whole width of the screen, and the height its ink takes. */
+function formBounds(ink: InkBounds, background: PageBackground): InkBounds {
+	const minX = Math.min(ink.minX, -background.widthPx / 2);
+	const minY = Math.min(ink.minY, Math.max(0, ink.minY - FORM_MARGIN_PX));
+	return {
+		minX,
+		minY,
+		width: Math.min(Math.ceil(Math.max(ink.minX + ink.width, background.widthPx / 2) - minX), MAX_RASTER_WIDTH_PX),
+		height: Math.min(Math.ceil(ink.minY + ink.height + FORM_MARGIN_PX - minY), MAX_RASTER_HEIGHT_PX),
+	};
+}
+
+/**
  * Rasterizes a parsed `.rm` scene into a white-background grayscale bitmap, for OCR backends that
  * need a page image (the Vision and LLM-vision backends).
  *
  * `paddingPx` widens the bitmap on all four sides beyond the ink box. A margin-note crop is produced
  * by handing this a scene holding one cluster's strokes only, and OCR reads a few words far better
  * with quiet space around them than with the ink touching the image edge.
+ *
+ * `background` draws what the page's template prints under the ink, where the page has one.
  */
-export function rasterizePage(page: RmPage, options?: { paddingPx?: number }): RasterImage {
+export function rasterizePage(page: RmPage, options?: { paddingPx?: number; background?: boolean }): RasterImage {
 	const padding = Math.max(0, Math.round(options?.paddingPx ?? 0));
-	const bounds = inkBounds(page);
+	const background = options?.background === true ? page.background : undefined;
+	const ink = inkBounds(page);
+	const bounds = ink !== null && background !== undefined ? formBounds(ink, background) : ink;
 	const width = (bounds?.width ?? PAGE_WIDTH_PX) + 2 * padding;
 	const height = (bounds?.height ?? PAGE_HEIGHT_PX) + 2 * padding;
 	const image: RasterImage = { width, height, pixels: new Uint8Array(width * height).fill(255) };
+	const [offsetX, offsetY] = [(bounds?.minX ?? 0) - padding, (bounds?.minY ?? 0) - padding];
+	if (background !== undefined) drawBackground(image, background, offsetX, offsetY);
 
-	for (const layer of page.layers) {
-		for (const stroke of layer.strokes) {
-			drawStroke(image, stroke, (bounds?.minX ?? 0) - padding, (bounds?.minY ?? 0) - padding);
-		}
-	}
+	for (const layer of page.layers) for (const stroke of layer.strokes) drawStroke(image, stroke, offsetX, offsetY);
 
 	return image;
 }

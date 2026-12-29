@@ -4,13 +4,14 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "../tests/stubs/fake-obsidian";
 import { DOT, FALLING, pageOf, RISING, WORDS } from "../tests/support/crossed-dot-page";
+import { FORM_PAGE, WRITTEN } from "../tests/support/form-page";
 import { MODEL_GENERATIONS } from "./local-model-artefacts";
 import { isLocalModelBusy, pageArgs } from "./local-ocr-runtime";
 import { writeLock } from "./local-model-runtime";
 import type { LocalModelPaths } from "./local-model-store";
 import { classifyRun, type FinishedRun, LocalOcrBackend, type LocalPageOutcome } from "./local-ocr-backend";
 import { ENOUGH_PAGES_TO_MEASURE, readLocalModelSettings } from "./local-model-settings";
-import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, TRANSCRIPTION_PROMPT } from "./llm-transcript";
+import { ACTIONS_TRANSCRIPTION_PROMPT, NOTE_TRANSCRIPTION_PROMPT, TRANSCRIPTION_PROMPT, transcriptionPrompt } from "./llm-transcript";
 import { ocrImage } from "./ocr-backend";
 import type { RmPage } from "./rm-parser";
 
@@ -94,6 +95,18 @@ describe("LocalOcrBackend", () => {
 		expect(runPage).toHaveBeenNthCalledWith(1, ocrImage(pageOf(FALLING, RISING, WORDS)), ACTIONS_TRANSCRIPTION_PROMPT, true);
 		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
 		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(drawn), TRANSCRIPTION_PROMPT, false);
+	});
+
+	it("shows the model a page's template and asks about it as a form when the run asks for Actions, and never otherwise", async () => {
+		const { backend, runPage } = backendOver([textOutcome("- [ ] text"), textOutcome("text"), textOutcome("text")]);
+		await backend.recognize([FORM_PAGE], undefined, "page", { actions: true });
+		await backend.recognize([FORM_PAGE]);
+		await backend.recognize([FORM_PAGE], undefined, "note", { actions: true });
+		const shown = ocrImage(FORM_PAGE, "page", { actions: true });
+		expect(shown).not.toEqual(ocrImage(WRITTEN));
+		expect(runPage).toHaveBeenNthCalledWith(1, shown, transcriptionPrompt("page", { actions: true }, FORM_PAGE), true);
+		expect(runPage).toHaveBeenNthCalledWith(2, ocrImage(WRITTEN), TRANSCRIPTION_PROMPT, false);
+		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(WRITTEN, "note"), NOTE_TRANSCRIPTION_PROMPT, false);
 	});
 
 	// Handwriting with a second loop in its a: the 8B read "agenda" as "@gnula" and "action" as "@action".
