@@ -12,6 +12,8 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-29
+
 ### Fixed
 
 - **Scanning for tags no longer fails on an empty line in a list from reMarkable's cloud.** One such line
