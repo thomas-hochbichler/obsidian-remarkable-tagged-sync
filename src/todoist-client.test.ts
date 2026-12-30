@@ -63,6 +63,7 @@ describe("an exchange with Todoist", () => {
 			{ kind: "update", id: "u3", task: "t3", title: "call Anna" },
 			{ kind: "update", id: "u4", task: "t4", due: null, labels: ["home"] },
 			{ kind: "update", id: "u5", task: "t5", due: "2027-01-09" },
+			{ kind: "update", id: "u8", task: "t8", due: "2027-01-09", rule: { words: "jeden Tag", lang: "de" } },
 			{ kind: "close", id: "u6", task: "t6" },
 			{ kind: "reopen", id: "u7", task: "t7" },
 		]);
@@ -73,6 +74,7 @@ describe("an exchange with Todoist", () => {
 			{ type: "item_update", uuid: "u3", args: { id: "t3", content: "call Anna" } },
 			{ type: "item_update", uuid: "u4", args: { id: "t4", due: null, labels: ["home"] } },
 			{ type: "item_update", uuid: "u5", args: { id: "t5", due: { date: "2027-01-09" } } },
+			{ type: "item_update", uuid: "u8", args: { id: "t8", due: { date: "2027-01-09", string: "jeden Tag", lang: "de", is_recurring: true } } },
 			{ type: "item_close", uuid: "u6", args: { id: "t6" } },
 			{ type: "item_uncomplete", uuid: "u7", args: { id: "t7" } },
 		]);
@@ -108,7 +110,8 @@ describe("an exchange with Todoist", () => {
 					{ id: "open", content: "call Ben @home", checked: false, is_deleted: false, due: null, labels: ["ts zwei worte", 7] },
 					{ id: "done", content: "order wood", checked: true, is_deleted: false, completed_at: "2026-12-29T12:00:00.000000Z", due: { date: "2027-01-08" }, labels: [] },
 					{ id: "gone", content: "", checked: false, is_deleted: true, due: null },
-					{ id: "daily", content: "water plants", checked: false, is_deleted: false, due: { date: "2026-12-30", is_recurring: true }, labels: [] },
+					{ id: "daily", content: "water plants", checked: false, is_deleted: false, due: { date: "2026-12-30", is_recurring: true, string: "jeden Tag", lang: "de" }, labels: [] },
+					{ id: "weekly", content: "tidy up", checked: false, is_deleted: false, due: { date: "2027-01-04", is_recurring: true, string: "every week" }, labels: [] },
 				],
 			}),
 		);
@@ -116,10 +119,11 @@ describe("an exchange with Todoist", () => {
 
 		expect(full).toBe(true);
 		expect(tasks).toEqual([
-			{ id: "open", title: "call Ben @home", due: null, labels: ["ts zwei worte"], done: null, deleted: false },
-			{ id: "done", title: "order wood", due: "2027-01-08", labels: [], done: "2026-12-29", deleted: false },
-			{ id: "gone", title: "", due: null, labels: [], done: null, deleted: true },
-			{ id: "daily", title: "water plants", due: "2026-12-30", labels: [], done: null, deleted: false },
+			{ id: "open", title: "call Ben @home", due: null, rule: null, labels: ["ts zwei worte"], done: null, deleted: false },
+			{ id: "done", title: "order wood", due: "2027-01-08", rule: null, labels: [], done: "2026-12-29", deleted: false },
+			{ id: "gone", title: "", due: null, rule: null, labels: [], done: null, deleted: true },
+			{ id: "daily", title: "water plants", due: "2026-12-30", rule: { words: "jeden Tag", lang: "de" }, labels: [], done: null, deleted: false },
+			{ id: "weekly", title: "tidy up", due: "2027-01-04", rule: { words: "every week", lang: "en" }, labels: [], done: null, deleted: false },
 		]);
 	});
 
@@ -178,6 +182,27 @@ describe("an exchange with Todoist", () => {
 
 		expect(await failing(client(impl).exchange("last", changes))).toBeInstanceOf(RangeError);
 		expect(calls).toEqual([]);
+	});
+});
+
+describe("one task, and the account", () => {
+	it("looks a task up by its id, and tells a deleted one from one it could not ask for", async () => {
+		const { impl, calls } = stubFetch(json({ id: "a/b", content: "call Ben", checked: true, completed_at: "2026-12-29T12:00:00Z", labels: [] }), new Response("{}", { status: 404 }), new Response("{}", { status: 500 }), new Response("<html>"));
+		const todoist = client(impl);
+
+		expect(await todoist.task("a/b")).toEqual({ id: "a/b", title: "call Ben", due: null, rule: null, labels: [], done: "2026-12-29", deleted: false });
+		expect(calls).toEqual([{ url: "https://api.todoist.com/api/v1/tasks/a%2Fb", method: "GET", authorization: `Bearer ${TOKEN}`, fields: {} }]);
+		expect(await todoist.task("gone")).toBeNull();
+		expect(await failing(todoist.task("t"))).toBe("unreachable");
+		expect(await failing(todoist.task("t"))).toBe("unreachable");
+	});
+
+	it("names the account a token belongs to, and fails without one", async () => {
+		const { impl, calls } = stubFetch(json({ user: { id: "123", email: "someone@example.com" } }), json({}));
+
+		expect(await client(impl).account()).toBe("123");
+		expect(calls[0].fields).toEqual({ sync_token: "*", resource_types: ["user"] });
+		expect(await failing(client(impl).account())).toBe("unreachable");
 	});
 });
 

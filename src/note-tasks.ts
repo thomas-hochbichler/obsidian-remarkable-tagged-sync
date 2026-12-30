@@ -42,7 +42,7 @@ const TICKED = /^- \[[xX]\] /u;
 const BLOCK_ID = /( \^[\w-]+)?$/u;
 
 /** A task line as it is without a tick: an open box, and no done or cancelled date. */
-const unticked = (line: string): string => line.replace(TASK_LINE, "- [ ] ").replace(TICK_DATE, "").trimEnd();
+export const unticked = (line: string): string => line.replace(TASK_LINE, "- [ ] ").replace(TICK_DATE, "").trimEnd();
 
 /** The done date a ticked line carries, "" for one without; null for a line that is not ticked. */
 export const tickOf = (line: string): string | null => (TICKED.test(line) ? (DONE_DATE.exec(line)?.[0] ?? "") : null);
@@ -86,6 +86,41 @@ function split(block: string): { groups: TaskGroup[]; others: string[] } {
  */
 export function withoutTasks(block: string): string {
 	return block.replace(ACTIONS_BLOCK_RE, (actions) => split(actions).others.join("\n"));
+}
+
+/** The tasks of a note's Actions block as they stand there. [] for a note without a block. */
+export function taskGroups(content: string): readonly TaskGroup[] {
+	return split(readActions(content)).groups;
+}
+
+/** A note with each task line of its Actions block replaced by the one in its place in `lines`, or taken out for null. */
+export function withTaskLines(content: string, lines: readonly (string | null)[]): string {
+	return content.replace(ACTIONS_BLOCK_RE, (block) => {
+		let at = 0;
+		const kept = block.split("\n").map((line) => (TASK_LINE.test(line) ? lines[at++] : line));
+		return kept.filter((line) => line !== null).join("\n");
+	});
+}
+
+/** What a task line says: its words, its due day, whether it is ticked, and its tags. */
+export interface TaskSays {
+	readonly title: string;
+	readonly due: string | null;
+	readonly done: boolean;
+}
+
+export function taskSays(line: string): TaskSays & { readonly tags: readonly string[] } {
+	const { text, rest } = taskParts(unticked(line));
+	return { title: normal(text), due: dueOf(rest), done: TICKED.test(line), tags: tagsOf(rest).map((tag) => tag.trim()) };
+}
+
+/** A task line made to say something else. Its link, its tags and all that was added stay; `day` is the done date of a new tick. */
+export function sayingInstead(line: string, says: TaskSays, day: string): string {
+	const open = unticked(line);
+	const { text, link, rest } = taskParts(open);
+	const title = normal(text) === says.title ? text : says.title;
+	const plain = joined({ text: title, link, rest: dueOf(rest) === says.due ? rest : withDue(rest, says.due) });
+	return says.done ? ticked(plain, tickOf(line) ?? ` ✅ ${day}`) : plain;
 }
 
 /** The task lines of a note's Actions block, each without its tick. [] for a note without a block. */
@@ -191,9 +226,10 @@ const idsOf = (line: string): string[] => line.match(IDS) ?? [];
  * The same line first, then the same id, then the same words. A line left over was reworded: it is the
  * written line it is closest to, else the one missing between its neighbours. As many left over on both
  * sides are the same tasks in the same order. Anything else cannot be told, and counts as added: the note
- * is then left alone, where a guess could write over the user's words.
+ * is then left alone, where a guess could write over the user's words. Without `byPlace`, only what a line
+ * says counts: a sync that wrote the note may have put another task where one was.
  */
-function counterparts(lines: readonly string[], written: readonly string[]): (number | undefined)[] {
+export function counterparts(lines: readonly string[], written: readonly string[], byPlace = true): (number | undefined)[] {
 	const found = lines.map((): number | undefined => undefined);
 	const free = new Set(written.keys());
 	const textOf = (line: string): string => normal(taskParts(line).text);
@@ -215,6 +251,7 @@ function counterparts(lines: readonly string[], written: readonly string[]): (nu
 		const distance = (index: number): number => levenshtein(textOf(lines[at]), textOf(written[index]));
 		return [...free].filter((index) => alike(textOf(lines[at]), textOf(written[index]), 0.5)).sort((a, b) => distance(a) - distance(b))[0];
 	});
+	if (!byPlace) return found;
 	pair((at) => {
 		const before = at === 0 ? -1 : found[at - 1];
 		const after = at === lines.length - 1 ? written.length : found[at + 1];

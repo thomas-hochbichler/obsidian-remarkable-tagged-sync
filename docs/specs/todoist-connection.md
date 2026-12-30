@@ -19,6 +19,13 @@ One Pro switch connects the tasks under Actions with the user's Todoist account,
 
 - **Open tasks only.** An event (`#event`) and a task that is already done stay in Obsidian. A task that was
   sent and is done later is completed in Todoist.
+- **Only tasks under Actions.** A task the user types into another note never goes (decided by the user on
+  2026-12-30).
+- **A filter field, "Only tasks with this tag"**, narrows that further. Empty, every open task under Actions
+  goes. With `#urgent`, only the ones under that printed heading go; with a tag of the sign table, only the
+  ones drawn with its sign. `#work` counts for `#work/home` too. A task that gets the tag later goes then, and
+  one that was sent stays connected when it loses the tag.
+- **A page that gives two notes**, as it carries two tags, sends its tasks from one of them.
 - **The words are the title**, without the link and the tags. The due date goes as a day.
 - **The tags become labels**, the one from *Tag for every task* too. So a user who sets that field finds all
   handwritten tasks in Todoist under one label.
@@ -47,7 +54,8 @@ Each side is compared with what both held after the last exchange, field by fiel
 - Done wins over open, from either side, when both changed.
 - A day that stays the same in the note never touches the due date in Todoist, so a time or a recurrence set
   there survives.
-- A task crossed on the tablet stays done, also when it is reopened in Todoist.
+- A task reopened in Todoist opens in the note, as when the user unticks it there. If it is crossed on the
+  tablet, the next reading of its page completes it again, on both sides.
 
 ### The plugin deletes nothing in Todoist
 
@@ -94,14 +102,17 @@ is said while all is well.
   stood after the last exchange, the title, day, labels and state both sides held, and what still has to be
   sent. A record this build cannot read is carried along untouched.
 - **A task is found again as the Actions block finds it**: the same line, an id on it, the same words, the
-  closest words, its place. Where that is not clear, the exchange leaves the note alone and tries again
-  later. It guesses nothing.
+  closest words. Its place counts only while no sync has written the note since the last exchange, as then
+  every change is the user's rewording. After a sync, a line that is like none of the known ones is a new
+  task, and a known one that is gone is completed. A mistake there costs the connection to a comment, never a
+  task.
 - **One request type does it all**: Todoist's incremental sync, which takes the changes to send and answers
   with what changed since the last time. The token for the next time is stored with the records in one save. It
   is read in full once when it is new or no longer known; a full answer lists open tasks only, so a missing
   task is looked up by its id before it counts as done or deleted.
-- **Every change to send has an id of its own, stored before it is sent.** After a lost answer the same id goes
-  again, and Todoist takes it once. The id of a new task follows from the note, the page and the words, so
+- **A change that must not happen twice has the same id each time it is sent**: a new task, and a task done,
+  which would move a recurring one on by two days. After a lost answer it goes again, and Todoist takes it
+  once. The id of a new task follows from the note, the page and the words, so
   two computers that share the vault do not make it twice. (Checked live on 2026-12-30 with two clients and
   one token.)
 - **Changes in a note go through the vault's own read-and-write step**, on the lines as they stand at that

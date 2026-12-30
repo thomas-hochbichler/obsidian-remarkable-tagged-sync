@@ -70,7 +70,7 @@ export const TICKED_BOX = "☑";
 const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
 
 /** The tag of an event. A page's deadline is not the day an event happens on. */
-const EVENT_TAG = "#event";
+export const EVENT_TAG = "#event";
 
 /** The default sign table of 1.13.0: bullet-journal notation, with the event circle as an open task tagged `#event`. */
 const JOURNAL_SIGNS: readonly SignRow[] = [

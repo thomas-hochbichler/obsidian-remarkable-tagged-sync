@@ -93,3 +93,308 @@
       layer: unit
       file: src/todoist-client.test.ts
       test: "the projects > fail on an answer without them, and on a refused token"
+
+    - id: O1.13
+      scenario: One task is asked for that is done, deleted, or cannot be read because Todoist fails
+      expect: The task, none for a deleted one, and a failure that is not taken for a deletion
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "one task, and the account > looks a task up by its id, and tells a deleted one from one it could not ask for"
+
+    - id: O1.14
+      scenario: The account of a token is asked for
+      expect: Its id, or a failure when the answer has none
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "one task, and the account > names the account a token belongs to, and fails without one"
+
+# The load-bearing rows are O2.2 (the loop that ruled out the other plugin), O2.6 and O2.9 (what counts as
+# a task that is gone) and O4.1 (a lost answer makes no second task).
+
+- feature: O2
+  name: Tasks under Actions go to Todoist
+  code: src/todoist-exchange.ts
+  tier: pro
+  scenarios:
+    - id: O2.1
+      scenario: A note has two open tasks, a done one and an event
+      expect: The two open ones are in Todoist with day, labels and a link to the note, and the note is not written
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > sends the open tasks with words, day, labels and the way back, and neither events nor done ones"
+
+    - id: O2.2
+      scenario: Ten exchanges while nothing changes on either side
+      expect: Nothing is sent, written or saved
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > sends and writes nothing over ten exchanges without a change, and saves nothing"
+
+    - id: O2.3
+      scenario: The filter names a tag; tasks have it, a nested one, a similar one, or none; one gets it later, one loses it
+      expect: Those with it go, the late one too, and the sent one stays connected
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > sends only what the filter lets through, a nested tag too, and a task once it gets the tag"
+
+    - id: O2.4
+      scenario: Words, day and tags change in the note, while the user has a label of their own in Todoist
+      expect: The same task changes in Todoist, and the user's label stays
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > sends new words, another day and other tags, and keeps the user's labels"
+
+    - id: O2.5
+      scenario: A task is ticked, unticked and ticked again in the note
+      expect: It is completed, reopened and completed in Todoist
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > completes a ticked task and reopens it with the tick"
+
+    - id: O2.6
+      scenario: A line goes from the note and comes back, by then on another page
+      expect: The task is completed, not deleted, and then reopened; none is made twice
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > completes a task whose line is gone, never deletes it, and reopens it when the line is back"
+
+    - id: O2.7
+      scenario: The user reopens a task in Todoist whose line had gone; another was done there before its line went
+      expect: Nothing more is sent for either
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > leaves a task alone that was reopened in Todoist after its line had gone, and one done there before"
+
+    - id: O2.8
+      scenario: A line is replaced by quite another one, once by a sync and once by the user
+      expect: After a sync the old task is completed and a new one made; the user's rewording renames the task
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > takes another task in the place of an erased one for a new one after a sync, and for a rewording when the user typed"
+
+    - id: O2.9
+      scenario: The note is deleted, empty, or cut off in the middle, and a task changes in Todoist meanwhile
+      expect: No task is completed, and the change is in the note once it is whole again
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > says nothing about the tasks of a note that is gone or stands there half written"
+
+    - id: O2.10
+      scenario: A notebook gives two notes and one for a tagged page, another document only page notes, and an old note is no longer kept up to date
+      expect: Each task is in Todoist once, from the same note each time
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from the note to Todoist > sends the tasks of a page that is in several notes once"
+
+    - id: O2.11
+      scenario: The connection is switched on with tasks in the vault, with and without a filter, and the answer is no
+      expect: The question names their number; those stay out, and later ones go
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "the question when the connection is switched on > counts the tasks that would go, by the filter, and leaves them out for good on no"
+
+    - id: O2.12
+      scenario: The connection is switched on again with tasks on their way or in Todoist, and the answer is no
+      expect: Only the new one is counted and left out, and the others stay connected
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "the question when the connection is switched on > counts no task that is on its way or in Todoist already, and keeps those connected"
+
+    - id: O2.13
+      scenario: The last task of a note goes, and it was never in Todoist
+      expect: Its record is empty, and is saved once
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "the question when the connection is switched on > keeps no record of a note once it has no task"
+
+- feature: O3
+  name: Changes in Todoist reach the note
+  code: src/todoist-tasks.ts
+  tier: pro
+  scenarios:
+    - id: O3.1
+      scenario: Words, day and tick change in Todoist, on lines with a tag, a priority and a block id
+      expect: The lines say so, a tick with its day, all else on them stays, and nothing of it goes back
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > brings a tick with its day, new words, another day and a day taken off, and keeps all else on the line"
+
+    - id: O3.2
+      scenario: A task done in Todoist is reopened there
+      expect: The line is open again and without its done date
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > opens a task that was reopened there, and takes its done date off"
+
+    - id: O3.3
+      scenario: A task is deleted in Todoist; its line comes back on its page, and the same words on another
+      expect: The line goes, as if the user had deleted it; only the words on the other page are a new task
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > takes a task deleted there off the note, for good, and counts as the user's deletion for the next sync"
+
+    - id: O3.4
+      scenario: A task with lines of the user beneath it is deleted in Todoist, then reworded, then its line goes
+      expect: Line and lines beneath stay, and it is never sent again
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > keeps a task deleted there while lines of the user stand beneath it, and does not send it again"
+
+    - id: O3.5
+      scenario: A recurring task is done in Todoist, then in the note, then gets another day in the note
+      expect: The note shows the next day and an open task each time, and Todoist keeps the rule
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > moves a recurring task on in the note, from either side, and keeps its rule when the note names another day"
+
+    - id: O3.6
+      scenario: Todoist no longer knows how far it had told us, and one task was done and one deleted
+      expect: Both are looked up, one is ticked and one goes
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > finds out what became of a task that a full answer does not list"
+
+    - id: O3.7
+      scenario: The user types in the note between its reading and its writing
+      expect: What they typed stays and goes to Todoist, and the tick is there too
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > works on the note as it is when it is written, not as it was read"
+
+    - id: O3.8
+      scenario: The note loses its end between its reading and its writing
+      expect: Nothing is written, and the tick comes once the note is whole
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > writes nothing into a note that lost its end meanwhile"
+
+    - id: O3.9
+      scenario: Both sides change the words, the day or both of a task, and one is done there and reworded here
+      expect: Field by field the one that changed counts, the note where both did, and done before open
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when both sides changed a task > lets the note win for words and day, each field on its own, and done win over open"
+
+    - id: O3.10
+      scenario: Both sides open a done task; both take a task away
+      expect: It is open on both; nothing is sent for the other
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when both sides changed a task > opens a done task that both opened, and forgets one that both took away"
+
+    - id: O3.11
+      scenario: The words of a task are blank in Todoist, or taken off the line in the note
+      expect: The words of the other side stay, or come back
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when both sides changed a task > never leaves a task without words, on either side"
+
+    - id: O3.12
+      scenario: A task done in Todoist is opened again in the note, where only its tick is taken off
+      expect: Its done date goes too, and it is open in Todoist
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "from Todoist to the note > takes the done date off a task that the user opens again in the note"
+
+- feature: O4
+  name: An exchange with Todoist that goes wrong
+  code: src/todoist-exchange.ts
+  tier: pro
+  scenarios:
+    - id: O4.1
+      scenario: The answer to two new tasks is lost; then one is reworded and the other's line goes
+      expect: Two tasks in Todoist, one with the new words and one completed
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > makes no task twice after a lost answer, also when the task changed meanwhile, or its line went"
+
+    - id: O4.2
+      scenario: The answer to a done recurring task is lost
+      expect: It moves on by one day, not two
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > moves a recurring task on once after a lost answer"
+
+    - id: O4.3
+      scenario: Todoist answers, and says nothing about the changes
+      expect: They go again the next time
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > sends a change again that Todoist said nothing about"
+
+    - id: O4.4
+      scenario: The token is refused while a task has new words
+      expect: The cause is named, and the words go once it works again
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > sends a change again that did not arrive"
+
+    - id: O4.5
+      scenario: Two computers send the same new tasks before either has seen the other's data
+      expect: Each task is made once
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > makes one task when two computers send the same new one"
+
+    - id: O4.6
+      scenario: Todoist takes a change and does not list the task in its answer
+      expect: The plugin's own change is not undone as one made in Todoist
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > does not take its own change for one made in Todoist when the answer leaves the task out"
+
+    - id: O4.7
+      scenario: Todoist refuses a new task and a change, then both get other words; another refused one is erased
+      expect: Each is sent once and set aside, the others go, and with other words they go too
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > sets a refused task and a refused change aside until they say something else, and sends the others"
+
+    - id: O4.8
+      scenario: Todoist refuses to complete a task whose line is gone
+      expect: It is asked once
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > does not complete a task again and again when Todoist refuses"
+
+    - id: O4.9
+      scenario: A task is deleted in Todoist just before a change to it arrives
+      expect: Its line goes from the note
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > sees a task as deleted when a change to it is refused for that"
+
+    - id: O4.10
+      scenario: The project for new tasks no longer exists
+      expect: The tasks go to the Inbox, and the exchange says so once
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > sends new tasks to the Inbox when their project is gone, and says so"
+
+    - id: O4.11
+      scenario: The token is replaced by a new one of the same account, then by one of another
+      expect: The first goes on; with the second nothing is sent and no note is touched
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > stops before anything is sent or read with a token of another account, and goes on with a new one of the same"
+
+    - id: O4.12
+      scenario: A newer version of the plugin recorded the tasks of a note
+      expect: The record stays as it is, and the note's tasks are left alone
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > leaves the tasks a newer version recorded as they are"
+
+    - id: O4.13
+      scenario: The plugin itself has a fault during an exchange
+      expect: It is not reported as Todoist's
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > lets a fault of its own through, rather than call it Todoist's"
+
+    - id: O4.14
+      scenario: 230 new tasks at once
+      expect: Three requests, and each task once
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > sends more changes than one request takes in several"

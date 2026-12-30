@@ -10,7 +10,7 @@ import { withTimeout } from "./licence-client";
 import { type Fetch, obsidianFetch } from "./obsidian-fetch";
 import { realSleep, retryOnceAfter, type Sleep } from "./retry-after";
 
-const TODOIST_SYNC = "https://api.todoist.com/api/v1/sync";
+const TODOIST_API = "https://api.todoist.com/api/v1";
 
 /** How long one call may take before the exchange stops waiting. */
 export const TODOIST_TIMEOUT_MS = 30_000;
@@ -38,6 +38,12 @@ export class TodoistError extends Error {
 	}
 }
 
+/** The rule of a recurring task, in the user's words ("every day") and their language. */
+export interface TodoistRule {
+	readonly words: string;
+	readonly lang: string;
+}
+
 /** A task as Todoist holds it. */
 export interface TodoistTask {
 	readonly id: string;
@@ -45,6 +51,8 @@ export interface TodoistTask {
 	readonly title: string;
 	/** Its due day here, `YYYY-MM-DD`, without the time it may have; null for none. */
 	readonly due: string | null;
+	/** Its rule when it is recurring, else null. */
+	readonly rule: TodoistRule | null;
 	readonly labels: readonly string[];
 	/** The day it was completed here, null while it is open. */
 	readonly done: string | null;
@@ -66,8 +74,19 @@ export type TodoistChange =
 			/** Null for the Inbox. */
 			readonly project: string | null;
 	  }
-	/** A field left out stays as it is in Todoist, so an unchanged day keeps its time and its recurrence. */
-	| { readonly kind: "update"; readonly id: string; readonly task: string; readonly title?: string; readonly due?: string | null; readonly labels?: readonly string[] }
+	/**
+	 * A field left out stays as it is in Todoist, so an unchanged day keeps its time. A new day needs the
+	 * task's `rule` beside it, or a recurring task would be one no more.
+	 */
+	| {
+			readonly kind: "update";
+			readonly id: string;
+			readonly task: string;
+			readonly title?: string;
+			readonly due?: string | null;
+			readonly rule?: TodoistRule | null;
+			readonly labels?: readonly string[];
+	  }
 	/** Done. A recurring task moves to its next day instead, as in Todoist's own apps. */
 	| { readonly kind: "close"; readonly id: string; readonly task: string }
 	| { readonly kind: "reopen"; readonly id: string; readonly task: string };
@@ -93,6 +112,10 @@ export interface TodoistProject {
 export interface TodoistClient {
 	/** Sends at most {@link MAX_CHANGES} changes and asks what changed since `token`. */
 	exchange(token: string, changes: readonly TodoistChange[]): Promise<TodoistAnswer>;
+	/** One task as it is now, for one a full answer does not list; null for one that was deleted. */
+	task(id: string): Promise<TodoistTask | null>;
+	/** The id of the account the token belongs to. */
+	account(): Promise<string>;
 	/** The user's projects, archived ones left out. Also what the settings ask to see whether the token works. */
 	projects(): Promise<TodoistProject[]>;
 }
@@ -114,10 +137,12 @@ function dayHere(value: unknown): string | null {
 function readTask(value: unknown): TodoistTask {
 	if (!isRecord(value) || typeof value.id !== "string" || typeof value.content !== "string") throw notAnAnswer();
 	const checked = value.checked === true;
+	const due = isRecord(value.due) ? value.due : {};
 	return {
 		id: value.id,
 		title: value.content,
-		due: isRecord(value.due) ? dayHere(value.due.date) : null,
+		due: dayHere(due.date),
+		rule: due.is_recurring === true && typeof due.string === "string" ? { words: due.string, lang: typeof due.lang === "string" ? due.lang : "en" } : null,
 		labels: strings(value.labels),
 		// Done without a day would read as open: any day will do then, and the last change is the closest.
 		done: checked ? (dayHere(value.completed_at) ?? dayHere(value.updated_at) ?? dayHere(new Date().toISOString())) : null,
@@ -127,7 +152,8 @@ function readTask(value: unknown): TodoistTask {
 
 /** A change as the API takes it. */
 function command(change: TodoistChange): Json {
-	const due = (day: string | null): Json | null => (day === null ? null : { date: day });
+	const due = (day: string | null, rule?: TodoistRule | null): Json | null =>
+		day === null ? null : { date: day, ...(rule ? { string: rule.words, lang: rule.lang, is_recurring: true } : {}) };
 	switch (change.kind) {
 		case "add":
 			return {
@@ -149,7 +175,7 @@ function command(change: TodoistChange): Json {
 				args: {
 					id: change.task,
 					...(change.title === undefined ? {} : { content: change.title }),
-					...(change.due === undefined ? {} : { due: due(change.due) }),
+					...(change.due === undefined ? {} : { due: due(change.due, change.rule) }),
 					...(change.labels === undefined ? {} : { labels: change.labels }),
 				},
 			};
@@ -168,16 +194,19 @@ function failure(status: number): TodoistError {
 }
 
 export function createTodoistClient(token: string, fetchImpl: Fetch = obsidianFetch, sleep: Sleep = realSleep, timeoutMs: number = TODOIST_TIMEOUT_MS): TodoistClient {
-	const sync = async (fields: Record<string, string>): Promise<Json> => {
-		const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" };
+	const request = async (path: string, init: { method: string; body?: string }): Promise<Response> => {
+		const headers = { Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/x-www-form-urlencoded" }) };
 		const send = async (): Promise<Response> => {
 			try {
-				return await withTimeout(fetchImpl(TODOIST_SYNC, { method: "POST", headers, body: new URLSearchParams(fields).toString() }), timeoutMs);
+				return await withTimeout(fetchImpl(`${TODOIST_API}/${path}`, { ...init, headers }), timeoutMs);
 			} catch {
 				throw new TodoistError("unreachable", "Could not reach Todoist.");
 			}
 		};
-		const response = await retryOnceAfter(send, sleep);
+		return await retryOnceAfter(send, sleep);
+	};
+	const sync = async (fields: Record<string, string>): Promise<Json> => {
+		const response = await request("sync", { method: "POST", body: new URLSearchParams(fields).toString() });
 		if (!response.ok) throw failure(response.status);
 		const body: unknown = await response.json().catch(() => null);
 		if (!isRecord(body)) throw notAnAnswer();
@@ -205,6 +234,19 @@ export function createTodoistClient(token: string, fetchImpl: Fetch = obsidianFe
 				else if (isRecord(answer)) refused.set(change.id, typeof answer.error_tag === "string" ? answer.error_tag : "UNKNOWN");
 			}
 			return { token: body.sync_token, full: body.full_sync === true, tasks: body.items.map(readTask), taken, refused };
+		},
+
+		async task(id) {
+			const response = await request(`tasks/${encodeURIComponent(id)}`, { method: "GET" });
+			if (response.status === 404) return null;
+			if (!response.ok) throw failure(response.status);
+			return readTask(await response.json().catch(() => null));
+		},
+
+		async account() {
+			const { user } = await sync({ sync_token: FROM_THE_START, resource_types: '["user"]' });
+			if (!isRecord(user) || typeof user.id !== "string") throw notAnAnswer();
+			return user.id;
 		},
 
 		async projects() {
