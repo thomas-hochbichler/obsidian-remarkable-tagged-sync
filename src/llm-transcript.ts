@@ -58,8 +58,9 @@ export const MEASURED_SIGNS: readonly string[] = ["•", "X", ">", "<", "○", "
  * They were not enough: on short pages that mix dashes, dots and crosses, the way people really write,
  * the model still wrote half the signs as "- ". The example lines are what stops that, and the sentence
  * before them brings back the cross: 25 -> 49 of 51 tasks on pages no wording was chosen on. The two
- * box lines are there so that sentence does not cost a ticked box; without them it did. None of the
- * example's words ever came out in a transcript.
+ * box lines are there so that sentence does not cost a ticked box; without them it did. On a page with
+ * writing none of the example's words ever came out. On one with ink but no words they did, on ten of
+ * twelve drawings (2026-12-30), so {@link sanitizeTranscript} drops an answer made of them alone.
  *
  * `added` are the signs of the user's sign table the list does not name yet (ticket 08), appended in
  * table order; none for the default table, which then gives the measured string byte for byte.
@@ -76,9 +77,11 @@ function actionsTranscriptionPrompt(added: readonly string[]): string {
 		" A drawn checkbox is still written as - [ ] or - [x]." +
 		" A cross without a box around it is the sign X: write X text, never - text or - [x] text." +
 		" For example, six drawn lines, the last two with a box, come out as:\n" +
-		"— first note\nX buy milk\n— second note\n• call Anna\n- [ ] water plants\n- [x] pack bags"
+		EXAMPLE_LINES.join("\n")
 	);
 }
+
+const EXAMPLE_LINES: readonly string[] = ["— first note", "X buy milk", "— second note", "• call Anna", "- [ ] water plants", "- [x] pack bags"];
 
 /** The page prompt with Actions on and the default sign table: the measured one. */
 export const ACTIONS_TRANSCRIPTION_PROMPT = actionsTranscriptionPrompt([]);
@@ -387,6 +390,11 @@ export function sanitizeTranscript(text: string): string {
 		if (/^`{1,3}$/.test(line)) continue;
 		kept.push(lines[i]);
 	}
+
+	// 4. The Actions prompt's own example, which a page without words is answered with. One such line may
+	//    be the user's, two or more with nothing beside them are not.
+	const written = kept.map((line) => line.trim()).filter((line) => line !== "");
+	if (written.length > 1 && written.every((line) => EXAMPLE_LINES.includes(line))) return "";
 
 	return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }

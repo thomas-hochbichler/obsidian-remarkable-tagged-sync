@@ -12,6 +12,13 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+### Fixed
+
+- **A page with a drawing and no words no longer gives you tasks you never wrote (Pro).** With Actions on,
+  the managed model could answer such a page with the examples from the plugin's own instructions: "buy
+  milk", "call Anna", "water plants" and "pack bags". If you find them in a note, open it and run
+  *Re-transcribe this note*.
+
 ## [1.13.1] - 2026-12-29
 
 ### Fixed
