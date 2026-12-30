@@ -45,17 +45,38 @@ export function dayLabel(heading: string): "date" | "deadline" | null {
 	return DATE_LABELS.includes(word) ? "date" : DEADLINE_LABELS.includes(word) ? "deadline" : null;
 }
 
+/** Headings that fit anything written below them: a tag of theirs would say no more than "this is a task". */
+const CATCH_ALLS: readonly string[] = ["todo", "todos", "todolist", "task", "tasks", "tasklist", "checklist", "aufgabe", "aufgaben", "aufgabenliste", "checkliste", "list", "liste", "when", "wann", "done", "erledigt"];
+/** The same, beside another word too: "Notes / Goals". */
+const NOTES: readonly string[] = ["note", "notes", "notiz", "notizen"];
+
+/** What the months or the weekdays of `days` are called, whole and short,in the languages printed planners mostly come in. */
+function calendarNames(part: "month" | "weekday", days: readonly number[]): ReadonlySet<string> {
+	const formats = ["en", "de", "fr", "es", "it", "nl", "pt"].flatMap((language) => (["long", "short"] as const).map((form) => new Intl.DateTimeFormat(language, { [part]: form, timeZone: "UTC" })));
+	return new Set(formats.flatMap((format) => days.map((day) => plain(format.format(day)))));
+}
+const MONTHS = calendarNames("month", Array.from({ length: 12 }, (_, at) => Date.UTC(2027, at, 1)));
+const WEEKDAYS = calendarNames("weekday", Array.from({ length: 7 }, (_, at) => Date.UTC(2027, 0, 1 + at)));
+
+/** Whether a heading is a month or a date and nothing else: "January 2027", "Monday, 4 January". */
+function isMonth(words: readonly string[]): boolean {
+	const named = words.filter((word) => /\p{L}/u.test(word));
+	return named.some((word) => MONTHS.has(word)) && named.every((word) => MONTHS.has(word) || WEEKDAYS.has(word));
+}
+
 /** More words than this are an instruction to the writer, not the name of a field. */
 const MAX_TAG_WORDS = 5;
 
 /**
  * The tag a task gets from the printed heading it stands under (`#tasks-for-others`). Null for a heading
- * that says nothing about the task: a day or a time to fill in, a single letter, a whole sentence.
+ * that says nothing about the task: a day or a time to fill in, a month, "Notes" or "To do", a single
+ * letter, a whole sentence.
  */
 export function headingTag(heading: string): string | null {
 	const words = heading.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
 	const letters = words.join("").match(/\p{L}/gu) ?? [];
 	if (dayLabel(heading) !== null || TIME_LABELS.includes(plain(heading)) || letters.length < 2 || words.length > MAX_TAG_WORDS) return null;
+	if (CATCH_ALLS.includes(plain(heading)) || heading.split("/").some((part) => NOTES.includes(plain(part))) || isMonth(words)) return null;
 	return `#${words.join("-")}`;
 }
 
@@ -133,8 +154,10 @@ function headingsOf({ shapes, widthPx }: PageBackground): Heading[] {
 		// is at the page's edge, with a line on the other side or a heading that starts near that edge.
 		const atEdge = first && (lineRight !== Infinity || text.x < -edge + widthPx * 0.15);
 		const left = lineLeft !== -Infinity ? lineLeft : atEdge ? -Infinity : text.x - HANG * text.size;
-		const next = Math.min(Infinity, ...beside.filter((other) => other.x > text.x).map((other) => other.x - HANG * other.size));
-		return { text: text.text.trim(), left, right: lineRight !== Infinity ? lineRight : next, top: text.y - text.size, size: text.size };
+		// The nearest heading to the right ends the column, unless a printed line stands before it.
+		const following = closest(beside.filter((other) => other.x > text.x && other.x < lineRight), (other) => other.x);
+		const next = following === null ? Infinity : following.x - HANG * following.size;
+		return { text: text.text.trim(), left, right: Math.min(lineRight, next), top: text.y - text.size, size: text.size };
 	});
 }
 

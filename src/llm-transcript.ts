@@ -1,4 +1,4 @@
-import { withPrintedBoxes, writtenBoxes } from "./form-boxes";
+import { boxMarks, withPrintedBoxes, writtenBoxes } from "./form-boxes";
 import { formFields,headingOf, printedHeadings } from "./form-fields";
 import { type OcrFraming, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
 import { inkBounds, readableBackground } from "./page-rasterizer";
@@ -191,13 +191,16 @@ const MAX_FORM_FIELDS = 12;
 export function pageParts(page: RmPage, framing: OcrFraming, options: RecognizeOptions = {}, split: { splitTall?: boolean } = {}): PagePart[] {
 	if (framing !== "page" || options.actions !== true) return splitAtTypedText(page, split);
 	const inked = (scene: RmPage) => splitAtTypedText(scene, split).map((part) => {
-		const boxes = part.kind === "ink" ? writtenBoxes(part.scene) : null;
+		const boxes = part.kind === "ink" ? writtenBoxes(part.scene, page) : null;
 		return boxes === null ? part : { ...part, boxes };
 	});
 	const fields = hasTypedText(page) ? null : formFields(page);
 	if (fields === null || fields.length > MAX_FORM_FIELDS) return inked(page);
 	const printed = printedHeadings(page);
-	return fields.flatMap(({ heading, beside, scene }) => inked(scene).map((part, i) => ({ ...part, printed, ...(i === 0 && heading !== null ? { heading, beside } : {}) })));
+	// Ticks in a column of boxes are no field to read: `writtenBoxes` gives them to the lines beside them.
+	const marks = boxMarks(page);
+	const written = fields.filter(({ scene }) => scene.layers.some((layer) => layer.strokes.some((stroke) => !marks.has(stroke))));
+	return written.flatMap(({ heading, beside, scene }) => inked(scene).map((part, i) => ({ ...part, printed, ...(i === 0 && heading !== null ? { heading, beside } : {}) })));
 }
 
 /**

@@ -1772,6 +1772,20 @@
       file: src/form-boxes.test.ts
       test: "writtenBoxes > counts a box drawn with two lines once"
 
+    - id: L11.52
+      scenario: "A planner prints its boxes in a narrow column left of the field that is written in, one of them crossed; then the writing starts far from the boxes"
+      expect: "The lines get their boxes, one ticked; the lines far away get none"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > finds the boxes a planner prints in a narrow column of their own, and the marks in them, for the field beside it"
+
+    - id: L11.53
+      scenario: "A planner prints boxes of 16 pixels, and the writing beside them is larger"
+      expect: "Each line belongs to its box"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenBoxes > takes writing for the line of a small box it stands a little above or below"
+
 - feature: L12
   name: A task takes the printed heading it stands under as its tag
   code: src/form-fields.ts
@@ -1958,6 +1972,34 @@
       layer: unit
       file: pro/anthropic-ocr-backend.test.ts
       test: "AnthropicOcrBackend > reads a form field by field for Actions, each answer under its printed heading"
+
+    - id: L12.26
+      scenario: "Two headings stand side by side with no line between them, and a printed line right of both"
+      expect: "Each heading has the writing below it"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "formFields > ends a column at the next heading beside it when the printed line stands behind that one"
+
+    - id: L12.27
+      scenario: "A page prints a month, a date, Notes, Notes / Goals, To-do or Tasks; another prints Monday, Notes for Ben or March plans"
+      expect: "The first ones give no tag, the others do"
+      layer: unit
+      file: src/form-fields.test.ts
+      test: "headingTag > gives none for a month or a date, nor for a title that fits anything"
+
+    - id: L12.28
+      scenario: "A form has a column Done with a tick in its box and a column Task with a line written in it"
+      expect: "Only the column Task is read, and its line has a ticked box"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "pageParts > reads no field that holds only ticks, and gives them to the lines beside their boxes"
+
+    - id: L12.29
+      scenario: "The page of a form comes from a PDF"
+      expect: "The picture and the prompt are those of the ink alone; the boxes are found all the same"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "pageParts > does not show a reader the print of a PDF, and still finds its headings and boxes"
 
 - feature: L13
   name: Changes made to a task in Obsidian or a task app

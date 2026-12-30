@@ -24,6 +24,11 @@ const DOT = 0.5;
 const MARK_REACH = 0.25;
 /** How far above or below a box its writing may stand when no other box is near, in box sizes. */
 const LINE_REACH = 1;
+/** The same for a small box, in device pixels. */
+const LINE_REACH_PX = 32;
+/** How far right of a box in another column its line may start, in box sizes and device pixels. */
+const ACROSS = 3;
+const ACROSS_PX = 100;
 
 const heightOf = (box: Box): number => box.bottom - box.top;
 const middleOf = (box: Box): number => (box.top + box.bottom) / 2;
@@ -46,8 +51,8 @@ function centreOf(points: readonly RmPoint[]): { x: number; y: number } {
 	return { x: middle(points.map(({ x }) => x)), y: middle(points.map(({ y }) => y)) };
 }
 
-/** The checkboxes, round ones too, that the shown part of the template prints. */
-function checkboxes({ shapes, column }: NonNullable<RmPage["background"]>): Box[] {
+/** The checkboxes, round ones too, that the page prints. */
+function checkboxes({ shapes }: NonNullable<RmPage["background"]>): Box[] {
 	const boxes: Box[] = [];
 	for (const shape of shapes) {
 		if (shape.kind !== "path") continue;
@@ -57,7 +62,6 @@ function checkboxes({ shapes, column }: NonNullable<RmPage["background"]>): Box[
 			const box = around(line);
 			const [short, long] = [box.right - box.left, heightOf(box)].sort((a, b) => a - b);
 			if (short < MIN_BOX_PX || long > MAX_BOX_PX || long > SQUARE * short) continue;
-			if (column !== undefined && (box.left < column.left || box.right > column.right)) continue;
 			// A box drawn with two lines is one.
 			if (!boxes.some((other) => overlap(box, other))) boxes.push(box);
 		}
@@ -69,8 +73,11 @@ function checkboxes({ shapes, column }: NonNullable<RmPage["background"]>): Box[
  * For each handwritten line of a page, from the top, whether the printed checkbox before it holds ink; null
  * for a line without one. Null for the page when that cannot be told: no box with writing beside it, lines
  * side by side, or squares that are written in.
+ *
+ * `page` may hold one field of a form. Its boxes may stand in a narrow column of their own, which is then
+ * another field, so both the boxes and the marks in them are looked for on the `whole` page.
  */
-export function writtenBoxes(page: RmPage): (boolean | null)[] | null {
+export function writtenBoxes(page: RmPage, whole: RmPage = page): (boolean | null)[] | null {
 	const background = page.background;
 	if (background === undefined || background.pattern === true) return null;
 	const boxes = checkboxes(background);
@@ -81,23 +88,26 @@ export function writtenBoxes(page: RmPage): (boolean | null)[] | null {
 	for (const stroke of page.layers.flatMap((layer) => layer.strokes)) {
 		if (stroke.points.length === 0) continue;
 		const { x, y } = centreOf(stroke.points);
-		const marked = boxes.find((box) => {
-			const reach = MARK_REACH * heightOf(box);
-			return x > box.left - reach && x < box.right + reach && y > box.top - reach && y < box.bottom + reach;
-		});
-		if (marked === undefined) writing.push({ stroke, box: around(stroke.points), x, y });
-		else holdsInk.add(marked);
+		if (markedBox(stroke, boxes) === undefined) writing.push({ stroke, box: around(stroke.points), x, y });
+	}
+	for (const stroke of whole.layers.flatMap((layer) => layer.strokes)) {
+		const marked = stroke.points.length === 0 ? undefined : markedBox(stroke, boxes);
+		if (marked !== undefined) holdsInk.add(marked);
 	}
 	const heights = writing.map(({ box }) => heightOf(box)).sort((a, b) => a - b);
 	const height = heights[Math.floor(heights.length * 0.75)] ?? 0;
 
+	const column = background.column;
+	const start = Math.min(...writing.map(({ box }) => box.left));
+	const isBeside = (other: Box): boolean => other.right <= start && start - other.right <= Math.max(ACROSS * heightOf(other), ACROSS_PX);
+	const reachable = (other: Box): boolean => column === undefined || (other.left >= column.left && other.right <= column.right) || (other.right <= column.left && isBeside(other));
 	const lines = new Map<Box, Box>();
 	const loose: Box[] = [];
 	const add = (line: Box | undefined, box: Box): Box => (line === undefined ? { ...box } : around([line, box].flatMap(({ left, right, top, bottom }) => [{ x: left, y: top }, { x: right, y: bottom }])));
 	for (const { box, x, y } of writing) {
 		if (Math.max(box.right - box.left, heightOf(box)) < DOT * height) continue;
 		const near = boxes
-			.filter((other) => other.right <= x && Math.abs(middleOf(other) - y) <= reachOf(other, boxes))
+			.filter((other) => reachable(other) && other.right <= x && Math.abs(middleOf(other) - y) <= reachOf(other, boxes))
 			.sort((a, b) => Math.abs(middleOf(a) - y) - Math.abs(middleOf(b) - y) || b.right - a.right)[0];
 		if (near === undefined) loose.push(box);
 		else lines.set(near, add(lines.get(near), box));
@@ -118,11 +128,27 @@ export function writtenBoxes(page: RmPage): (boolean | null)[] | null {
 	return sideBySide ? null : rows.map(({ ticked }) => ticked);
 }
 
+function markedBox(stroke: RmStroke, boxes: readonly Box[]): Box | undefined {
+	const { x, y } = centreOf(stroke.points);
+	return boxes.find((box) => {
+		const reach = MARK_REACH * heightOf(box);
+		return x > box.left - reach && x < box.right + reach && y > box.top - reach && y < box.bottom + reach;
+	});
+}
+
+/** The strokes that are marks in a printed checkbox: no writing of their own. */
+export function boxMarks(page: RmPage): Set<RmStroke> {
+	const background = page.background;
+	if (background === undefined || background.pattern === true) return new Set();
+	const boxes = checkboxes(background);
+	return new Set(page.layers.flatMap((layer) => layer.strokes).filter((stroke) => stroke.points.length > 0 && markedBox(stroke, boxes) !== undefined));
+}
+
 /** How far from a box's middle its line may stand: halfway to the next box below or above it. */
 function reachOf(box: Box, boxes: readonly Box[]): number {
 	const size = heightOf(box);
 	const steps = boxes.filter((other) => other !== box && Math.abs(other.left - box.left) < size).map((other) => Math.abs(middleOf(other) - middleOf(box)));
-	return Math.min(LINE_REACH * size, ...steps.map((step) => step / 2));
+	return Math.min(Math.max(LINE_REACH * size, LINE_REACH_PX), ...steps.map((step) => step / 2));
 }
 
 const EMPTY = /^\s*(?:- \[ ?\]\s*)?$/u;

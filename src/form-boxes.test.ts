@@ -59,6 +59,19 @@ describe("writtenBoxes", () => {
 		expect(writtenBoxes(page(two, [word(200, 100), word(200, 200), ...cross(100, 200)], { column: { left: 50, right: 700 } }))).toEqual([false, true]);
 	});
 
+	it("finds the boxes a planner prints in a narrow column of their own, and the marks in them, for the field beside it", () => {
+		const field = page(LIST, [word(-450, 100), word(-450, 200)], { column: { left: -540, right: 700 } });
+		const whole = page(LIST, [word(-450, 100), word(-450, 200), ...cross(-600, 200)]);
+		expect(writtenBoxes(field, whole)).toEqual([false, true]);
+		// Written far from the boxes: they belong to something else.
+		expect(writtenBoxes(page(LIST, [word(0, 100), word(0, 200)], { column: { left: -540, right: 700 } }))).toBeNull();
+	});
+
+	it("takes writing for the line of a small box it stands a little above or below", () => {
+		const small = (x: number, y: number) => printed([x, y - 16], [x + 16, y - 16], [x + 16, y], [x, y], [x, y - 16]);
+		expect(writtenBoxes(page([small(-600, 100), small(-600, 200)], [word(-560, 92), word(-560, 192)]))).toEqual([false, false]);
+	});
+
 	it("counts a box drawn with two lines once", () => {
 		const inner = printed([-595, 55], [-555, 55], [-555, 95], [-595, 95], [-595, 55]);
 		expect(writtenBoxes(page([...LIST, inner], [word(-450, 100), ...cross(-600, 100), word(-450, 200)]))).toEqual([true, false]);
