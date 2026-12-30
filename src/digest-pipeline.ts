@@ -31,7 +31,7 @@ import {
 } from "./pdf-renderer";
 import { hasTypedText, sceneHeadings, sceneTextPage } from "./scene-text";
 import { layoutText } from "./text-layout";
-import { bodyLineSpacing, loadPdfText, paragraphBounds, quoteForRects, readingIndex, type PdfHeading, type PdfPageText, type PdfTextDocument } from "./pdf-text";
+import { bodyLineSpacing, FALLBACK_LINE_HEIGHT_PT, loadPdfText, paragraphBounds, quoteForRects, readingIndex, type PdfHeading, type PdfPageText, type PdfTextDocument } from "./pdf-text";
 import { pushUnique } from "./push-unique";
 import { correctQuote } from "./quote-correction";
 import type { RmHighlight, RmPage, RmRect, RmStroke } from "./rm-parser";
@@ -128,13 +128,6 @@ export interface DigestBuild {
 	 */
 	unreadHandwriting: number;
 }
-
-/**
- * The line height assumed for a page with no text layer, in PDF points. It is the tolerance unit for
- * both the clustering and the anchor cascade, so there has to be one: 13.5 pt is the body spacing
- * measured on the fixture document and a typical value for 9-11 pt prose.
- */
-const FALLBACK_LINE_HEIGHT_PT = 13.5;
 
 function describeError(error: unknown): string {
 	return error instanceof Error ? `${error.name}: ${error.message}` : String(error);

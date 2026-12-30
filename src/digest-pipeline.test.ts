@@ -48,6 +48,7 @@ function fakeTextDocument(pages: Record<number, PdfPageText>, headings: PdfHeadi
 		pageCount: Object.keys(pages).length,
 		page: async (index) => pages[index] ?? null,
 		headings: async () => headings,
+		print: async () => null,
 	};
 }
 

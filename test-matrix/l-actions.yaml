@@ -2222,3 +2222,78 @@
       layer: unit
       file: src/note-tasks.test.ts
       test: "noteTasks > does not take a comment holding a due date for an id: two tasks due the same day have the same one"
+
+- feature: L14
+  name: What a page of a PDF prints (#317)
+  code: src/pdf-print.ts
+  tier: pro
+  scenarios:
+    - id: L14.1
+      scenario: "A page draws a line, a box inside a moved and enlarged group, a box inside a form object, and a line after both"
+      expect: "Each stands where the page shows it, counted from its top left; what a group moved ends with it"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > gives the lines and boxes from the top left of the page, wherever the page moved or sized them"
+
+    - id: L14.2
+      scenario: "A page is stored lying down and shown turned by 90 degrees, with a heading, a box and a text up its side"
+      expect: "Box and heading are placed as the page is shown; the text up the side is left out"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > gives a page that is shown turned as it is shown"
+
+    - id: L14.3
+      scenario: "A page cuts its drawing to a frame, then draws a round box"
+      expect: "The round box alone, as a closed line; the frame is not printed"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > follows the round boxes, and leaves out a path that only cuts off what comes after it"
+
+    - id: L14.4
+      scenario: "A later pdf.js, which has one more kind of curve and closes a line with another number"
+      expect: "The line is read and closed"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > reads the paths of a later pdf.js, which closes a line with another number"
+
+    - id: L14.5
+      scenario: "Headings printed with their letters set apart, in one piece, in several, and letter by letter; two headings side by side"
+      expect: "TOP 3 PRIORITIES, NOTES, JAN 2027, and the two apart; the bold one is bold"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > puts a heading together that is printed letter by letter or with its letters set apart"
+
+    - id: L14.6
+      scenario: "A page prints its boxes as letters of a font, and its dots too"
+      expect: "Two boxes and no dot"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > draws the boxes a font prints as letters, and leaves out the dots it prints as letters"
+
+    - id: L14.7
+      scenario: "LaTeX ends the heading Schedule with an unseen g"
+      expect: "The heading is Schedule; Planning keeps its g"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > leaves out the unseen letter LaTeX ends a heading with, and no letter that is seen"
+
+    - id: L14.8
+      scenario: "A scan, a scan with the unseen words of a text recognition, a form over a picture, and a page with a small logo"
+      expect: "The first two count as a picture and print nothing; the others do not"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > knows a scanned page, also one with the words of a text recognition laid over it unseen"
+
+    - id: L14.9
+      scenario: "The page's drawing comes in a form this version does not know, or not at all; then the page has no size"
+      expect: "Its words are kept, with the reason the lines are missing; a page without a size fails"
+      layer: unit
+      file: src/pdf-print.test.ts
+      test: "readPagePrint > keeps the words and says why when the lines cannot be read"
+
+    - id: L14.10
+      scenario: "A PDF is opened with pdf.js; one page prints a line and a word, the other cannot be opened"
+      expect: "The first page's line and word, none for the second, with the reason in the console; without pdf.js's own numbers the word alone"
+      layer: unit
+      file: src/pdf-text.test.ts
+      test: "loadPdfText > reads what a page prints, and gives none for a page it cannot open"

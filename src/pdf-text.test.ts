@@ -701,6 +701,33 @@ describe("loadPdfText", () => {
 		expect([...handed[0]]).toEqual([...BYTES]);
 	});
 
+	it("reads what a page prints, and gives none for a page it cannot open", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const viewport = { width: 612, height: 792, transform: [1, 0, 0, -1, 0, 792] };
+		const printed = {
+			...fakePage([textItem("Work", 50, 700, 10)]),
+			getViewport: () => viewport,
+			getOperatorList: () => Promise.resolve({ fnArray: [91, 44], argsArray: [[20, [new Float32Array([0, 50, 600, 1, 60, 600])], null], [[{ unicode: "W" }]]] }),
+		};
+		const doc: FakeDocument = { numPages: 2, getPage: (number) => (number === 1 ? Promise.resolve(printed) : Promise.reject(new Error("broken page"))) };
+		const loader = async () => ({ ...(await fakeLoader(doc)()), OPS: { constructPath: 91, stroke: 20, showText: 44 } });
+
+		const text = await loadPdfText(BYTES, loader);
+
+		expect((await text?.print(0))?.shapes).toMatchObject([
+			{ kind: "path", lines: [[{ x: 50, y: 192 }, { x: 60, y: 192 }]] },
+			{ kind: "text", text: "Work", x: 50, y: 92 },
+		]);
+		expect(await text?.print(1)).toBeNull();
+		expect(warn.mock.calls.map(([line]) => line)).toEqual(["Tagged Sync: couldn't read what PDF page 2 prints"]);
+
+		// A pdf.js without the numbers of its operators gives the words, and says so.
+		const words = await (await loadPdfText(BYTES, fakeLoader(doc)))?.print(0);
+		expect(words?.shapes).toMatchObject([{ kind: "text", text: "Work" }]);
+		expect(warn.mock.calls.at(-1)?.[0]).toBe("Tagged Sync: couldn't read the printed lines and boxes of PDF page 1");
+		warn.mockRestore();
+	});
+
 	it("reads a page's lines, size and label", async () => {
 		const doc = singlePageDoc(fakePage([textItem("Hello", 50, 700, 10), textItem("world", 90, 700, 10)]), {
 			getPageLabels: () => Promise.resolve(["iv"]),
