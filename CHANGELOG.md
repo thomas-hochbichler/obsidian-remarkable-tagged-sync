@@ -61,6 +61,10 @@ workflow publishes the section as the GitHub release body. See
 - **The managed Qwen3-VL-8B model could still read a small a at the start of a line as an @.** "accounting"
   became "@accounting", and with a row for @ in your sign table a task with that row's tag. Such a line is
   now read a second time too. Write a name after @ with a capital letter: "@anna" can lose its @.
+- **A page with a drawing and no words no longer gives you tasks you never wrote (Pro).** With Actions on,
+  the managed model could answer such a page with the examples from the plugin's own instructions: "buy
+  milk", "call Anna", "water plants" and "pack bags". If you find them in a note, open it and run
+  *Re-transcribe this note*.
 - **A line that starts with a tick (✓) is a done task now**, as one with a ticked box, while the ticked box is
   in your sign table. The model sometimes leaves out the box around a tick, and the task was missing.
 
