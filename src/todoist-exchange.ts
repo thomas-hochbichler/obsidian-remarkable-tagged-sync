@@ -5,6 +5,7 @@
  */
 
 import { extractManagedBlock } from "./note-builder";
+import { readActions } from "./note-tasks";
 import type { SyncIndexRow } from "./sync-engine";
 import { FROM_THE_START, MAX_CHANGES, type TodoistAnswer, type TodoistClient, TodoistError, type TodoistErrorKind, type TodoistTask } from "./todoist-client";
 import { landed, NO_TASKS, type NoteOptions, type NotePlan, noteRecord, type NoteRecord, type Outgoing, planNote, setAside, type TaskRecord } from "./todoist-tasks";
@@ -24,11 +25,11 @@ export interface TodoistState {
 export interface ExchangeVault {
 	readonly name: string;
 	read(path: string): Promise<string | null>;
-	/** Changes a note in one step, on the text it has at that moment. */
+	/** Changes a note in one step, on the text it has at that moment. Asks nothing of a note that is not there. */
 	change(path: string, change: (content: string) => string): Promise<void>;
 }
 
-export type ExchangeRow = Pick<SyncIndexRow, "syncKey" | "docId" | "pageId" | "notePath" | "status" | "syncedAt">;
+export type ExchangeRow = Pick<SyncIndexRow, "syncKey" | "docId" | "pageId" | "notePath" | "status" | "syncedAt" | "actionsLines">;
 
 export interface ExchangeInput {
 	readonly client: TodoistClient;
@@ -75,9 +76,15 @@ interface ReadNote {
 }
 
 /**
- * The notes the exchange speaks for, as they stand. Not one that is gone, or has lost the mark at the end of
- * the plugin's part, as a file does while another computer's sync writes it: that says nothing about its
- * tasks. And not one whose tasks a newer version of the plugin recorded.
+ * Whether a note says nothing about its tasks: it has lost the mark at the end of the plugin's part, as a
+ * file does while another computer's sync writes it, or the Actions block the last sync wrote. The next sync
+ * writes a block the user took off again (`actionsWrite`), so its tasks are not done.
+ */
+const saysNothing = (content: string, row: ExchangeRow): boolean => extractManagedBlock(content) === null || (row.actionsLines !== undefined && readActions(content) === "");
+
+/**
+ * The notes the exchange speaks for, as they stand. Not one that is gone or says nothing about its tasks,
+ * and not one whose tasks a newer version of the plugin recorded.
  *
  * A notebook under two tags gives two notes with the same tasks, and a tagged page of it a third: the tasks
  * go from one of them, the whole document before a page, and the one already known before another.
@@ -91,7 +98,7 @@ async function readNotes({ rows, state, vault }: Pick<ExchangeInput, "rows" | "s
 		const page = `${row.docId}/${row.pageId ?? ""}`;
 		if (spoken.has(`${row.docId}/`) || spoken.has(page)) continue;
 		const content = await vault.read(row.notePath);
-		if (content === null || extractManagedBlock(content) === null) continue;
+		if (content === null || saysNothing(content, row)) continue;
 		spoken.add(page);
 		const known = row.syncKey in state.notes ? noteRecord(state.notes[row.syncKey]) : NO_TASKS;
 		if (known !== null) notes.push({ row, content, known });
@@ -153,12 +160,13 @@ async function goOver(input: ExchangeInput): Promise<{ queued: Queued[]; changed
 	let changed = false;
 	for (const { row, content, known } of await readNotes(input)) {
 		const options = optionsFor(row, input);
-		const first = planNote(content, known, options);
-		let plan: NotePlan | null = first;
-		if (first.content !== content) {
-			// Worked out again on the text as it is when it is written: the user may have typed since.
+		let plan: NotePlan | null = planNote(content, known, options);
+		if (plan.content !== content) {
+			// Worked out again on the text as it is when it is written: the user may have typed since. A note
+			// that was renamed meanwhile is not written at all.
+			plan = null;
 			await vault.change(row.notePath, (current) => {
-				plan = extractManagedBlock(current) === null ? null : planNote(current, known, options);
+				plan = saysNothing(current, row) ? null : planNote(current, known, options);
 				return plan?.content ?? current;
 			});
 		}
@@ -254,20 +262,43 @@ export async function exchangeWithTodoist(input: ExchangeInput): Promise<Exchang
 	}
 }
 
+/** What another Todoist plugin leaves on a task line: its own id of the task, or a link to it. */
+const OTHER_PLUGIN = /todoist[-_ ]?id|\btid::|todoist\.com\/app\/task\//iu;
+
+export interface NewTasks {
+	readonly count: number;
+	/** Another plugin's Todoist id stands on one of them, so it would be in Todoist twice. */
+	readonly elsewhere: boolean;
+}
+
 /**
- * The tasks an exchange would send as new ones now, for the question when the connection is switched on.
- * With `leaveOut` they are marked as not to be sent, so that only later ones go.
+ * The tasks an exchange would send as new ones now, for the question when the connection is switched on or
+ * its filter changes. A task left out before is asked about again: it is the one way to change one's mind.
+ * With an answer the records say so: `send` lets the next exchange send them, `leave-out` sends only later ones.
  */
-export async function newTasks(input: Pick<ExchangeInput, "state" | "rows" | "vault" | "tag">, leaveOut: boolean): Promise<number> {
+export async function newTasks(input: Pick<ExchangeInput, "state" | "rows" | "vault" | "tag">, answer?: "send" | "leave-out"): Promise<NewTasks> {
 	let count = 0;
+	let elsewhere = false;
 	for (const { row, content, known } of await readNotes(input)) {
-		const { record } = planNote(content, known, optionsFor(row, { ...input, project: null }));
-		const isNew = (task: TaskRecord): boolean => task.kind === "adding" && !known.tasks.some((before) => before.kind === "adding" && before.line === task.line);
-		count += record.tasks.filter(isNew).length;
-		if (!leaveOut || !record.tasks.some(isNew)) continue;
-		const left = record.tasks.filter(isNew).map((task): TaskRecord => ({ kind: "skipped", line: task.line }));
-		const lines = new Set(left.map(({ line }) => line));
-		input.state.notes[row.syncKey] = { ...known, synced: row.syncedAt, tasks: [...known.tasks.filter(({ line }) => !lines.has(line)), ...left] } satisfies NoteRecord;
+		const asked: NoteRecord = { ...known, tasks: known.tasks.map((task) => (task.kind === "skipped" ? { ...task, kind: "idle" } : task)) };
+		const { record } = planNote(content, asked, optionsFor(row, { ...input, project: null }));
+		const lines = record.tasks.flatMap(({ kind, line }) => (kind === "adding" && !known.tasks.some((before) => before.kind === "adding" && before.line === line) ? [line] : []));
+		count += lines.length;
+		elsewhere ||= lines.some((line) => OTHER_PLUGIN.test(line));
+		if (answer === undefined || lines.length === 0) continue;
+		const left = answer === "send" ? [] : lines.map((line): TaskRecord => ({ kind: "skipped", line }));
+		input.state.notes[row.syncKey] = {
+			...asked,
+			// Of a note never exchanged. A known one keeps its own, as its other tasks were not looked at here.
+			synced: known === NO_TASKS ? row.syncedAt : known.synced,
+			tasks: [...(answer === "send" ? asked : known).tasks.filter(({ line }) => !left.some((task) => task.line === line)), ...left],
+		} satisfies NoteRecord;
 	}
-	return count;
+	return { count, elsewhere };
+}
+
+/** How many tasks of the notes are in Todoist, and how many it refused, for the settings. */
+export function todoistCounts(state: TodoistState): { readonly connected: number; readonly refused: number } {
+	const tasks = Object.values(state.notes).flatMap((stored) => noteRecord(stored)?.tasks ?? []);
+	return { connected: tasks.filter(({ kind, gone }) => kind === "sent" && !gone).length, refused: tasks.filter(({ refused }) => refused !== undefined).length };
 }

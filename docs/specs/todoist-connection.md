@@ -74,8 +74,9 @@ is said while all is well.
 - **Sign-in is an API token** the user copies from Todoist's settings, as with Readwise (decided by the user on
   2026-12-30, instead of a sign-in in the browser). It is kept in this computer's Keychain, never in the
   plugin's data, and each computer needs it once.
-- **Switching on asks once** whether the open tasks already in the vault go too, and names their number. On
-  no, only new ones go.
+- **Switching on asks** whether the open tasks already in the vault go too, and names their number. On no, only
+  new ones go. Switched off and on again, it asks again about those left out, which is the way to change one's
+  mind. A filter changed so that tasks already there would go asks the same question.
 - **When another plugin's Todoist id stands on the lines**, the question says so first, as the tasks would be
   in Todoist twice.
 - **Switched off, without a token, or after Pro ended**: all tasks stay as they are on both sides. Connecting
@@ -121,8 +122,12 @@ is said while all is well.
 - **A line written by the exchange counts as the user's change**, so the next sync keeps it by the rules of the
   Actions spec, and the note does not count as edited.
 - **Limits**: at most 100 changes in one request and one exchange per minute, far below what Todoist allows.
-- **The connection is one Pro capability** and asks the same gate as Actions. With Actions off, nothing new
-  goes out, and what is known still comes back.
+- **The connection is one Pro capability** and asks the same gate as Actions. With Actions off, the exchange goes
+  on with the tasks that stand in the notes, as the block stays there.
+- **A note whose Actions block the user took off as a whole says nothing about its tasks**, as in the Actions
+  spec: the next sync writes the block again.
+- **The filter is taken when its field is left**, not while it is typed: emptied to type another tag, it would
+  send every task meanwhile.
 
 ## Test decisions
 

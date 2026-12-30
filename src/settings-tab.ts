@@ -66,6 +66,7 @@ import {
 	tokenFingerprint,
 } from "./readwise-push";
 import { pendingOcrRetries } from "./sync-engine";
+import { todoistAllowed } from "./todoist-connection";
 import { folderLabel, type MappedTag, planTagRouting, REMOVAL_MESSAGE, type UnmappedTag } from "./tag-routing-view";
 import { DEFAULT_SEND_FOLDER } from "./zotero-send";
 import type { SendTablet, SendTextSize } from "./note-print";
@@ -153,6 +154,7 @@ const TYPED_KEYS = new Set(["attachmentsFolder", "zotero.apiKey", "zotero.folder
 const SET_RULES: Record<string, (typed: string) => unknown> = {
 	// The Keychain picker hands back `null` when the choice is cleared; no entry is no name, not `""`.
 	"readwise.tokenSecret": (picked) => picked || null,
+	"todoist.tokenSecret": (picked) => picked || null,
 	// `""` would be a configured connection that answers 401 to every call: a cleared field is no key.
 	"zotero.apiKey": (typed) => (typed === "" ? null : typed),
 	// Blank is the default rather than a folder with no name: a document put at the root of the tablet
@@ -317,7 +319,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 
 	/**
 	 * The whole tab, as Obsidian 1.13's declarative settings API asks for it (settings-redesign spec
-	 * §3): eight groups on the root page, Zotero and Readwise as pages under *Integrations*. Asked for
+	 * §3): eight groups on the root page, Zotero, Readwise and Todoist as pages under *Integrations*. Asked for
 	 * on every opening and by every `update()`, so it reads the state and does no network I/O.
 	 *
 	 * A row that changes the page calls `update()`, which keeps the reader's place itself (ticket 17's
@@ -340,7 +342,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 					type: "group",
 					heading: "Integrations",
 					cls: "tagged-sync-group-integrations",
-					items: [this.zoteroPage(), this.readwisePage()],
+					items: [this.zoteroPage(), this.readwisePage(), this.todoistPage()],
 				},
 				this.proGroup(),
 				this.helpGroup(),
@@ -417,11 +419,17 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	 * timer, so it takes effect now rather than at the next launch; a Zotero connection switch draws the
 	 * page again, which is now about a different set of connections. The Readwise switch asks the line
 	 * again; another Readwise token forgets what readwise.io said about the old one and draws the page
-	 * again. Actions switched on asks, once, whether to read the pages already synced again.
+	 * again, and so does another Todoist token. Actions switched on asks, once, whether to read the pages
+	 * already synced again. The Todoist switch stores itself, after its question.
 	 */
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		if (key === "autoSync.interval") return this.setControlValue("autoSync.intervalHours", value === "launch" ? null : Number(String(value).slice(1)));
 		if (key.startsWith(GROUP_KEY)) return this.setZoteroGroup(key, value === true);
+		if (key === "todoist.on") {
+			if (this.getControlValue(key) === value) return;
+			await this.plugin.todoist.change({ on: value === true });
+			return this.update();
+		}
 		const [head, sub] = key.split(".");
 		const data = this.plugin.data as unknown as Record<string, unknown>;
 		if (!(head in data) || (sub !== undefined && !(sub in (data[head] as object)))) throw new Error(`Tagged Sync: no setting "${key}"`);
@@ -448,6 +456,11 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		if (key === "readwise.tokenSecret") {
 			// What readwise.io said was about the old token (spec §5); the redraw asks about the new one.
 			this.plugin.readwiseLastCheck = null;
+			this.update();
+		}
+		if (key === "todoist.tokenSecret") {
+			// The same for Todoist: the redraw starts an exchange with the new token.
+			this.plugin.todoist.lastCheck = null;
 			this.update();
 		}
 	}
@@ -1646,6 +1659,155 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	}
 
 	/**
+	 * Todoist (Todoist spec), built like Readwise: a live Connection line, the Pro switch and the token, then
+	 * where new tasks go and which. The switch and the filter ask first when they would send tasks that are
+	 * in the notes already, so neither is stored here (`TodoistConnection.change`).
+	 */
+	private todoistPage(): SettingDefinitionPage {
+		const { todoist } = this.plugin;
+		const pro = todoistAllowed(this.plugin.entitlement());
+		const items: SettingDefinition[] = [
+			{ name: "Connection", render: this.guarded("Connection", (setting) => this.renderTodoistLine(setting)) },
+			{
+				name: pro ? "Connect tasks to Todoist" : "Connect tasks to Todoist (Pro)",
+				desc:
+					"The open tasks listed under Actions in your notes go to Todoist, with their due date, their tags as labels and a link to the note. " +
+					"A tick, new words, another date or a deletion in Todoist comes back into the note. A task that leaves the note is completed in Todoist, never deleted. " +
+					"The words of the tasks and the names of your vault and notes go to Todoist's servers in the U.S.; your handwriting and page images never leave this machine. " +
+					"Not created by, affiliated with, or supported by Todoist.",
+				control: { type: "toggle", key: "todoist.on", disabled: !pro },
+			},
+			{
+				name: "Todoist API token",
+				desc: "From Todoist, under Settings → Integrations → Developer. Stored in Obsidian's keychain on this computer, not in the vault — add it on each computer that should connect.",
+				aliases: ["API key"],
+				control: { type: "secret", key: "todoist.tokenSecret" },
+			},
+			this.todoistProjectItem(pro),
+			this.todoistTagItem(pro),
+		];
+		// The one way out for a user who really changed accounts. Not with a token of the first account.
+		if (todoist.lastCheck === "other-account" && todoist.entry().status === "warning") {
+			const name = "Start over with this account";
+			items.push({
+				name,
+				desc: "Forgets which of your tasks are in Todoist, then asks whether the open ones go into this token's account. The tasks in the first account stay there.",
+				render: this.guarded(name, (setting) => {
+					setting.addButton((button) =>
+						button
+							.setButtonText("Start over")
+							.setDestructive()
+							.onClick(async () => {
+								await todoist.startOver();
+								this.update();
+							}),
+					);
+				}),
+			});
+		}
+		return {
+			type: "page",
+			name: "Todoist",
+			displayValue: this.guardedValue("Todoist", "", () => todoist.entry().value),
+			status: this.guardedValue<"warning" | null>("Todoist", null, () => todoist.entry().status),
+			items: [{ type: "group", cls: "tagged-sync-group-todoist", items }],
+		};
+	}
+
+	/** The line says how the last exchange went, so drawing it starts one; every later one draws it again. */
+	private renderTodoistLine(setting: Setting): () => void {
+		const { todoist } = this.plugin;
+		const el = setting.descEl.createDiv({ cls: "tagged-sync-verdict" });
+		const paint = () => {
+			const { text, tone } = todoist.line();
+			el.setText(text);
+			el.style.color = tone === null ? "" : `var(--text-${tone})`;
+		};
+		let drawnFor = todoist.lastCheck;
+		const exchanged = () => {
+			// *Start over* comes and goes with this answer, and only a redraw shows a row or takes one off.
+			const moved = (drawnFor === "other-account") !== (todoist.lastCheck === "other-account");
+			drawnFor = todoist.lastCheck;
+			if (moved) this.update();
+			else paint();
+		};
+		paint();
+		todoist.onExchanged = exchanged;
+		void todoist.exchange();
+		return () => {
+			todoist.onExchanged = null;
+		};
+	}
+
+	/** Where new tasks go. The list comes from Todoist when the row is drawn; the stored project is there before it. */
+	private todoistProjectItem(pro: boolean): SettingDefinition {
+		const name = "Project for new tasks";
+		return {
+			name,
+			desc: "A task you move to another project in Todoist stays there and stays connected.",
+			render: this.guarded(name, (setting) => {
+				const stored = this.plugin.data.todoist.project;
+				const names = new Map<string, string>(stored === null ? [] : [[stored.id, stored.name]]);
+				setting.setDisabled(!pro);
+				setting.addDropdown((dropdown) => {
+					dropdown.addOption("", "Inbox").setDisabled(!pro);
+					for (const [id, label] of names) dropdown.addOption(id, label);
+					dropdown.setValue(stored?.id ?? "").onChange(async (id) => {
+						this.plugin.todoist.lostProject = null;
+						this.plugin.data.todoist = { ...this.plugin.data.todoist, project: id === "" ? null : { id, name: names.get(id)! } };
+						await this.plugin.saveData(this.plugin.data);
+					});
+					void this.plugin.todoist.projects().then((projects) => {
+						for (const { id, name: label } of projects) {
+							if (names.has(id)) continue;
+							names.set(id, label);
+							dropdown.addOption(id, label);
+						}
+					});
+				});
+			}),
+		};
+	}
+
+	/**
+	 * The filter. Taken when the field is left, not while it is typed: a field emptied to type another tag
+	 * would send every task meanwhile.
+	 */
+	private todoistTagItem(pro: boolean): SettingDefinition {
+		const name = "Only tasks with this tag";
+		const desc = "Such as #work, which counts for #work/home too. Empty for every open task under Actions. A task that is in Todoist already stays connected.";
+		return {
+			name,
+			desc,
+			render: this.guarded(name, (setting) => {
+				let typed: string | null = null;
+				const take = (): void => {
+					if (typed === null) return;
+					const tag = signTag(typed);
+					typed = null;
+					if ((tag !== null && tagRefusal(tag) !== null) || tag === this.plugin.data.todoist.tag) return;
+					void this.plugin.todoist.change({ tag });
+				};
+				setting.setDisabled(!pro);
+				setting.addText((text) => {
+					text
+						.setPlaceholder("All tasks")
+						.setValue(this.plugin.data.todoist.tag ?? "")
+						.setDisabled(!pro)
+						.onChange((value) => {
+							typed = value;
+							const tag = signTag(value);
+							setting.setDesc((tag === null ? null : tagRefusal(tag)) ?? desc);
+						});
+					text.inputEl.addEventListener("change", take);
+				});
+				// Leaving the page takes the field away without a `change`.
+				return take;
+			}),
+		};
+	}
+
+	/**
 	 * Help, last, because those links are read when something has gone wrong (spec §3.8). A fragment
 	 * description is built on every read: a fragment is used up by the first render (spec §2.6).
 	 */
@@ -1708,6 +1870,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				mappedTagCount: Object.keys(this.plugin.data.tagFolderMap).length,
 				zotero: zoteroDiagnosticsLine(this.plugin.data.zotero, this.plugin.entitlement(), linkedDocumentIds(this.plugin.data.zoteroLinks).length),
 				readwise: readwiseDiagnosticsLine(this.plugin.data, this.plugin.entitlement(), this.plugin.readwiseLastCheck, () => this.plugin.readwiseToken()),
+				todoist: this.plugin.todoist.diagnostics(),
 				actions: {
 					switchOn: this.plugin.data.actions,
 					allowed: actionsAllowed(this.plugin.entitlement()),

@@ -25,6 +25,8 @@ import { type OcrBackend as OcrBackendId, parentFolder } from "./note-builder";
 import type { BackendSettings } from "./ocr-registry";
 import { DEFAULT_SSH_SETTINGS, type SshSettings } from "./ssh-transport";
 import type { StoredHashes } from "./ssh-hash-cache";
+import { DEFAULT_TODOIST_SETTINGS, migrateTodoist, migrateTodoistTasks, type TodoistSettings } from "./todoist-connection";
+import type { TodoistState } from "./todoist-exchange";
 import { DEFAULT_READWISE_SETTINGS, type ReadwiseSettings, type StoredReadwiseBooks } from "./readwise-state";
 import { DEFAULT_VAULT_SEND_SETTINGS, migrateVaultSend, type VaultSendSettings } from "./vault-send-settings";
 import type { StoredVaultSends } from "./vault-sends";
@@ -177,6 +179,10 @@ export interface TaggedSyncData {
 	readwiseAccountClash?: true;
 	/** The backfill for the current recording has been started (Readwise spec §5). */
 	readwiseRecording?: true;
+	/** The Todoist page's rows (Todoist spec). */
+	todoist: TodoistSettings;
+	/** The tasks in Todoist, by note, and how far it has told us (`TodoistState`). Only the exchange reads inside it. */
+	todoistTasks: TodoistState;
 	/** What *Your notes on PDFs* said at the last sync; absent until one recorded it (`settleMarginNotesChoice`). */
 	marginNotesSynced?: boolean;
 	/** What the two *Into Zotero* switches said at the last sync; absent until one recorded it (`settleZoteroSwitches`). */
@@ -220,6 +226,8 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
 	readwiseBooks: {},
+	todoist: DEFAULT_TODOIST_SETTINGS,
+	todoistTasks: { notes: {} },
 	showWhatsNew: true,
 };
 
@@ -361,6 +369,8 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		...(typeof stored?.readwiseAccountBefore === "string" && stored.readwiseAccountBefore !== "" ? { readwiseAccountBefore: stored.readwiseAccountBefore } : {}),
 		...(stored?.readwiseAccountClash === true ? { readwiseAccountClash: true as const } : {}),
 		...(stored?.readwiseRecording === true ? { readwiseRecording: true as const } : {}),
+		todoist: migrateTodoist(stored?.todoist),
+		todoistTasks: migrateTodoistTasks(stored?.todoistTasks),
 		...(typeof stored?.notebookBackgroundDrawn === "boolean" ? { notebookBackgroundDrawn: stored.notebookBackgroundDrawn } : {}),
 		...(Array.isArray(stored?.undrawnTemplates) ? { undrawnTemplates: stored.undrawnTemplates.map(String) } : {}),
 		...(typeof stored?.marginNotesSynced === "boolean" ? { marginNotesSynced: stored.marginNotesSynced } : {}),

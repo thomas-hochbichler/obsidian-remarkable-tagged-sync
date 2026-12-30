@@ -7,6 +7,7 @@ import { ocrBackendEntries } from "./ocr-registry";
 import { notebookBackgroundAllowed, notebookBackgroundOn } from "./page-background";
 import { allowedTransports } from "./ssh-transport";
 import { readwiseProAllowed, readwiseRecorderFor } from "./readwise-push";
+import { todoistAllowed, todoistOn } from "./todoist-connection";
 import { planTagRouting, tagLimitFor } from "./tag-routing-view";
 import { createZoteroClientFor, DEFAULT_ZOTERO_SETTINGS, zoteroProAllowed } from "./zotero-settings";
 
@@ -262,6 +263,22 @@ const ACTIONS_CAPABILITY: ProCapability = {
 };
 
 /**
+ * The Todoist connection: the tasks under Actions exchanged with the user's Todoist account. Every exchange
+ * asks `todoistOn` first. A licence that ended leaves the tasks as they are on both sides.
+ */
+const TODOIST_CAPABILITY: ProCapability = {
+	id: "todoist-connection",
+	label: "Your tasks under Actions in Todoist, kept the same on both sides",
+	locked: (entitlement) => !todoistAllowed(entitlement),
+	// The toggle is shown, disabled, with "(Pro)", and the Connection line says why.
+	whenLocked: "refused-in-place",
+	enforcedAt: {
+		site: "src/todoist-connection.ts todoistOn, asked by TodoistConnection before every exchange",
+		run: (entitlement) => (todoistOn({ on: true }, entitlement) ? "allowed" : "refused-in-place"),
+	},
+};
+
+/**
  * Notebook background: what a page's template prints, drawn under the ink in the synced PDF.
  *
  * `run` drives the production function that decides what a sync draws, with the switch on.
@@ -290,7 +307,7 @@ export function proCapabilities(): ProCapability[] {
 	const backends = ocrBackendEntries()
 		.filter((entry) => BACKEND_TIER[entry.id]?.paid)
 		.map(backendCapability);
-	return [...backends, TAG_MAPPING_CAPABILITY, SSH_TRANSPORT_CAPABILITY, FRONTMATTER_CAPABILITY, ZOTERO_CAPABILITY, READWISE_CAPABILITY, ACTIONS_CAPABILITY, NOTEBOOK_BACKGROUND_CAPABILITY];
+	return [...backends, TAG_MAPPING_CAPABILITY, SSH_TRANSPORT_CAPABILITY, FRONTMATTER_CAPABILITY, ZOTERO_CAPABILITY, READWISE_CAPABILITY, ACTIONS_CAPABILITY, TODOIST_CAPABILITY, NOTEBOOK_BACKGROUND_CAPABILITY];
 }
 
 /**

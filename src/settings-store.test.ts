@@ -147,9 +147,22 @@ describe("migrateSettings", () => {
 			readwiseBooks: { "576dc0a6-323b-468e-bd69-a2ae6c25dbb9": { title: "Cape Marrow", bookId: 64836623, highlights: { "p:1a2b": { pushed: { text: "A.", location: 1 }, id: 901 } } } },
 			readwiseAccount: "3f2a9c01b7de",
 			readwiseRecording: true,
+			todoist: { on: true, tokenSecret: "todoist-token", project: { id: "6X7rM8997g3RQmvh", name: "Work" }, tag: "#work" },
+			todoistTasks: { account: "123", fingerprint: "3f2a9c01b7de", since: "abc", notes: { "doc/1": { v: 1, synced: "", tasks: [] }, "doc/2": { v: 9, from: "a newer build" } } },
 			showWhatsNew: false,
 		};
 		expect(migrateSettings(structuredClone(stored), ENV)).toEqual(stored);
+	});
+
+	it("reads Todoist settings and tasks it cannot use, or none, as not connected", () => {
+		for (const todoist of [undefined, null, "junk", [], { on: "yes", tokenSecret: 7, project: "p1", tag: "work" }, { project: { id: "p1" }, tag: "#12" }]) {
+			expect(migrateSettings({ todoist }, ENV).todoist, JSON.stringify(todoist)).toEqual({ on: false, tokenSecret: null, project: null, tag: null });
+		}
+		for (const todoistTasks of [undefined, "junk", { account: 7, since: "", notes: ["a"] }]) {
+			expect(migrateSettings({ todoistTasks }, ENV).todoistTasks, JSON.stringify(todoistTasks)).toEqual({ notes: {} });
+		}
+		// An exchange changes them in place, so no two vaults may share the default.
+		expect(migrateSettings({}, ENV).todoistTasks.notes).not.toBe(migrateSettings({}, ENV).todoistTasks.notes);
 	});
 
 	it("never leaves the fallback naming the source the primary resolved to", () => {

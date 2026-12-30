@@ -392,6 +392,7 @@ describe("the shape of the settings screen", () => {
 			"Send to your tablet",
 			// Built like Zotero and after it (Readwise spec §2): the other place highlights go.
 			"Readwise",
+			"Todoist",
 			"Tagged Sync Pro",
 			"Help",
 		]);
@@ -536,6 +537,7 @@ describe("the declarative tab (settings-redesign spec §2, §3)", () => {
 		expect(integrations.items?.map((item) => [item.type, item.name])).toEqual([
 			["page", "Zotero"],
 			["page", "Readwise"],
+			["page", "Todoist"],
 		]);
 	});
 
@@ -2053,6 +2055,189 @@ describe("the Zotero section", () => {
 	});
 });
 
+describe("the Todoist page", () => {
+	const PRO = { licence: { ...NO_LICENCE, key: "TS-XXXX-1234", activationId: "act-1", validatedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() } };
+	const NOTE = "<!-- tagged-sync:actions -->\n## Actions\n- [ ] call Ben [[a.pdf#page=1|Page 1]] #work\n- [ ] order wood [[a.pdf#page=1|Page 1]]\n<!-- tagged-sync:actions-end -->\n<!-- tagged-sync:end -->\n";
+	const ROWS = { syncIndex: { version: 1, rows: { u: { syncKey: "u", docId: "d", pageId: null, tag: "t", entryHash: "h", pageHash: null, notePath: "Day.md", status: "active", syncedAt: "s" } } } };
+	const set = (todoist: object) => ({ ...PRO, ...ROWS, todoist: { on: false, tokenSecret: "todoist", project: null, tag: null, ...todoist } });
+
+	/** A vault with one note and a Todoist that takes every task; answers with what was asked for. */
+	async function pageWith(saved: Record<string, unknown>, answer: { status?: number; account?: string; token?: string | null } = {}) {
+		const app = new FakeApp();
+		await app.vault.create("Day.md", NOTE);
+		if (answer.token !== null) app.secretStorage.secrets.set("todoist", answer.token ?? "td-token");
+		const added: string[] = [];
+		const asked: string[] = [];
+		stubNetwork(async (input, init) => {
+			if (!String(input).startsWith("https://api.todoist.com/")) return new Response(null, { status: 404 });
+			const fields = new URLSearchParams(String(init?.body));
+			asked.push(fields.get("resource_types")!);
+			if (answer.status !== undefined) return new Response("{}", { status: answer.status });
+			const commands = JSON.parse(fields.get("commands") ?? "[]") as { uuid: string; type: string; args: { content: string } }[];
+			added.push(...commands.filter(({ type }) => type === "item_add").map(({ args }) => args.content));
+			return new Response(
+				JSON.stringify({
+					sync_token: "1",
+					full_sync: false,
+					items: [],
+					user: { id: answer.account ?? "me" },
+					projects: [
+						{ id: "p0", name: "Inbox", inbox_project: true },
+						{ id: "p1", name: "Work" },
+					],
+					sync_status: Object.fromEntries(commands.map(({ uuid }) => [uuid, "ok"])),
+					temp_id_mapping: Object.fromEntries(commands.map(({ uuid }) => [uuid, `t-${uuid}`])),
+				}),
+			);
+		});
+		const { plugin, tab } = await tabWith(saved, app);
+		takeModals();
+		renderSettingTab(tab, { page: "Todoist" });
+		return { plugin, tab, added, asked, drawn: onScreen(tab), stored: () => plugin.data.todoist as Record<string, unknown> };
+	}
+	const lineOf = (drawn: Drawn[]) => verdict(row(drawn, "Connection"));
+	const answered = (drawn: Drawn[], text: string) => vi.waitFor(() => expect(lineOf(drawn).text).toBe(text));
+	/** Answers the question on screen with one of its buttons. */
+	const press = async (label: string): Promise<string> => {
+		const modal = await vi.waitFor(() => {
+			const [open] = takeModals();
+			expect(open).toBeDefined();
+			return open;
+		});
+		const question = modal.contentEl.allText().join(" ");
+		const setting = takeSettings().find((each: Setting) => each.buttons.some((button: ButtonComponent) => button.text === label))!;
+		await setting.buttons.find((button: ButtonComponent) => button.text === label)!.click();
+		return question;
+	};
+	const entry = (tab: Tab): unknown => {
+		takeSettings();
+		renderSettingTab(tab);
+		return takeSettings().find((setting: Setting) => setting.name === "Todoist")?.components;
+	};
+
+	it("shows a free vault the page with its rows shut, and asks Todoist nothing", async () => {
+		const { drawn, asked, tab } = await pageWith({ ...ROWS, todoist: { on: true, tokenSecret: "todoist", project: null, tag: null } });
+		await settle();
+
+		expect(rowNames(drawn)).toEqual(["Connection", "Connect tasks to Todoist (Pro)", "Todoist API token", "Project for new tasks", "Only tasks with this tag"]);
+		expect(lineOf(drawn).text).toBe("The Todoist connection is part of Tagged Sync Pro.");
+		expect(toggle(drawn, "Connect tasks to Todoist (Pro)").disabled).toBe(true);
+		expect(field(drawn, "Only tasks with this tag").disabled).toBe(true);
+		expect(asked).toEqual([]);
+		expect(entry(tab)).toEqual([expect.objectContaining({ value: "Pro", status: null })]);
+	});
+
+	it("says where the words go, and that Todoist has no part in it", async () => {
+		const { drawn } = await pageWith(set({}));
+
+		expect(row(drawn, "Connect tasks to Todoist").desc).toContain("go to Todoist's servers in the U.S.");
+		expect(row(drawn, "Connect tasks to Todoist").desc).toContain("Not created by, affiliated with, or supported by Todoist.");
+	});
+
+	it("asks before it sends the tasks that are there, and stores the switch with the answer", async () => {
+		const { drawn, tab, added, stored } = await pageWith(set({}));
+		expect(lineOf(drawn).text).toBe("Off.");
+
+		toggle(drawn, "Connect tasks to Todoist").toggle(true);
+		await vi.waitFor(() => expect(modalLog).toHaveLength(1));
+		expect(stored().on).toBe(false);
+		expect(await press("Send")).toContain("2 open tasks are listed under Actions in your notes and not in Todoist yet.");
+
+		await vi.waitFor(() => expect(added).toEqual(["call Ben", "order wood"]));
+		await vi.waitFor(() => expect(entry(tab)).toEqual([expect.objectContaining({ value: "On", status: null })]));
+		expect(stored().on).toBe(true);
+		// A toggle can report the value it has: no second question.
+		await tab.setControlValue("todoist.on", true);
+		expect(takeModals()).toEqual([]);
+	});
+
+	it("counts the tasks in Todoist on its line", async () => {
+		const { drawn } = await pageWith(set({ on: true }));
+		await answered(drawn, "Connected — 2 tasks in Todoist.");
+		expect(lineOf(drawn).style.color).toBe("var(--text-success)");
+	});
+
+	it("takes the filter when its field is left, not while it is typed, and refuses what is no tag", async () => {
+		const { drawn, tab, added, stored } = await pageWith(set({ on: true, tag: "#work" }));
+		await vi.waitFor(() => expect(added).toEqual(["call Ben"]));
+
+		const filter = field(drawn, "Only tasks with this tag");
+		filter.type("");
+		await settle();
+		expect(stored().tag).toBe("#work");
+		filter.type("#12");
+		expect(row(drawn, "Only tasks with this tag").setting.desc).not.toContain("Such as #work");
+		filter.inputEl.dispatch("change");
+		await settle();
+		expect(stored().tag).toBe("#work");
+
+		// Closing the settings leaves the field too.
+		filter.type("home");
+		tab.hide();
+		await vi.waitFor(() => expect(stored().tag).toBe("#home"));
+		expect(added).toEqual(["call Ben"]);
+	});
+
+	it("offers the projects besides the Inbox, keeps the chosen one's name, and shows it before Todoist answers", async () => {
+		const { drawn, stored, tab, asked } = await pageWith(set({ project: { id: "p9", name: "Old" } }));
+		const project = dropdown(drawn, "Project for new tasks");
+		expect(project.options).toEqual({ "": "Inbox", p9: "Old" });
+		await vi.waitFor(() => expect(project.options).toEqual({ "": "Inbox", p9: "Old", p1: "Work" }));
+
+		project.pick("p1");
+		await settle();
+		expect(stored().project).toEqual({ id: "p1", name: "Work" });
+		// Drawn again, the chosen one stands there once.
+		renderSettingTab(tab, { page: "Todoist" });
+		const again = dropdown(onScreen(tab), "Project for new tasks");
+		expect(again.value).toBe("p1");
+		await vi.waitFor(() => expect(asked.filter((each) => each.includes("projects"))).toHaveLength(2));
+		await settle();
+		expect(again.options).toEqual({ "": "Inbox", p1: "Work" });
+		expect(again.selectEl.options).toHaveLength(2);
+
+		again.pick("");
+		await settle();
+		expect(stored().project).toBeNull();
+	});
+
+	it("names a refused token and a missing one, and warns on the root", async () => {
+		const refused = await pageWith(set({ on: true }), { status: 401 });
+		await vi.waitFor(() => expect(lineOf(refused.drawn).text).toContain("The API token was not accepted"));
+		expect(entry(refused.tab)).toEqual([expect.objectContaining({ value: "Token not accepted", status: "warning" })]);
+
+		const missing = await pageWith(set({ on: true }), { token: null });
+		expect(lineOf(missing.drawn).text).toContain("No Todoist token on this computer");
+		expect(missing.asked).toEqual([]);
+	});
+
+	it("forgets the answer about a token when another is chosen", async () => {
+		const { plugin, tab, drawn } = await pageWith(set({ on: true }), { status: 401 });
+		const connection = (plugin as unknown as { todoist: { lastCheck: string | null } }).todoist;
+		await vi.waitFor(() => expect(connection.lastCheck).toBe("rejected"));
+
+		await (row(drawn, "Todoist API token").setting.components[0] as SecretComponent).pick(null);
+		expect(connection.lastCheck).toBeNull();
+		expect(entry(tab)).toEqual([expect.objectContaining({ value: "No API token", status: "warning" })]);
+	});
+
+	it("offers to start over only with the token of another account, and asks again then", async () => {
+		const notes = { u: { v: 1, synced: "s", tasks: [] } };
+		const { tab, added, plugin } = await pageWith({ ...set({ on: true }), todoistTasks: { account: "someone", fingerprint: "old", notes } }, { account: "me" });
+		const again = await vi.waitFor(() => {
+			const now = draw(tab);
+			expect(rowNames(section(now, "Todoist"))).toContain("Start over with this account");
+			return now;
+		});
+		expect(added).toEqual([]);
+
+		void buttons(again, "Start over with this account")[0].click();
+		await press("Send");
+		await vi.waitFor(() => expect(added).toEqual(["call Ben", "order wood"]));
+		expect((plugin.data.todoistTasks as { account: string }).account).toBe("me");
+	});
+});
+
 describe("the Readwise page", () => {
 	// Readwise spec §2: shown to every vault, the switch shut with "(Pro)" to a free one; the token is a
 	// Keychain entry's name in data.json, never the token; the Connection line says which of §2.1's
@@ -2093,7 +2278,8 @@ describe("the Readwise page", () => {
 	it("draws the rows of the spec, in its words", async () => {
 		const drawn = draw((await tabWith(PRO)).tab);
 
-		expect(rowNames(section(drawn, "Readwise"))).toEqual(["Connection", "Push highlights to Readwise", "Readwise access token", "Readwise's own Obsidian plugin"]);
+		// The last one is the entry of the page after it.
+		expect(rowNames(section(drawn, "Readwise"))).toEqual(["Connection", "Push highlights to Readwise", "Readwise access token", "Readwise's own Obsidian plugin", "Todoist"]);
 		expect(row(drawn, "Push highlights to Readwise").desc).toBe(
 			"Your highlights and margin notes become highlights in your Readwise library, one book or article per document, and come up in your Daily Review. " +
 				"The text goes to readwise.io; your handwriting and page images never leave this machine. Needs a Readwise plan with API access " +

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ACTIONS_BEGIN, ACTIONS_END, noteTasks, taskLines } from "./note-tasks";
 import { type TodoistAnswer, type TodoistChange, type TodoistClient, TodoistError, type TodoistRule, type TodoistTask } from "./todoist-client";
-import { type ExchangeInput, type ExchangeRow, exchangeWithTodoist, newTasks, type TodoistState } from "./todoist-exchange";
+import { type ExchangeInput, type ExchangeRow, exchangeWithTodoist, newTasks, todoistCounts, type TodoistState } from "./todoist-exchange";
 
 type Held = { -readonly [K in keyof TodoistTask]: TodoistTask[K] } & { description: string; project: string | null; at: number };
 
@@ -126,7 +126,9 @@ const input = (): ExchangeInput => ({
 		read: async (path) => files.get(path) ?? null,
 		change: async (path, change) => {
 			whileWriting();
-			files.set(path, change(files.get(path)!));
+			const content = files.get(path);
+			if (content === undefined) return;
+			files.set(path, change(content));
 			writes.push(path);
 		},
 	},
@@ -425,6 +427,38 @@ describe("from Todoist to the note", () => {
 	});
 });
 
+describe("a note that changes its place or loses its list", () => {
+	it("keeps what came from Todoist for the next time when the note is renamed before it is written", async () => {
+		await exchange();
+		todoist.close(todoist.named("order wood"));
+		const whole = files.get(PATH)!;
+		whileWriting = () => files.delete(PATH);
+		await exchange();
+
+		whileWriting = () => {};
+		files.set("Notes/Night.md", whole);
+		rows = [row({ notePath: "Notes/Night.md" })];
+		await exchange();
+		expect(lines("Notes/Night.md")[1]).toBe(`${done(task("order wood"))} ✅ 2027-01-07`);
+	});
+
+	it("completes nothing when the user takes the whole list off, and all of it when the pages have no task any more", async () => {
+		await exchange();
+		const listed = files.get(PATH)!;
+		const bare = listed.replace(/<!-- tagged-sync:actions -->[\s\S]*<!-- tagged-sync:actions-end -->\n/u, "");
+		expect(bare).not.toContain("order wood");
+		files.set(PATH, bare);
+		// The last sync wrote a list, so its absence is the user's doing; the next sync writes it again.
+		rows = [row({ actionsLines: taskLines(listed) })];
+		await exchange();
+		expect(todoist.open()).toEqual(["call Ben", "order wood"]);
+
+		rows = [row({ syncedAt: "sync 2" })];
+		await exchange();
+		expect(todoist.open()).toEqual([]);
+	});
+});
+
 describe("when both sides changed a task", () => {
 	it("lets the note win for words and day, each field on its own, and done win over open", async () => {
 		synced(task("a", " 📅 2027-01-08"), task("b", " 📅 2027-01-08"), task("c"));
@@ -633,18 +667,17 @@ describe("when something goes wrong", () => {
 
 describe("the question when the connection is switched on", () => {
 	it("counts the tasks that would go, by the filter, and leaves them out for good on no", async () => {
-		expect(await newTasks({ ...input(), tag: "#urgent" }, false)).toBe(1);
-		expect(await newTasks(input(), false)).toBe(2);
+		expect(await newTasks({ ...input(), tag: "#urgent" })).toEqual({ count: 1, elsewhere: false });
+		expect(await newTasks(input())).toEqual({ count: 2, elsewhere: false });
 		expect(state.notes).toEqual({});
 
-		expect(await newTasks(input(), true)).toBe(2);
+		await newTasks(input(), "leave-out");
 		await exchange();
 		typed(task("order wood"), task("order oak"));
 		typed(done(task("pay Anna")), task("pay Anna"));
 		await exchange();
 		// Later ones go: also a task that was done and is open again.
 		expect(todoist.open()).toEqual(["pay Anna"]);
-		expect(await newTasks(input(), true)).toBe(0);
 
 		synced(task("paint the fence"), "- [ ] a task without a page");
 		await exchange();
@@ -654,13 +687,43 @@ describe("the question when the connection is switched on", () => {
 	it("counts no task that is on its way or in Todoist already, and keeps those connected", async () => {
 		todoist.loseAnswer = true;
 		await exchange();
-		expect(await newTasks(input(), false)).toBe(0);
+		expect((await newTasks(input())).count).toBe(0);
 		await exchange();
 		synced(...lines(), task("paint the fence"));
-		expect(await newTasks(input(), true)).toBe(1);
+		expect((await newTasks(input(), "leave-out")).count).toBe(1);
 		typed("order wood", "order oak");
 		await exchange();
 		expect(todoist.open()).toEqual(["call Ben", "order oak"]);
+	});
+
+	it("asks again about tasks left out before, reworded ones too, and sends them on a yes", async () => {
+		await newTasks(input(), "leave-out");
+		await exchange();
+		typed("order wood", "order oak");
+		expect((await newTasks(input())).count).toBe(2);
+		await newTasks(input(), "send");
+		await exchange();
+		expect(todoist.open()).toEqual(["call Ben", "order oak"]);
+	});
+
+	it("notices the id of another Todoist plugin on a task that would go", async () => {
+		for (const id of ["%%[tid:: [6jH](https://app.todoist.com/app/task/6jH)]%%", "<!-- todoist-id:6jH -->", "[todoist_id:: 6jH]"]) {
+			synced(task("order wood", ` ${id}`), task("call Ben"));
+			expect(await newTasks(input()), id).toEqual({ count: 2, elsewhere: true });
+		}
+		// Not on one that stays here anyway.
+		synced(done(task("order wood", " <!-- todoist-id:6jH -->")), task("call Ben"));
+		expect((await newTasks(input())).elsewhere).toBe(false);
+	});
+
+	it("counts what is in Todoist and what it refused", async () => {
+		todoist.refuse = (change) => change.kind === "add" && change.title === "order wood";
+		await exchange();
+		expect(todoistCounts(state)).toEqual({ connected: 1, refused: 1 });
+		synced(task("order wood"));
+		await exchange();
+		expect(todoistCounts(state)).toEqual({ connected: 0, refused: 1 });
+		expect(todoistCounts({ notes: { other: { v: 2 } } })).toEqual({ connected: 0, refused: 0 });
 	});
 
 	it("keeps no record of a note once it has no task", async () => {

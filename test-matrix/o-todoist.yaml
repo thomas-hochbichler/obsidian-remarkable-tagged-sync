@@ -207,6 +207,34 @@
       file: src/todoist-exchange.test.ts
       test: "the question when the connection is switched on > keeps no record of a note once it has no task"
 
+    - id: O2.14
+      scenario: Tasks were left out at the first question, one is reworded, and the question comes again with a yes
+      expect: Both are counted again and go
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "the question when the connection is switched on > asks again about tasks left out before, reworded ones too, and sends them on a yes"
+
+    - id: O2.15
+      scenario: A task that would go carries the id of another Todoist plugin, in three forms; then a done one does
+      expect: The question can warn of it, and does not for the done one
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "the question when the connection is switched on > notices the id of another Todoist plugin on a task that would go"
+
+    - id: O2.16
+      scenario: One task is in Todoist, one was refused, one's line went, and a newer version's record lies beside them
+      expect: The settings count what is in the notes and in Todoist, and what was refused
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "the question when the connection is switched on > counts what is in Todoist and what it refused"
+
+    - id: O2.17
+      scenario: The user takes the whole Actions list off a note; in another case the last sync wrote none, as no page has a task
+      expect: Nothing is completed in the first case, everything in the second
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "a note that changes its place or loses its list > completes nothing when the user takes the whole list off, and all of it when the pages have no task any more"
+
 - feature: O3
   name: Changes in Todoist reach the note
   code: src/todoist-tasks.ts
@@ -295,6 +323,13 @@
       layer: engine
       file: src/todoist-exchange.test.ts
       test: "from Todoist to the note > takes the done date off a task that the user opens again in the note"
+
+    - id: O3.13
+      scenario: The note is renamed between its reading and its writing
+      expect: The tick from Todoist is not lost, and is in the note after the next exchange
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "a note that changes its place or loses its list > keeps what came from Todoist for the next time when the note is renamed before it is written"
 
 - feature: O4
   name: An exchange with Todoist that goes wrong
@@ -398,3 +433,223 @@
       layer: engine
       file: src/todoist-exchange.test.ts
       test: "when something goes wrong > sends more changes than one request takes in several"
+
+- feature: O5
+  name: When the plugin exchanges tasks with Todoist, and what it asks
+  code: src/todoist-connection.ts
+  tier: pro
+  scenarios:
+    - id: O5.1
+      scenario: Obsidian starts with the connection on and stays open
+      expect: An exchange after ten seconds, then one every five minutes, with this computer's token
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "when an exchange runs > runs shortly after the start and then every few minutes, with this computer's token"
+
+    - id: O5.2
+      scenario: The user types in a synced note, twice within a few seconds, and in a note of their own
+      expect: One exchange once they stop, at most one a minute, and none for their own note
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "when an exchange runs > runs once shortly after changes in a synced note, at most every minute, and not for another file"
+
+    - id: O5.3
+      scenario: The switch is off, Pro has ended, or this computer has no token
+      expect: Todoist is never asked, not by the timer, a change or a sync
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "when an exchange runs > does nothing while the switch is off, without Pro, or without a token"
+
+    - id: O5.4
+      scenario: The connection is switched off, or the plugin is turned off
+      expect: No timer is left
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "when an exchange runs > leaves no timer behind when it is switched off or the plugin is"
+
+    - id: O5.5
+      scenario: A sync runs, with the tablet's cloud up and down, and an exchange comes due during it
+      expect: One exchange at the end of each sync, none during it
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "an exchange beside a sync > runs at the end of a sync, with or without the tablet, and never during one"
+
+    - id: O5.6
+      scenario: The user stops a sync
+      expect: No exchange follows
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "an exchange beside a sync > does not run after a sync the user stopped"
+
+    - id: O5.7
+      scenario: Sync now is pressed while an exchange waits for Todoist
+      expect: The sync is not refused, and reads no note before the exchange is done
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "an exchange beside a sync > makes a sync wait until the one under way is done, instead of refusing it"
+
+    - id: O5.8
+      scenario: Two exchanges are started at the same moment
+      expect: One runs
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "an exchange beside a sync > runs one at a time"
+
+    - id: O5.9
+      scenario: Todoist refuses the token, does not answer, refuses the request, then answers
+      expect: The line in the settings names each
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > names the last answer, and tells whoever watches"
+
+    - id: O5.10
+      scenario: The exchange after a sync fails by a fault of the plugin's own
+      expect: The sync ends as it should, and the fault is in the console
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > keeps a fault of its own out of the sync, and logs it"
+
+    - id: O5.11
+      scenario: The project for new tasks was deleted in Todoist
+      expect: The tasks are in the Inbox, the setting is too, and the line names the lost project
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > goes back to the Inbox when the project is gone, and says so until another is chosen"
+
+    - id: O5.12
+      scenario: Todoist refuses tasks for a project that exists
+      expect: The project stays chosen
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > keeps the project when Todoist refused the tasks for another reason"
+
+    - id: O5.13
+      scenario: The diagnostics are copied with a project chosen
+      expect: They hold counts, and no name of a task or project
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > puts no word of the user's into the diagnostics"
+
+    - id: O5.14
+      scenario: Todoist refused one task, or two
+      expect: The line says so in the right number
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > says what Todoist refused, in the singular too"
+
+    - id: O5.15
+      scenario: The question comes for one task, and for three with a filter and another plugin's id
+      expect: It names number and filter, and warns that tasks would be there twice
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "the question before tasks go > names the number, the filter and another plugin's ids"
+
+    - id: O5.16
+      scenario: The question is open while the switch is pressed again and a sync ends; the answer is no
+      expect: One question, nothing sent before or after it, and the connection is on
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "the question before tasks go > sends nothing while it is open, asks once, and leaves the tasks out on a no"
+
+    - id: O5.17
+      scenario: The filter is changed to a tag no task has, then emptied
+      expect: The question comes for the second only
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "the question before tasks go > asks when a wider filter would send tasks, and not when a narrower one sends none"
+
+    - id: O5.18
+      scenario: The stored settings or tasks are damaged, or from before the connection existed
+      expect: Not connected, with no task, and never an object two vaults share
+      layer: unit
+      file: src/settings-store.test.ts
+      test: "migrateSettings > reads Todoist settings and tasks it cannot use, or none, as not connected"
+
+    - id: O5.19
+      scenario: Todoist refuses the tasks for a project, and then does not answer which projects there are
+      expect: The project stays chosen, and the settings name the cause
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "what the connection remembers and says > keeps the project while Todoist does not say whether it is gone"
+
+    - id: O5.20
+      scenario: A note is read and changed, by a path written another way, and one that does not exist is asked for
+      expect: The first changes in place; the second gives nothing and is not made
+      layer: vault
+      file: src/vault-stores.test.ts
+      test: "the vault an exchange with Todoist works on > reads and changes a note in place, and leaves one that is not there alone"
+
+    - id: O5.21
+      scenario: The plugin is turned off while an exchange waits for Todoist
+      expect: No note is written any more
+      layer: vault
+      file: src/vault-stores.test.ts
+      test: "the vault an exchange with Todoist works on > writes nothing once the plugin is turned off"
+
+- feature: O6
+  name: The Todoist page in the settings
+  code: src/settings-tab.ts
+  tier: pro
+  scenarios:
+    - id: O6.1
+      scenario: A vault without Pro opens the page
+      expect: The rows are there and shut, the line says it is Pro, and Todoist is not asked
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > shows a free vault the page with its rows shut, and asks Todoist nothing"
+
+    - id: O6.2
+      scenario: The user reads what the switch does
+      expect: It says that the words go to the U.S., and that Todoist has no part in the plugin
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > says where the words go, and that Todoist has no part in it"
+
+    - id: O6.3
+      scenario: The connection is switched on with two open tasks in the vault
+      expect: The question comes first; with the yes both go and the switch is stored
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > asks before it sends the tasks that are there, and stores the switch with the answer"
+
+    - id: O6.4
+      scenario: The page is opened with the connection on
+      expect: The line says it is connected and counts the tasks
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > counts the tasks in Todoist on its line"
+
+    - id: O6.5
+      scenario: The filter's field is emptied to type another tag, holds what is no tag, and is left by closing the settings
+      expect: Only what stands there when it is left counts, and what is no tag never does
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > takes the filter when its field is left, not while it is typed, and refuses what is no tag"
+
+    - id: O6.6
+      scenario: The user chooses a project, then the Inbox again
+      expect: The list has the projects and the stored one, before Todoist answers too
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > offers the projects besides the Inbox, keeps the chosen one's name, and shows it before Todoist answers"
+
+    - id: O6.7
+      scenario: Todoist refuses the token, or this computer has none
+      expect: The line says what to do, and the entry on the root warns
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > names a refused token and a missing one, and warns on the root"
+
+    - id: O6.8
+      scenario: Another token is chosen after the first was refused
+      expect: The old answer is forgotten
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > forgets the answer about a token when another is chosen"
+
+    - id: O6.9
+      scenario: The token belongs to another account than the tasks
+      expect: Nothing goes; *Start over* asks again and connects the new account
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > offers to start over only with the token of another account, and asks again then"

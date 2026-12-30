@@ -104,7 +104,9 @@ import {
 } from "./ocr-resolution";
 import { TagRouter } from "./tag-router";
 import { DEFAULT_DATA, migrateSettings, type TaggedSyncData } from "./settings-store";
-import { createAttachmentStore, createNoteStore, resolveFolderCasing, resolveTagMapCasing } from "./vault-stores";
+import { createTodoistClient } from "./todoist-client";
+import { TodoistConnection } from "./todoist-connection";
+import { createAttachmentStore, createExchangeVault, createNoteStore, resolveFolderCasing, resolveTagMapCasing } from "./vault-stores";
 import { UnavailableOcrBackend, visionRunStats } from "./vision-ocr-backend";
 import { visionBackend } from "./vision-register";
 import { visionPlatformSupported } from "./vision-ocr-runtime";
@@ -197,6 +199,8 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * week ago says nothing about the one in the Keychain now, and choosing another token forgets it.
 	 */
 	readwiseLastCheck: ReadwiseLastCheck = null;
+	/** The tasks under Actions in Todoist, and what the settings show of them. Set in `onload`, before the settings tab asks. */
+	todoist!: TodoistConnection;
 	private autoSyncLaunchTimer: number | null = null;
 	private autoSyncIntervalTimer: number | null = null;
 	private settingTab!: TaggedSyncSettingTab;
@@ -351,6 +355,9 @@ export default class TaggedSyncPlugin extends Plugin {
 	 * §Failure), and a failover they took silently is still the right outcome.
 	 */
 	async openSource(announce = true): Promise<OpenedTransport> {
+		// Every run that writes notes opens its source before it reads one, and an exchange with Todoist writes
+		// notes too. None starts while a run holds the lock, so one still under way is all there is to wait for.
+		await this.todoist.settled();
 		if (announce && this.resolveTransport().downgraded) {
 			this.say(`Syncing from ${SSH_TRANSPORT_LABEL} needs Tagged Sync Pro — using the reMarkable cloud.`);
 		}
@@ -450,6 +457,18 @@ export default class TaggedSyncPlugin extends Plugin {
 			report: (message) => this.setStatus("busy", message),
 		});
 
+		this.todoist = new TodoistConnection({
+			data: this.data,
+			scheduler: this.scheduler,
+			vault: createExchangeVault(this.app.vault, () => !this.handOver.unloaded),
+			entitlement: () => this.entitlement(),
+			token: () => this.secret(this.data.todoist.tokenSecret),
+			client: (token) => createTodoistClient(token),
+			save: () => this.saveData(this.data),
+			busy: () => this.syncing,
+			unloaded: () => this.handOver.unloaded,
+			ask: (title, body, confirm, cancelText) => confirmDialog(this.app, title, body, confirm, { cancelText }),
+		});
 		this.settingTab = new TaggedSyncSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.registerView(RELEASE_VIEW_TYPES["whats-new"], (leaf) => new WhatsNewView(leaf, this));
@@ -556,6 +575,7 @@ export default class TaggedSyncPlugin extends Plugin {
 
 		// Keep data.json note paths accurate across user renames/moves (invisible-sync-state 01).
 		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.onVaultRename(file, oldPath)));
+		this.registerEvent(this.app.vault.on("modify", (file) => this.todoist.noteChanged(file.path)));
 
 		// On-launch auto-sync (spec §Triggers): wait for the workspace to finish loading, then a few
 		// seconds more so auth/network are ready.
@@ -564,6 +584,7 @@ export default class TaggedSyncPlugin extends Plugin {
 				void this.triggerAutoSync();
 			}, AUTO_SYNC_LAUNCH_DELAY_MS);
 			this.openDueTab("start");
+			this.todoist.start();
 		});
 		this.rearmAutoSyncInterval();
 	}
@@ -611,6 +632,8 @@ export default class TaggedSyncPlugin extends Plugin {
 	onunload() {
 		if (this.autoSyncLaunchTimer !== null) this.scheduler.clearTimeout(this.autoSyncLaunchTimer);
 		if (this.autoSyncIntervalTimer !== null) this.scheduler.clearInterval(this.autoSyncIntervalTimer);
+		// Not there yet when the plugin is turned off while it still loads.
+		this.todoist?.stop();
 		// Backends holding something Obsidian does not tear down with the plugin get to let go of it.
 		// One does: the local model's download runs on promises and a `window` interval, and a reload
 		// mid-download used to leave both running with no way to reach them.
@@ -1022,6 +1045,8 @@ export default class TaggedSyncPlugin extends Plugin {
 			// because that is how a failed push is retried (Readwise spec §11 P1, P22). Not on a run the
 			// user stopped: they asked for it to end (§11 P16).
 			if (!this.shouldStop()) await this.pushReadwise(!auto);
+			// The same way: the tasks this run wrote go now, and an exchange needs no tablet either.
+			if (!this.shouldStop()) await this.todoist.exchangeInRun();
 			this.stopRequested = false;
 			// Re-anchor the interval to this run so the next auto-sync counts from the last sync, not
 			// from load — otherwise the launch sync's few-second offset makes the first tick fall short.
@@ -1051,7 +1076,11 @@ export default class TaggedSyncPlugin extends Plugin {
 
 	/** This computer's Readwise token, from Obsidian's Keychain (Readwise spec §2), or null. Never logged. */
 	readwiseToken(): string | null {
-		const name = this.data.readwise.tokenSecret;
+		return this.secret(this.data.readwise.tokenSecret);
+	}
+
+	/** What this computer's Keychain holds under an entry's name, or null. Never logged. */
+	private secret(name: string | null): string | null {
 		return name !== null ? this.app.secretStorage.getSecret(name) || null : null;
 	}
 
@@ -1548,6 +1577,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			this.syncing = true;
 			try {
 				this.data.frontmatter = false;
+				await this.todoist.settled();
 				const cleaned = await cleanupFrontmatter(this.noteStore(), this.data.syncIndex);
 				await this.saveData(this.data);
 				this.say(cleaned === 0 ? "Frontmatter properties are off." : `Frontmatter properties are off. Removed them from ${cleaned} note(s).`);
