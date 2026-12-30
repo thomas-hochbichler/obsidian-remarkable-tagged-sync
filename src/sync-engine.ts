@@ -13,6 +13,7 @@ import type { RecordScope } from "./readwise-state";
 import {
 	blockHashOf,
 	extractManagedBlock,
+	FAILED_PAGE_CALLOUT,
 	hasActionsPlace,
 	hashString,
 	hasUnreadPage,
@@ -56,8 +57,8 @@ import { normal as normalWords, noteTasks, readActions, taskLines, type WrittenT
 import { transcriptionPrompt } from "./llm-transcript";
 import { backgroundReader, type BackgroundReader } from "./page-background";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
-import { joinRows, type PdfActionsAnswer, pdfActionsReader } from "./pdf-actions";
-import { type AnnotatedPdfPage, notebookCanvas, renderAnnotatedPdf, renderPagesToPdf, resolveDeviceCanvas } from "./pdf-renderer";
+import { type FormPrints, formPrints, joinRows, type PdfActionsAnswer, pdfActionsReader } from "./pdf-actions";
+import { type AnnotatedPdfPage, isHighlighterOrShader,notebookCanvas, renderAnnotatedPdf, renderPagesToPdf, resolveDeviceCanvas } from "./pdf-renderer";
 import { loadPdfText, type PdfTextDocument } from "./pdf-text";
 import { readEpubBook, type EpubBook } from "./epub-text";
 import { validateSourcePdf } from "./pdf-source";
@@ -642,8 +643,10 @@ async function reusableTranscript(
 	row: SyncIndexRow | undefined,
 	deviceUnchanged: boolean,
 	pages: OcrPage[],
+	pdfBacked: boolean,
 ): Promise<Pick<UnitParams, "keepTranscript" | "keepActions">> {
-	if (!row || row.status !== "active" || !deviceUnchanged || !isStaleRender(row)) return {};
+	// The text of a PDF's pages is kept page by page (`readPdfPages`).
+	if (pdfBacked || !row || row.status !== "active" || !deviceUnchanged || !isStaleRender(row)) return {};
 	// Only for an older renderer's note: one that is only drawn again (`redraw`) was read as this one reads.
 	const olderRender = row.renderVersion !== RENDER_VERSION;
 	if (olderRender && pages.some(({ scene }) => scene !== null && (scene.text || scene.layers.some((layer) => layer.placement === "applied")))) return {};
@@ -1163,12 +1166,16 @@ interface UnitParams {
 	ocrPages: OcrPage[];
 	/**
 	 * True for a PDF or EPUB unit. Its digest, and the transcript pass a failed digest falls back to, never
-	 * get the sign-keeping prompt: no sign may reach Zotero or Readwise from them. Its pages are read for
-	 * Actions on their own (`pdfActions`).
+	 * get the sign-keeping prompt. Its pages to write on, and all it is read for Actions, come on their own
+	 * (`pdfPages`).
 	 */
 	pdfBacked: boolean;
-	/** The pages of a PDF or EPUB unit as they are read for Actions; absent for every other unit. */
-	pdfActions?: PdfActionsInput;
+	/** The pages of a PDF or EPUB unit as {@link readPdfPages} read them; absent for every other unit. */
+	pdfPages?: PdfPagesRead;
+	/** `DigestBuild.transcribed`: where the handwriting of its pages to write on is. */
+	digestForms?: readonly DigestPage[];
+	/** `SyncDeps.marginNotes`. Off, a PDF's note may lose its handwriting: the user said so. */
+	marginNotes: boolean | undefined;
 	/** How many pages the whole *unit* has, which a digest can make more than `ocrPages.length`. Decides whether the transcript prints page headings. */
 	unitPages: number;
 	/**
@@ -1240,8 +1247,6 @@ interface UnitParams {
 	 * handwritten notebook one listing of the whole library.
 	 */
 	zotero?: {
-		/** The digest's own entries: the rectangles that go into Zotero, and the block ids its links hang on. */
-		readonly pages: readonly DigestPage[];
 		/** The source page indexes the digest was given. Only on those may it say what the reader erased. */
 		readonly covered: readonly number[];
 		/** The pages added on the device the digest was given -- `covered`'s twin for them, which all share one source index. */
@@ -1298,8 +1303,6 @@ interface WrittenUnit {
 	row: SyncIndexRow;
 	ocr: OcrResult["status"];
 	ocrWarnings: string[];
-	/** Set when pages of a PDF are still to be read for Actions (`PdfActionsRead.unread`). */
-	actionsUnread: PdfActionsRead["unread"];
 	shrink: string | null;
 	/** What the Zotero half had to say about this note (spec §3.4.2, §3.4.3). Empty on every other run. */
 	zoteroNotices: readonly string[];
@@ -1336,11 +1339,13 @@ function isBlankUnit(pages: OcrPage[]): boolean {
 	return pages.every(({ scene }) => scene === null || (scene.layers.every((layer) => layer.strokes.length === 0) && (scene.highlights ?? []).length === 0 && (scene.images ?? []).length === 0 && !scene.text));
 }
 
-async function hasSectionsToLose(noteStore: NoteStore, row: SyncIndexRow | undefined): Promise<boolean> {
+async function hasSectionsToLose(noteStore: NoteStore, row: SyncIndexRow | undefined, handwritingOff: boolean): Promise<boolean> {
 	if (row === undefined) return false;
-	const content = await noteStore.read(row.notePath);
-	if (content === null) return false;
-	return extractManagedBlock(content)?.replace(readActions(content), "").includes("\n## ") === true;
+	const block = extractManagedBlock((await noteStore.read(row.notePath)) ?? "");
+	if (block === null) return false;
+	const sections = block.replace(readActions(block), "");
+	// With *Your notes on PDFs* off, handwriting leaves the note because the user said so. A quote does not.
+	return handwritingOff ? /\n## Highlights\n|\^hl-/u.test(sections) : sections.includes("\n## ");
 }
 
 /**
@@ -1381,7 +1386,7 @@ async function emptyBlockReport(
 	if (params.digestOcr === null || ocrStatus === "unavailable" || ocrStatus === "failed") return null;
 	if (nothingReported) return null;
 
-	const loses = await hasSectionsToLose(noteStore, params.previous);
+	const loses = await hasSectionsToLose(noteStore, params.previous, params.pdfBacked && !params.marginNotes);
 	// A planner whose handwriting is all tasks has them, and nothing else to show.
 	if (!loses && fields.actions) return null;
 	if (!loses) return { line: `${params.unit} was written with neither a digest nor a transcript`, refuse: false };
@@ -1555,10 +1560,14 @@ function actionsOptions(settings: ActionsSettings | null): RecognizeOptions {
 /** A page of a PDF unit, which always has its id here. */
 type PdfUnitPage = OcrPage & { readonly id: string };
 
-/** What {@link readPdfActions} reads a PDF or EPUB unit from. */
-interface PdfActionsInput {
+/** What {@link readPdfPages} reads a PDF or EPUB unit from. */
+interface PdfPagesInput {
 	/** Every page of the unit, in order; the scene is null for a page never drawn on. */
 	readonly pages: readonly PdfUnitPage[];
+	/** The written pages to write on, by id (`formPrints`): the note's transcript is theirs. None with *Your notes on PDFs* off. */
+	readonly forms: ReadonlySet<string>;
+	/** What the note's transcript holds of them now, by id ({@link formTexts}). */
+	readonly texts: ReadonlyMap<string, string>;
 	/** The pages to read now, by id ({@link duePdfPages}). */
 	readonly due: ReadonlySet<string>;
 	/** The hash of a page's ink on the tablet, for a page that has some: the document's own changes with every page. */
@@ -1570,43 +1579,75 @@ interface PdfActionsInput {
 }
 
 const hasInk = ({ scene }: OcrPage): boolean => scene !== null && !isDocumentText(scene) && scene.layers.some((layer) => layer.strokes.length > 0);
+/** Whether a page has handwriting on it, not the highlighter alone. */
+const hasPen = (page: OcrPage): boolean => hasInk(page) && page.scene!.layers.some((layer) => layer.strokes.some((stroke) => !isHighlighterOrShader(stroke.penType)));
 
 /**
- * The written pages of a PDF that are to be read for Actions: those whose ink changed since they were read,
- * by this reader, and those never read. A page that is current keeps its lines of the block as they are, so
- * one new line in a planner of 300 pages costs one page. An earlier sign table does not make a page due, as
- * in a notebook: the block names it.
- *
- * The note holds no text of such a page, only its tasks. So when the note or its block is gone, every page
- * is read again.
+ * The text a PDF's note holds of its pages to write on, by page id, as the note shows it. Found by the
+ * number the page had at the last write; a page whose section is gone or says it could not be read has none.
  */
-function duePdfPages(reading: ActionsReading, { pages, inkHash, fingerprint }: Omit<PdfActionsInput, "due" | "look">, previous: SyncIndexRow | undefined, note: string | null): Set<string> {
-	if (reading.settings === null && !reading.readerDown) return new Set();
+function formTexts(forms: ReadonlySet<string>, previous: SyncIndexRow | undefined, note: string | null, unitPages: number): Map<string, string> {
+	const transcript = note === null ? null : readTranscript(note);
+	if (transcript === null) return new Map();
+	// A note of one page prints no heading (`renderTranscript`), so its section is the whole transcript.
+	const sections = unitPages <= 1 ? null : transcriptSections(transcript);
+	return new Map(
+		(previous?.transcribedPages ?? []).flatMap(({ id, label }): [string, string][] => {
+			const section = sections === null ? transcript : sections.get(label);
+			const text = section === undefined || !forms.has(id) ? null : pageText(section, 0);
+			return text === null ? [] : [[id, text]];
+		}),
+	);
+}
+
+/**
+ * The written pages of a PDF that are to be read: for Actions every one, for the transcript those to write
+ * on. Due are the pages whose ink changed since they were read, by this reader, and those never read. A page
+ * that is current keeps its text and its lines of the block as they are, so one new line in a planner of 300
+ * pages costs one page. An earlier sign table does not make a page due, as in a notebook: the block names it.
+ *
+ * The note holds the text. So a page whose text is gone from it is read again, and every page is when the
+ * note or its block is gone.
+ */
+function duePdfPages(reading: ActionsReading, backend: OcrBackend, { pages, forms, texts, inkHash, fingerprint }: Omit<PdfPagesInput, "due" | "look">, previous: SyncIndexRow | undefined, note: string | null): Set<string> {
+	const forActions = reading.settings !== null || reading.readerDown;
 	const gone = note === null || ((previous?.actionsLines ?? []).length > 0 && readActions(note) === "");
 	const again = gone || previous?.transcribedWith !== fingerprint;
-	const hashes = new Map((previous?.transcribedPages ?? []).map((page) => [page.id, page.hash]));
-	return new Set(pages.filter((page) => hasInk(page) && (again || previous?.pagePrompts?.[page.id] === undefined || hashes.get(page.id) !== inkHash(page.id))).map((page) => page.id));
+	const stored = new Map((previous?.transcribedPages ?? []).map((page) => [page.id, page]));
+	const wanted = (page: PdfUnitPage): boolean => hasInk(page) && (forActions || (forms.has(page.id) && backend.id !== "off"));
+	const current = ({ id }: PdfUnitPage): boolean => {
+		const page = stored.get(id);
+		if (again || page === undefined || page.hash !== inkHash(id)) return false;
+		return page.blank === true || ((!forActions || previous?.pagePrompts?.[id] !== undefined) && (!forms.has(id) || texts.has(id)));
+	};
+	return new Set(pages.filter((page) => wanted(page) && !current(page)).map((page) => page.id));
 }
 
 /** What became of a PDF unit's pages, as {@link actionsWrite} takes them, and what its row records of them. */
-interface PdfActionsRead extends Pick<ActionsWriteInput, "ocrPages" | "readNow" | "pages" | "kept"> {
+interface PdfPagesRead extends Pick<ActionsWriteInput, "readNow" | "pages" | "kept">, Pick<PdfPagesInput, "forms" | "texts"> {
+	readonly ocrPages: readonly PdfUnitPage[];
 	readonly status: OcrStatus;
 	readonly warnings: string[];
+	/** The pages that were read, now or before, and have no words. */
+	readonly blank: ReadonlySet<string>;
 	/** Set when a page is still to be read, for `SyncIndexRow.ocrRetry`: whether nothing answered, or the reader refused every page. */
 	readonly unread: { readonly retryable: boolean; readonly refused: boolean } | null;
 	readonly store: Pick<SyncIndexRow, "transcribedPages" | "transcribedWith">;
 }
 
 /**
- * Reads the due pages of a PDF or EPUB unit for Actions, each with the headings and boxes it prints. Nothing
- * here can cost the note: a page that cannot be read keeps the tasks the note has for it.
+ * Reads the due pages of a PDF or EPUB unit, each with the headings and boxes it prints: once, for the
+ * transcript and for Actions. Nothing here can cost the note: a page that cannot be read keeps the text and
+ * the tasks the note has for it.
  */
-async function readPdfActions(backend: OcrBackend, reading: ActionsReading, input: PdfActionsInput, previous: SyncIndexRow | undefined, onPage?: () => void): Promise<PdfActionsRead> {
+async function readPdfPages(backend: OcrBackend, reading: ActionsReading, input: PdfPagesInput, previous: SyncIndexRow | undefined, onPage?: () => void): Promise<PdfPagesRead> {
 	const { settings, prompt } = reading;
+	const { forms, texts } = input;
 	const looked = new Map<string, PdfActionsAnswer | "failed">();
 	const warnings: string[] = [];
 	let offline = false;
-	for (const id of settings === null ? [] : input.due) {
+	for (const id of input.due) {
+		if (settings === null && !forms.has(id)) continue;
 		try {
 			looked.set(id, await input.look(id));
 		} catch (error) {
@@ -1639,25 +1680,86 @@ async function readPdfActions(backend: OcrBackend, reading: ActionsReading, inpu
 	});
 
 	const stored = new Map((previous?.transcribedPages ?? []).map((page) => [page.id, page]));
+	const blankNow = sent.filter((page) => answers.get(page.embedPage)?.status === "skipped").map((page) => page.id);
+	const blank = new Set([...blankNow, ...input.pages.filter(({ id }) => !input.due.has(id) && stored.get(id)?.blank === true).map((page) => page.id)]);
 	const transcribedPages = input.pages.flatMap(({ id, embedPage }): StoredPage[] => {
 		// Where the page is now, read or not: the links of its tasks are moved by it (`pageMoves`).
 		if (readNow.has(id)) return [{ id, hash: input.inkHash(id), label: embedPage, quotes: 0 }];
+		if (blank.has(id)) return [{ id, hash: input.inkHash(id), label: embedPage, quotes: 0, blank: true }];
 		const before = stored.get(id);
-		return before === undefined ? [] : [{ ...before, label: embedPage }];
+		// A page still to be read stays due, whoever reads next.
+		return before === undefined ? [] : [{ ...before, label: embedPage, ...(input.due.has(id) ? { hash: "" } : {}) }];
 	});
 	const lookFailed = [...looked.values()].includes("failed");
-	const down = settings === null && input.due.size > 0;
+	const down = reading.readerDown && input.due.size > 0;
 	const lost = down || lookFailed || pages.some((page) => page.status === "failed");
 	return {
 		ocrPages,
 		readNow,
-		pages: settings === null ? null : pages,
+		pages,
 		kept,
+		forms,
+		texts,
+		blank,
 		status: down ? "unavailable" : worstOcrStatus([ocr.status, ...(lookFailed ? (["failed"] as const) : [])]),
 		warnings: [...warnings, ...ocr.warnings],
 		unread: lost ? { retryable: offline || ocr.retryable === true, refused: ocr.refused === true } : null,
-		store: transcribedPages.length === 0 ? {} : { transcribedPages, transcribedWith: settings === null ? previous?.transcribedWith : input.fingerprint },
+		store: transcribedPages.length === 0 ? {} : { transcribedPages, transcribedWith: looked.size === 0 && settings === null ? previous?.transcribedWith : input.fingerprint },
 	};
+}
+
+/** The digest's pages, the ones to write on marked as the transcript's. */
+const withoutForms = (pages: DigestPageInput[], input: PdfPagesInput | undefined): DigestPageInput[] => pages.map((page) => (input?.forms.has(page.pageId) ? { ...page, transcribed: true } : page));
+
+/** The pages a failed digest falls back to a transcript of: not the ones to write on, which have theirs. */
+function notForms(pages: OcrPage[], read: PdfPagesRead | undefined): OcrPage[] {
+	const forms = new Set((read?.ocrPages ?? []).filter(({ id }) => read!.forms.has(id)).map((page) => page.embedPage));
+	return pages.filter((page) => !forms.has(page.embedPage));
+}
+
+/** The pages to write on whose text the note has neither from now nor from before. */
+const unreadForms = ({ forms, readNow, blank, texts }: PdfPagesRead): string[] => [...forms].filter((id) => !readNow.has(id) && !blank.has(id) && !texts.has(id));
+
+/**
+ * A PDF's pages to write on as the note's transcript shows them: `written` for a page read now, what the
+ * note has for any other. A page that could not be read keeps its earlier text until it is.
+ */
+function formPages({ ocrPages, readNow, blank, forms, texts }: PdfPagesRead, written: readonly TranscriptPage[]): TranscriptPage[] {
+	const now = new Map(written.map((page) => [page.embedPage, page]));
+	return ocrPages.flatMap(({ id, pageLabel, embedPage }): TranscriptPage[] => {
+		if (!forms.has(id)) return [];
+		if (readNow.has(id)) return [now.get(embedPage)!];
+		if (blank.has(id)) return [{ pageLabel, embedPage, status: "skipped", text: "" }];
+		const text = texts.get(id);
+		return [{ pageLabel, embedPage, status: text === undefined ? "failed" : "ok", text: text ?? "" }];
+	});
+}
+
+/** A page's text for a reader that shows no Markdown: its lines, without the marks of a heading and the plugin's own backslashes. */
+function plainPage(text: string): string {
+	return withoutPlainSigns(text)
+		.split("\n")
+		.map((line) => line.replace(/^#{1,6} /u, "").trim())
+		.filter((line) => line !== "")
+		.join("\n");
+}
+
+/**
+ * What Zotero and Readwise get, which have no transcript: the digest's entries, and one note for each page
+ * to write on (`DigestBuild.transcribed`) with the words of `transcript`. A page with no words has none; one
+ * that could not be read has an empty one, so nothing they hold of it is taken away.
+ */
+function withFormNotes(pages: readonly DigestPage[], forms: readonly DigestPage[], transcript: readonly TranscriptPage[]): DigestPage[] {
+	const read = new Map(transcript.map((page) => [page.embedPage, page]));
+	const noted = new Map(pages.map((page) => [page.embedPage, page]));
+	for (const form of forms) {
+		const page = read.get(form.embedPage);
+		if (page?.status === "skipped") continue;
+		const notes = form.notes.map((note) => ({ ...note, text: plainPage(page?.text ?? "") }));
+		const same = noted.get(form.embedPage);
+		noted.set(form.embedPage, same === undefined ? { ...form, notes } : { ...same, notes: [...same.notes, ...notes] });
+	}
+	return [...noted.values()].sort((a, b) => a.embedPage - b.embedPage);
 }
 
 /** What {@link actionsWrite} builds the note's Actions part from: a unit just read, and the note it replaces. */
@@ -1738,8 +1840,7 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	// or a page that could not be read -- counts as showing it: nothing says the words left.
 	const shown = transcriptSections(readTranscript(input.previousText) ?? "");
 	const fresh = (label: number, text: string): boolean => {
-		// A PDF's note shows no text of the pages read for Actions.
-		const section = input.pdfBacked ? undefined : shown.get(label);
+		const section = shown.get(label);
 		return section === undefined || section.startsWith("> [!") || section.split("\n").some((line) => normalWords(line).endsWith(text));
 	};
 	const rendered =
@@ -1879,7 +1980,7 @@ async function writeUnit(
 				// its one catch-up round (ticket 03).
 				{ status: "ok", warnings: [], pages: null, text: params.keepTranscript, readPages: [] }
 			: await runOcr(deps.ocrBackend, params.ocrPages, params.onPage, params.reused, params.pdfBacked ? {} : reading.options);
-	const pdf = params.pdfActions === undefined ? null : await readPdfActions(deps.ocrBackend, reading, params.pdfActions, params.previous, params.onPage);
+	const pdf = params.pdfPages ?? null;
 	// Once, after the transcript and before the empty-block check below: the transcript is what the
 	// render carries as its text layer.
 	let pdfBytes = params.pdfBytes;
@@ -1919,8 +2020,13 @@ async function writeUnit(
 		today,
 		pdfBacked: params.pdfBacked,
 	});
+	// Under Off the note shows no transcript, as a notebook's does not.
+	const forms = pdf === null || deps.ocrBackend.id === "off" ? [] : formPages(pdf, pages!);
+	// A digest that failed falls back to a transcript of the other pages: one section holds both, in page order.
+	const pdfTranscript = forms.length === 0 ? ocr.pages : [...(ocr.pages ?? []), ...forms].sort((a, b) => a.embedPage - b.embedPage);
 	// A margin note that is a task stands under Actions, not in the digest too. Zotero and Readwise below
 	// get every note, as they have no Actions.
+	const noted = withFormNotes(params.digestPages, params.digestForms ?? [], forms);
 	const digestPages = withoutTasks(params.digestPages, actionsRow.actionsPageLines ?? actionsRow.actionsLines ?? []);
 	const digest = digestPages === null ? params.digest : renderDigest(embedPath, digestPages);
 	const fields: NoteFields = {
@@ -1931,7 +2037,7 @@ async function writeUnit(
 		source: params.source,
 		embedPath,
 		highlights: params.highlights,
-		transcript: renderTranscript(embedPath, pdf === null ? pages : ocr.pages, ocr.text, { highlights: transcriptHighlights, unitPages: params.unitPages }),
+		transcript: renderTranscript(embedPath, pdf === null ? pages : pdfTranscript, ocr.text, { highlights: transcriptHighlights, unitPages: params.unitPages }),
 		digest,
 		// The Obsidian half completes first, always (spec §3.4): write-back runs after this note is
 		// written, so its line and its per-quote links can only be in the note the second write makes.
@@ -1943,7 +2049,8 @@ async function writeUnit(
 	// Between building the block and writing it, the only moment both the finished note and the one it
 	// would replace are known. The attachment above is already written and stays: the embed is
 	// correct, and it is what the retry would write again anyway.
-	const empty = await emptyBlockReport(deps.noteStore, params, fields, ocr.status, ocr.pages === null && ocr.text === "");
+	const off = pdf !== null && pdf.forms.size > 0 && deps.ocrBackend.id === "off";
+	const empty = await emptyBlockReport(deps.noteStore, params, fields, ocr.status, off || (ocr.pages === null && ocr.text === ""));
 	if (empty?.refuse === true) return { written: null, emptyBlock: empty.line, textLayer };
 
 	// Asked before the write puts the note back: a row whose note is not on disk is one the user
@@ -1960,12 +2067,15 @@ async function writeUnit(
 	let withZotero = fields;
 	if (params.zotero !== undefined && deps.zotero !== undefined) {
 		const unit = params.zotero;
+		// A page to write on whose text is missing says nothing about the notes Zotero holds of it.
+		const known = new Set(forms.filter((page) => page.status !== "failed").map((page) => page.embedPage));
+		const unread = new Set((params.digestForms ?? []).filter((page) => !known.has(page.embedPage)).map((page) => page.source?.index));
 		zotero = await deps.zotero.run({
 			docId: params.docId,
 			visibleName: params.source,
 			notePath,
-			pages: unit.pages,
-			covered: unit.covered,
+			pages: noted,
+			covered: unit.covered.filter((index) => !unread.has(index)),
 			addedPages: unit.addedPages,
 			noteWasDeleted,
 			md5: () => unit.md5(),
@@ -1979,7 +2089,7 @@ async function writeUnit(
 		if (zotero.line !== null || Object.keys(zotero.links).length > 0) {
 			// The digest is re-rendered from the same entries and the same embed path the first render
 			// used, so the only difference between the two writes is the `in Zotero` link per quote.
-			withZotero = { ...fields, zoteroLine: zotero.line, digest: renderDigest(embedPath, digestPages ?? [...params.zotero.pages], zotero.links) };
+			withZotero = { ...fields, zoteroLine: zotero.line, digest: renderDigest(embedPath, digestPages ?? [...params.digestPages], zotero.links) };
 			await writeNote(deps.noteStore, "", withZotero, notePath);
 		}
 	}
@@ -1987,7 +2097,7 @@ async function writeUnit(
 	// After the Zotero pass, which is what names the paper the book may be named after (spec §11 P21).
 	// Nothing here can fail the write: the recorder is pure, and the book's fetch is caught below.
 	if (params.readwise !== undefined && deps.readwise !== undefined) {
-		await recordForReadwise(deps.readwise, params.readwise, { docId: params.docId, embedPath, visibleName: params.source, paper: zotero?.paper });
+		await recordForReadwise(deps.readwise, { ...params.readwise, pages: noted }, { docId: params.docId, embedPath, visibleName: params.source, paper: zotero?.paper });
 	}
 
 	// Carried from the row this write replaces -- which is the rename's source row when a mapped tag
@@ -2052,7 +2162,6 @@ async function writeUnit(
 			},
 			ocr: pdf === null ? ocr.status : worstOcrStatus([ocr.status, pdf.status]),
 			ocrWarnings: [...ocr.warnings, ...(pdf?.warnings ?? [])],
-			actionsUnread: pdf?.unread ?? null,
 			shrink: shrinkWarning(params, highlightCount),
 			zoteroNotices: zotero?.notices ?? [],
 		},
@@ -2227,14 +2336,20 @@ export function invalidateRenders(index: SyncIndex, docIds?: readonly string[]):
  * document would take a hand-edited sibling with it, and a sync skips that row without restoring its
  * version, so the document would reopen, and its other notes be read again, on every sync.
  *
- * With `forActions` every page of a PDF is read for Actions again, not only those that changed.
+ * They are PDFs, and every page of them is read again, not only those that changed; with `forActions` for
+ * Actions too.
  */
 export function invalidateRows(index: SyncIndex, keys: readonly string[], forActions = false): SyncIndex {
 	const rows = { ...index.rows };
 	for (const key of keys) {
 		if (rows[key] === undefined) continue;
-		const { renderVersion: _dropped, pagePrompts, ...withoutVersion } = rows[key];
-		rows[key] = forActions || pagePrompts === undefined ? withoutVersion : { ...withoutVersion, pagePrompts };
+		const { renderVersion: _dropped, pagePrompts, transcribedPages, ...withoutVersion } = rows[key];
+		rows[key] = {
+			...withoutVersion,
+			// The pages stay known by the number they had in the note, and none of them counts as read.
+			...(transcribedPages === undefined ? {} : { transcribedPages: transcribedPages.map((page) => ({ ...page, hash: "" })) }),
+			...(forActions || pagePrompts === undefined ? {} : { pagePrompts }),
+		};
 	}
 	return { ...index, rows };
 }
@@ -3087,36 +3202,56 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 		let sourceText: Promise<PdfTextDocument | null> | null = null;
 		const getSourceText = () => (sourceText ??= getSourcePdf().then(deps.loadPdfText ?? ((bytes) => loadPdfText(bytes))));
 
-		/** How the pages of one PDF unit are read for Actions; `row` and its note say which of them are current. */
-		const pdfActionsFor = async (pages: PdfUnitPage[], row: SyncIndexRow | undefined): Promise<PdfActionsInput> => {
-			const unit = { pages, inkHash: (id: string) => pageHashes.get(id)!, fingerprint: transcriptKey };
-			const due = duePdfPages(reading, unit, row, row === undefined ? null : await deps.noteStore.read(row.notePath));
+		let prints: Promise<FormPrints> | null = null;
+		const getFormPrints = () => (prints ??= getSourceText().then((text) => formPrints(text, content.fileType === "epub")));
+		/** The written pages of a PDF unit to write on. A page added on the tablet stays an entry of the digest. */
+		const formsOf = async (pages: readonly PdfUnitPage[]): Promise<Set<string>> => {
+			const forms = new Set<string>();
+			for (const page of (deps.marginNotes ?? false) ? pages.filter(hasPen) : []) {
+				const { sourceIndex, appended } = pageRefById.get(page.id)!;
+				try {
+					if (!appended && (await (await getFormPrints())(sourceIndex)) !== null) forms.add(page.id);
+				} catch (error) {
+					// Then the digest takes its handwriting, as it does for a page of a book.
+					console.warn("Tagged Sync: could not tell what a page of a PDF prints", error);
+				}
+			}
+			return forms;
+		};
+		/** What the pages of one PDF unit are read from; `row` and its note say which of them are current. */
+		const pdfPagesFor = async (pages: PdfUnitPage[], row: SyncIndexRow | undefined): Promise<PdfPagesInput> => {
+			const forms = await formsOf(pages);
+			const note = row === undefined ? null : await deps.noteStore.read(row.notePath);
+			const unit = { pages, forms, texts: formTexts(forms, row, note, pages.length), inkHash: (id: string) => pageHashes.get(id)!, fingerprint: transcriptKey };
+			const due = duePdfPages(reading, ocrBackend, unit, row, note);
 			const device = resolveDeviceCanvas(pages.flatMap(({ scene }) => (scene === null ? [] : [scene])));
 			let reader: Promise<ReturnType<typeof pdfActionsReader>> | null = null;
 			const look = async (id: string): Promise<PdfActionsAnswer> => {
 				const { sourceIndex, appended, template } = pageRefById.get(id)!;
 				const { scene, pageLabel } = pages.find((page) => page.id === id)!;
 				const onUnread = (error: unknown): void => {
+					if (reading.settings === null) return;
 					skipErrors.push(`The lines and boxes printed on page ${pageLabel} of "${entry.visibleName}" could not be read, so its printed checkboxes give no tasks: ${errorText(error)}`);
 				};
-				reader ??= getSourceText().then((text) => pdfActionsReader({ text, epub: content.fileType === "epub", books: reading.settings?.books === true, device }));
+				reader ??= Promise.all([getSourceText(), getFormPrints()]).then(([text, formsOfPdf]) => pdfActionsReader({ text, forms: formsOfPdf, books: reading.settings?.books === true, device }));
 				// A page added on the tablet may have a template, as a notebook page has.
 				const read = appended && readBackground !== undefined ? await readBackground(scene!, template, device) : scene!;
 				return (await reader)({ scene: read, sourceIndex, appended }, onUnread);
 			};
 			return { ...unit, due, look };
 		};
-		/** The digest's ticks of the bar, less one for each page Actions reads after it. */
-		const digestTicks = (actions: PdfActionsInput | undefined): (() => void) => {
-			let left = (actions?.pages.length ?? 0) - (actions?.due.size ?? 0);
-			return actions === undefined ? bar.page : () => (left-- > 0 ? bar.page() : undefined);
+		/** The digest's ticks of the bar, less one for each page read after it. */
+		const digestTicks = (pages: PdfPagesInput | undefined): (() => void) => {
+			let left = (pages?.pages.length ?? 0) - (pages?.due.size ?? 0);
+			return pages === undefined ? bar.page : () => (left-- > 0 ? bar.page() : undefined);
 		};
 		/**
-		 * What a sync still owes a unit: its digest's lost readings, or pages Actions could not read. A
+		 * What a sync still owes a unit: its digest's lost readings, or pages of a PDF that could not be read. A
 		 * retry reads the digest again too, so pages that were refused are tried again only where the digest
 		 * read nothing: else a page a paid reader never takes would send every margin note once an hour.
 		 */
-		const retryOf = (digest: { ocr: OcrStatus | null; ocrRetry?: SyncIndexRow["ocrRetry"] }, unread: PdfActionsRead["unread"]): SyncIndexRow["ocrRetry"] => {
+		const retryOf = (digest: { ocr: OcrStatus | null; ocrRetry?: SyncIndexRow["ocrRetry"] }, pdf: PdfPagesRead | undefined): SyncIndexRow["ocrRetry"] => {
+			const unread = pdf?.unread ?? null;
 			if (unread === null) return digest.ocrRetry;
 			const nothingRead = digest.ocr === null || digest.ocr === "skipped";
 			const digestToo = digest.ocrRetry?.with === transcriptKey && digest.ocrRetry.retryable;
@@ -3178,7 +3313,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			unit: string,
 			previous: SyncIndexRow["ocrRetry"],
 			onPage: () => void = bar.page,
-		): Promise<{ markdown: string; ocr: OcrStatus | null; covered: number[]; pages: DigestPage[]; failed?: true; ocrRetry?: SyncIndexRow["ocrRetry"] }> => {
+		): Promise<{ markdown: string; ocr: OcrStatus | null; covered: number[]; pages: DigestPage[]; transcribed?: DigestPage[]; failed?: true; ocrRetry?: SyncIndexRow["ocrRetry"] }> => {
 			try {
 				const build = await buildDigest(
 					// The tick comes from the pipeline's page loop rather than from the backend: it
@@ -3223,7 +3358,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 						: retryKey === null
 							? previous
 							: undefined;
-				return { markdown: build.markdown, ocr: build.ocr, covered: build.covered, pages: build.pages, ocrRetry };
+				return { markdown: build.markdown, ocr: build.ocr, covered: build.covered, pages: build.pages, transcribed: build.transcribed, ocrRetry };
 			} catch (error) {
 				console.warn(`Tagged Sync: failed to build the digest for ${unit}, the note keeps its highlights`, error);
 				skipErrors.push(`failed to build the digest for ${unit}: ${errorText(error)}`);
@@ -3272,13 +3407,15 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 		 * that is gone.
 		 */
 		type UnitDigest = Awaited<ReturnType<typeof buildUnitDigest>>;
-		const digestWouldLose = async (row: SyncIndexRow, rename: TagRename | null, digest: UnitDigest): Promise<boolean> => {
+		const digestWouldLose = async (row: SyncIndexRow, rename: TagRename | null, digest: UnitDigest, pdf: PdfPagesRead | undefined): Promise<boolean> => {
 			if (rename !== null || row.entryHash !== entry.hash || isRetargeted(row, tagRouter)) return false;
-			if (digest.failed !== true && digest.ocr !== "failed" && digest.ocr !== "unavailable") return false;
+			const unreadPages = pdf === undefined || pdf.unread === null ? 0 : unreadForms(pdf).length;
+			if (digest.failed !== true && digest.ocr !== "failed" && digest.ocr !== "unavailable" && unreadPages === 0) return false;
 			const block = extractManagedBlock((await deps.noteStore.read(row.notePath)) ?? "");
-			// A note whose margin notes are all tasks has them under Actions, and no digest.
-			if (block === null || !(block.includes("\n## Digest\n") || (pdfBacked && readActions(block) !== ""))) return false;
-			return digest.failed === true || digest.markdown.split(NOT_TRANSCRIBED).length > block.split(NOT_TRANSCRIBED).length;
+			// A note whose margin notes are all tasks has them under Actions, and no digest; a planner's note has a transcript.
+			if (block === null || !(block.includes("\n## Digest\n") || (pdfBacked && (block.includes("\n## Transcript\n") || readActions(block) !== "")))) return false;
+			const times = (text: string, said: string): number => text.split(said).length - 1;
+			return digest.failed === true || times(digest.markdown, NOT_TRANSCRIBED) + unreadPages > times(block, NOT_TRANSCRIBED) + times(block, FAILED_PAGE_CALLOUT);
 		};
 		/**
 		 * A note kept that way. A build that threw said nothing, so the row stays as it is, and due. A failed
@@ -3286,16 +3423,20 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 		 * digest did read still goes to Readwise, or a document that is due for its first record would stay
 		 * out of it. Its book is named without the Zotero pass, which only runs for a note that is written.
 		 */
-		const keepNote = async (row: SyncIndexRow, digest: UnitDigest, pageId: string | null): Promise<void> => {
+		const keepNote = async (row: SyncIndexRow, digest: UnitDigest, pdf: PdfPagesRead | undefined, unitName: string, pageId: string | null): Promise<void> => {
 			untouchedKeys.add(row.syncKey);
 			bar.finish();
 			if (digest.failed) return;
 			const { redraw: _drawn, ...kept } = row;
-			rows[row.syncKey] = withOcrRetry({ ...kept, renderVersion: RENDER_VERSION }, digest.ocrRetry);
-			if (digest.ocr === "unavailable") unavailableOcrUnits++;
+			rows[row.syncKey] = withOcrRetry({ ...kept, renderVersion: RENDER_VERSION }, retryOf(digest, pdf));
+			const warnings = pdf?.warnings ?? [];
+			skipErrors.push(...warnings.map((warning) => `${unitName}: ${warning}`));
+			pushUnique(backendWarnings, warnings);
+			if(digest.ocr === "unavailable" || pdf?.status === "unavailable") unavailableOcrUnits++;
 			else failedOcrUnits++;
 			if (deps.readwise !== undefined) {
-				await recordForReadwise(deps.readwise, readwiseUnit(pageId, digest)!, { docId: entry.id, embedPath: attachmentPath(attachmentsFolder, entry.id, pageId), visibleName: entry.visibleName });
+				const pages = withFormNotes(digest.pages, digest.transcribed ?? [], []);
+				await recordForReadwise(deps.readwise, readwiseUnit(pageId, { ...digest, pages })!, { docId: entry.id, embedPath: attachmentPath(attachmentsFolder, entry.id, pageId), visibleName: entry.visibleName });
 			}
 		};
 
@@ -3366,16 +3507,17 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			bar.step("transcribing");
 
 			const unitName = `"${entry.visibleName}" for tag "${tag}"`;
-			const pdfActions = pdfBacked ? await pdfActionsFor(ocrPages.map((page, i) => ({ ...page, id: pageOrder[i] })), unit.writtenRow) : undefined;
-			const digest: UnitDigest = digestPages ? await buildUnitDigest(null, digestPages, unitName, unit.writtenRow?.ocrRetry, digestTicks(pdfActions)) : { markdown: "", ocr: null, covered: [], pages: [] };
-			if (unit.writtenRow && (await digestWouldLose(unit.writtenRow, rename, digest))) {
-				await keepNote(unit.writtenRow, digest, null);
+			const pdfInput = pdfBacked ? await pdfPagesFor(ocrPages.map((page, i) => ({ ...page, id: pageOrder[i] })), unit.writtenRow) : undefined;
+			const digest: UnitDigest = digestPages ? await buildUnitDigest(null, withoutForms(digestPages, pdfInput), unitName, unit.writtenRow?.ocrRetry, digestTicks(pdfInput)) : { markdown: "", ocr: null, covered: [], pages: [] };
+			const pdfPages = pdfInput && (await readPdfPages(ocrBackend, reading, pdfInput, unit.writtenRow, bar.page));
+			if (unit.writtenRow && (await digestWouldLose(unit.writtenRow, rename, digest, pdfPages))) {
+				await keepNote(unit.writtenRow, digest, pdfPages, unitName, null);
 				continue;
 			}
-			const split = splitForTranscript(ocrPages, digestPages, digest, pdfBacked);
+			const split = splitForTranscript(notForms(ocrPages, pdfPages), digestPages, digest, pdfBacked);
 			// Only for a notebook: a PDF-backed unit's transcript is the digest's business (issue #117 is
-			// scoped to the notebook transcription path), and its Actions keep a store of their own
-			// (`readPdfActions`). `considered`
+			// scoped to the notebook transcription path), and its pages to write on keep a store of their own
+			// (`readPdfPages`). `considered`
 			// rides along rather than being counted separately, so the denominator can never come to
 			// describe a different set of units than the numerator.
 			const store = pdfBacked
@@ -3396,13 +3538,15 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					sent: await sentNote(tag),
 					ocrPages: split.transcribe,
 					pdfBacked,
-					pdfActions,
+					pdfPages,
+					digestForms: digest.transcribed,
+					marginNotes: deps.marginNotes,
 					unitPages: ocrPages.length,
 					blank: isBlankUnit(ocrPages),
 					reused: store.reused,
 					pageContentHash: store.hashOf,
 					transcriptFingerprint: store.key,
-					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.entryHash === entry.hash, ocrPages)),
+					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.entryHash === entry.hash, ocrPages, pdfBacked)),
 					pdfBytes,
 					renderScenes,
 					highlights,
@@ -3424,7 +3568,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					zotero:
 						zoteroMd5 === undefined
 							? undefined
-							: { pages: digest.pages, covered: coveredPages(digestPages, digest), addedPages: coveredAdded(null, digest), md5: zoteroMd5 },
+							: { covered: coveredPages(digestPages, digest), addedPages: coveredAdded(null, digest), md5: zoteroMd5 },
 					readwise: readwiseUnit(null, digest),
 				},
 				resolveWriter(deps.noteStore, tagRouter, rename, folder, existingRow),
@@ -3443,7 +3587,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			const { row, ocr, ocrWarnings, shrink } = written;
 			reportZotero(written.zoteroNotices);
 			consumeRename(rows, rename);
-			rows[row.syncKey] = withOcrRetry({ ...row, folder }, retryOf(digest, written.actionsUnread));
+			rows[row.syncKey] = withOcrRetry({ ...row, folder }, retryOf(digest, pdfPages));
 			notesWritten++;
 			bar.finish();
 			// Per unit, not just per document: a document is one tagged notebook *plus* one unit for every
@@ -3528,23 +3672,26 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			bar.step("transcribing");
 
 			const unitName = `page ${pageIndex} of "${entry.visibleName}" for tag "${tag}"`;
-			const pdfActions = pdfBacked ? await pdfActionsFor(ocrPages.map((page) => ({ ...page, id: unit.pageId })), unit.writtenRow) : undefined;
-			const digest: UnitDigest = digestPages ? await buildUnitDigest(unit.pageId, digestPages, unitName, unit.writtenRow?.ocrRetry, digestTicks(pdfActions)) : { markdown: "", ocr: null, covered: [], pages: [] };
-			if (unit.writtenRow && (await digestWouldLose(unit.writtenRow, rename, digest))) {
-				await keepNote(unit.writtenRow, digest, unit.pageId);
+			const pdfInput = pdfBacked ? await pdfPagesFor(ocrPages.map((page) => ({ ...page, id: unit.pageId })), unit.writtenRow) : undefined;
+			const digest: UnitDigest = digestPages ? await buildUnitDigest(unit.pageId, withoutForms(digestPages, pdfInput), unitName, unit.writtenRow?.ocrRetry, digestTicks(pdfInput)) : { markdown: "", ocr: null, covered: [], pages: [] };
+			const pdfPages = pdfInput && (await readPdfPages(ocrBackend, reading, pdfInput, unit.writtenRow, bar.page));
+			if (unit.writtenRow && (await digestWouldLose(unit.writtenRow, rename, digest, pdfPages))) {
+				await keepNote(unit.writtenRow, digest, pdfPages, unitName, unit.pageId);
 				continue;
 			}
-			const split = splitForTranscript(ocrPages, digestPages, digest, pdfBacked);
+			const split = splitForTranscript(notForms(ocrPages, pdfPages), digestPages, digest, pdfBacked);
 
 			const { written, emptyBlock, textLayer: unitLayerTally } = await writeUnit(
 				writeDeps,
 				{
 					ocrPages: split.transcribe,
 					pdfBacked,
-					pdfActions,
+					pdfPages,
+					digestForms: digest.transcribed,
+					marginNotes: deps.marginNotes,
 					unitPages: ocrPages.length,
 					blank: isBlankUnit(ocrPages),
-					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.pageHash === pageHash, ocrPages)),
+					...(await reusableTranscript(deps.noteStore, unit.writtenRow, existingRow?.pageHash === pageHash, ocrPages, pdfBacked)),
 					pdfBytes,
 					renderScenes,
 					highlights,
@@ -3567,7 +3714,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					zotero:
 						zoteroMd5 === undefined
 							? undefined
-							: { pages: digest.pages, covered: coveredPages(digestPages, digest), addedPages: coveredAdded(unit.pageId, digest), md5: zoteroMd5 },
+							: { covered: coveredPages(digestPages, digest), addedPages: coveredAdded(unit.pageId, digest), md5: zoteroMd5 },
 					readwise: readwiseUnit(unit.pageId, digest),
 				},
 				resolveWriter(deps.noteStore, tagRouter, rename, folder, existingRow),
@@ -3584,7 +3731,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			const { row, ocr, ocrWarnings, shrink } = written;
 			reportZotero(written.zoteroNotices);
 			consumeRename(rows, rename);
-			rows[row.syncKey] = withOcrRetry({ ...row, folder }, retryOf(digest, written.actionsUnread));
+			rows[row.syncKey] = withOcrRetry({ ...row, folder }, retryOf(digest, pdfPages));
 			notesWritten++;
 			bar.finish();
 			await checkpoint(); // see the notebook-tag branch
@@ -4020,10 +4167,11 @@ export interface ReTranscribeAllResult {
 
 /**
  * A PDF note only a sync can read again: one carrying a digest, whose transcript region refuses to grow
- * (see `updateTranscript`), and with Actions on every one, as its tasks come from the printed page too.
+ * (see `updateTranscript`), one with a transcript, whose pages are read with what they print, and with
+ * Actions on every one, as its tasks come from the printed page too.
  */
 function onlySyncReads(deps: Pick<ReTranscribeDeps, "actions" | "ocrBackend">, pdfBacked: boolean, noteContent: string): boolean {
-	return pdfBacked && (actionsReading(deps.actions, deps.ocrBackend).settings !== null || extractManagedBlock(noteContent)?.includes("\n## Digest\n") === true);
+	return pdfBacked && (actionsReading(deps.actions, deps.ocrBackend).settings !== null || /\n## (?:Digest|Transcript)\n/u.test(extractManagedBlock(noteContent) ?? ""));
 }
 
 /**

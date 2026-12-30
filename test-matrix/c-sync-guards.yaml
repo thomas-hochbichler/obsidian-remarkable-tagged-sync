@@ -695,6 +695,13 @@
       file: src/sync-engine.test.ts
       test: "a notebook with typed and handwritten pages (issue #115) > trying a digest's lost transcriptions again > skips a note it cannot read"
 
+    - id: C26.36
+      scenario: The note of a notebook with a typed page is to be read again, nothing changed on the tablet, and the handwriting beside the typed text cannot be read this time
+      expect: The note stays as it was, and the run counts the failure
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "a notebook with typed and handwritten pages (issue #115) > trying a digest's lost transcriptions again > leaves the note of a typed page as it was when reading the handwriting beside it again fails"
+
     - id: C26.32
       scenario: One PDF lost its margin notes, is tagged on a second page too, and its row is later orphaned
       expect: The diagnostics count is 1 while the row is active -- a second row of the same document is still one document -- and 0 once it is orphaned, since an orphaned row is never synced and waits for nothing

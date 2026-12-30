@@ -1,9 +1,9 @@
-// Which pages of a PDF are read for Actions, and what of them a reader is shown.
+// Which pages of a PDF are for writing on and which for reading, and what of them a reader is shown.
 //
-// A planner, a form or a lined page is for writing on, so all its handwriting is read, and its printed
-// headings and boxes count as those of a notebook template do. A page of a book or an article is for
-// reading: there a bullet in the margin is a task only when the user says so (`books`). See
-// `docs/specs/actions-from-signs.md`.
+// A planner, a form or a lined page is for writing on: it is read as a page of a notebook is, for the
+// note's transcript and for Actions, and its printed headings and boxes count as those of a notebook
+// template do. A page of a book or an article is for reading: its notes are the digest's, and a bullet in
+// the margin is a task only when the user says so (`books`). See `docs/specs/actions-from-signs.md`.
 
 import { startsWithSign, type SignRow } from "./actions";
 import { findInkMarks } from "./ink-marks";
@@ -37,13 +37,20 @@ const RUN_LINES = 4;
 const RUN_WORDS = 5;
 /** How far below a line the next one of its paragraph stands at most, in line heights. */
 const RUN_STEP = 2.2;
+/** The letters of Chinese and Japanese, which are written without spaces: about two of them make a word. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+
+/** About how many words a printed line has; a single letter or a number is none. */
+function wordCount(text: string): number {
+	return Math.floor((text.match(UNSPACED) ?? []).length / 2) + (text.replace(UNSPACED, " ").match(/\p{L}{2,}/gu) ?? []).length;
+}
 
 /**
  * Whether a page prints running text, as a book does and a form does not. Measured on 2026-12-30: no page
  * for writing of ten planners does, and almost every page of the papers and books at hand.
  */
 export function printsRunningText({ lines }: Pick<PdfPageText, "lines">): boolean {
-	const long = lines.filter(({ text }) => (text.match(/\p{L}{2,}/gu) ?? []).length >= RUN_WORDS).sort((a, b) => b.y - a.y);
+	const long = lines.filter(({ text }) => wordCount(text) >= RUN_WORDS).sort((a, b) => b.y - a.y);
 	// The longest run that ends at each line, from the top.
 	const runs: number[] = [];
 	for (const [at, line] of long.entries()) {
@@ -95,41 +102,53 @@ function handwritingOf(scene: RmPage, page: PdfPageText | null, device: DeviceCa
 
 const hasStrokes = ({ layers }: RmPage): boolean => layers.some((layer) => layer.strokes.length > 0);
 
-/** What the pages of one PDF are told apart by. */
+/** What the page of a PDF at this index prints when it is one to write on; null for one to read. Each page is looked at once. */
+export type FormPrints = (sourceIndex: number) => Promise<PagePrint | null>;
+
+/** Tells the pages of one PDF apart, for the digest and for Actions alike. `text` is null for a PDF pdf.js cannot read. */
+export function formPrints(text: PdfTextDocument | null, epub: boolean): FormPrints {
+	let book: Promise<boolean> | null = null;
+	const look = async (sourceIndex: number): Promise<PagePrint | null> => {
+		if (epub || text === null) return null;
+		const page = await text.page(sourceIndex);
+		if ((page !== null && printsRunningText(page)) || (await (book ??= isBook(text)))) return null;
+		const print = await text.print(sourceIndex);
+		// A page stored turned has no lines of its own (`PdfTextDocument.page`), but its print is as shown.
+		return print === null || print.picture || (page === null && printsRunningText({ lines: printedLines(print) })) ? null : print;
+	};
+	const looked = new Map<number, Promise<PagePrint | null>>();
+	return (sourceIndex) => {
+		const known = looked.get(sourceIndex) ?? look(sourceIndex);
+		looked.set(sourceIndex, known);
+		return known;
+	};
+}
+
+/** What the pages of one PDF are read from. */
 export interface PdfActionsSource {
 	/** The PDF as pdf.js reads it; null when it cannot. */
 	readonly text: PdfTextDocument | null;
-	readonly epub: boolean;
+	readonly forms: FormPrints;
 	/** The option *Actions in books and articles*. */
 	readonly books: boolean;
 	readonly device: DeviceCanvas;
 }
 
 /**
- * Says for each written page of one PDF how it is read for Actions. `onUnread` hears why the lines and
- * boxes a page prints could not be read; the page is then read with its printed words alone.
+ * Says for each written page of one PDF how it is read. `onUnread` hears why the lines and boxes a page
+ * prints could not be read; the page is then read with its printed words alone.
  */
-export function pdfActionsReader({ text, epub, books, device }: PdfActionsSource): (page: PdfInkPage, onUnread?: (error: unknown) => void) => Promise<PdfActionsAnswer> {
-	let book: Promise<boolean> | null = null;
-
-	const formPrint = async (sourceIndex: number, page: PdfPageText | null): Promise<PagePrint | null> => {
-		if (epub || text === null || (page !== null && printsRunningText(page)) || (await (book ??= isBook(text)))) return null;
-		const print = await text.print(sourceIndex);
-		// A page stored turned has no lines of its own (`PdfTextDocument.page`), but its print is as shown.
-		return print === null || print.picture || (page === null && printsRunningText({ lines: printedLines(print) })) ? null : print;
-	};
-
+export function pdfActionsReader({ text, forms, books, device }: PdfActionsSource): (page: PdfInkPage, onUnread?: (error: unknown) => void) => Promise<PdfActionsAnswer> {
 	return async ({ scene, sourceIndex, appended }, onUnread) => {
 		if (appended) return hasStrokes(scene) ? { scene, book: false } : "empty";
-		const page = (await text?.page(sourceIndex)) ?? null;
-		const print = await formPrint(sourceIndex, page);
+		const print = await forms(sourceIndex);
 		if (print !== null) {
 			if (print.unread !== undefined) onUnread?.(print.unread);
 			const written = handwritingOf(scene, null, device);
 			return hasStrokes(written) ? { scene: { ...written, background: printedBackground(print, device) }, book: false } : "empty";
 		}
 		if (!books) return "closed";
-		const written = handwritingOf(scene, page, device);
+		const written = handwritingOf(scene, (await text?.page(sourceIndex)) ?? null, device);
 		// Its print says nothing about a note in the margin, but the ink is shown larger as on a form (`rasterizePdfInk`).
 		return hasStrokes(written) ? { scene: { ...written, background: { widthPx: device.widthPx, shapes: [], unshown: true } }, book: true } : "empty";
 	};

@@ -820,6 +820,13 @@
       file: src/readwise-state.test.ts
       test: "recordUnit > an unread transcription > leaves its own record as it is, neither pushed nor deleted, and records the entry beside it"
 
+    - id: W8.49
+      scenario: A planner's page, recorded as single notes by an earlier version, comes as one note, unread and then read
+      expect: Unread, the single notes stay; read, they are to be deleted. Those of a page no longer in the digest are to be deleted either way
+      layer: unit
+      file: src/readwise-state.test.ts
+      test: "recordUnit > an unread transcription > keeps the single notes of a page whose text as a whole could not be read, and drops them once it is"
+
     - id: W8.15
       scenario: An unread entry with no record yet
       expect: No record created

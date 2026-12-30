@@ -1195,8 +1195,8 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 					// (zotero map ticket 01).
 					name: "Your notes on PDFs",
 					desc:
-						"What you wrote or typed on an annotated PDF, beside the text or on a page you added. Handwriting is " +
-						"transcribed where a transcription backend can run.",
+						"What you wrote or typed on a PDF, beside the text or on a page you added. A planner or a form gets a transcript, " +
+						"as a notebook does. Handwriting is transcribed where a transcription backend can run.",
 					control: { type: "toggle", key: "marginNotes" },
 				},
 				{

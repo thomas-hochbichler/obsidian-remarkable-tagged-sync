@@ -34,6 +34,8 @@ export interface StoredPage {
 	 * whether the digest still covers the same pages is not something this lookup can see.
 	 */
 	quotes: number;
+	/** A page of a PDF that was read and has no words, such as a drawing: no text to look for in the note, and no reason to read it again. */
+	blank?: true;
 }
 
 /** What one unit's note was written from, as far as the store is concerned. */

@@ -6,7 +6,7 @@ import { writtenBoxes } from "./form-boxes";
 import { pageParts } from "./llm-transcript";
 import { ocrImage } from "./ocr-backend";
 import { rasterizePdfInk } from "./page-rasterizer";
-import { joinRows, pdfActionsReader, printsRunningText } from "./pdf-actions";
+import { formPrints, joinRows, pdfActionsReader, printsRunningText } from "./pdf-actions";
 import type { PagePrint } from "./pdf-print";
 import { RM_1_2 } from "./pdf-renderer";
 import type { PdfPageText, PdfTextDocument } from "./pdf-text";
@@ -43,13 +43,20 @@ function pdf(pages: (PdfPageText | null)[], print: PagePrint | null = PRINT): Pd
 	return { printed, pageCount: pages.length, page: async (i) => pages[i] ?? null, headings: async () => [], print: async (i) => (printed.push(i), print) };
 }
 const ask = (document: PdfTextDocument | null, scene: RmPage, options: { sourceIndex?: number; appended?: boolean; books?: boolean; epub?: boolean } = {}) =>
-	pdfActionsReader({ text: document, epub: options.epub ?? false, books: options.books ?? false, device: RM_1_2 })({ scene, sourceIndex: options.sourceIndex ?? 0, appended: options.appended ?? false });
+	pdfActionsReader({ text: document, forms: formPrints(document, options.epub ?? false), books: options.books ?? false, device: RM_1_2 })({ scene, sourceIndex: options.sourceIndex ?? 0, appended: options.appended ?? false });
 
 describe("printsRunningText", () => {
 	it("is true for four long lines closely below each other, in one column or in two", () => {
 		expect(printsRunningText(PARAGRAPH)).toBe(true);
 		const columns = [0, 1, 2, 3].flatMap((i) => [line(words(6), 50, 700 - 12 * i, 240), line(words(6), 310, 706 - 12 * i, 240)]);
 		expect(printsRunningText(text(...columns))).toBe(true);
+	});
+
+	it("is true for Chinese and Japanese, which are written without spaces, and false for a planner in them", () => {
+		const lines = (...texts: string[]) => text(...texts.map((each, i) => line(each, 100, 700 - 12 * i)));
+		expect(printsRunningText(lines("机器学习是人工智能的一个分支,它使", "计算机能够从数据中学习。这种方法", "在过去的十年中取得了很大的进展,", "并且已经应用于许多不同的领域。"))).toBe(true);
+		expect(printsRunningText(lines("これは日本語で書かれた長い一行の", "文章であり、本のページのように続", "きます。読む人は余白にメモを書き", "込むことができ、それは残ります。"))).toBe(true);
+		expect(printsRunningText(lines("今日", "优先事项", "待办事项", "笔记"))).toBe(false);
 	});
 
 	it("is false for a planner, three lines of advice, a schedule, and long lines set far apart", () => {

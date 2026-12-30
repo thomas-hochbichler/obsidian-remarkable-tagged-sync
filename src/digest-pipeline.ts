@@ -71,6 +71,11 @@ export interface DigestPageInput {
 	 */
 	appended?: boolean;
 	/**
+	 * True for a page to write on (`formPrints`), whose handwriting is the note's transcript. The digest
+	 * takes the marks on its print and leaves the handwriting; `DigestBuild.transcribed` says where it is.
+	 */
+	transcribed?: true;
+	/**
 	 * Where an appended page sits among the document's own pages, by source page index -- worked out
 	 * from the whole page order, which a page-scoped unit is not given. The digest turns the index into
 	 * the label the note shows for that page (`DigestPage.added`).
@@ -111,6 +116,12 @@ export interface DigestBuild {
 	 * our own output. Nothing here is written to the vault.
 	 */
 	pages: DigestPage[];
+	/**
+	 * One page with one note for each page given as `transcribed`: where its handwriting is, still without
+	 * the words. Not in the markdown. Zotero and Readwise have no transcript, so they get these with the
+	 * words the transcript has. Absent for none.
+	 */
+	transcribed?: DigestPage[];
 	/**
 	 * The `embedPage` of every page that produced an entry -- what the digest actually carries.
 	 *
@@ -835,8 +846,9 @@ async function buildPage(state: BuildState, page: DigestPageInput, geometry: Pag
 		}
 	}
 
-	// F20 off stops here, before any cluster exists: no cluster, no OCR call, no callout.
-	const clusters = state.deps.marginNotes
+	// F20 off stops here, before any cluster exists: no cluster, no OCR call, no callout. So does a page
+	// to write on, whose handwriting is transcribed whole.
+	const clusters = state.deps.marginNotes && page.transcribed !== true
 		? clusterStrokes(handwriting, geometry.lineHeightPt / geometry.frame.pxToPt, geometry.column ?? undefined)
 		: [];
 	if (placed.length === 0 && clusters.length === 0) return null;
@@ -875,6 +887,37 @@ async function buildPage(state: BuildState, page: DigestPageInput, geometry: Pag
 		source: geometry.pageText === null ? null : { index: page.sourceIndex, widthPt: geometry.frame.widthPt, heightPt: geometry.frame.heightPt },
 		highlights: highlights.map((item) => item.highlight),
 		notes: standalone,
+	};
+}
+
+/** The handwriting of a page to write on as one note without its words (`DigestBuild.transcribed`). */
+function transcribedPage(page: DigestPageInput, geometry: PageGeometry): DigestPage {
+	const { frame, pageText } = geometry;
+	// It is a page to write on because there is handwriting on it, so it has a scene.
+	const pen = page.scene!.layers.flatMap((layer) => layer.strokes).filter((stroke) => !isHighlighterOrShader(stroke.penType) && stroke.points.length > 0);
+	const rects = pen.map(({ points }) => {
+		const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+		const [left, top] = [Math.min(...xs), Math.min(...ys)];
+		return sceneRectToPdf({ x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }, frame);
+	});
+	return {
+		pageLabel: pageLabelOf(page, geometry),
+		embedPage: page.embedPage,
+		source: pageText === null ? null : { index: page.sourceIndex, widthPt: frame.widthPt, heightPt: frame.heightPt },
+		highlights: [],
+		notes: [
+			{
+				// The page is its identity, as for a page added on the device (`buildPageTranscript`).
+				id: digestId("nt", page.pageId, "page"),
+				key: digestKey(page.pageId, "page"),
+				anchor: { kind: "page" },
+				text: "",
+				region: null,
+				rect: pageText === null ? null : unionRect(rects),
+				top: 0,
+				section: null,
+			},
+		],
 	};
 }
 
@@ -1041,9 +1084,10 @@ export async function buildDigest(
 	const embedPageOfSource = new Map(pages.map((page) => [page.sourceIndex, page.embedPage]));
 
 	const digestPages: DigestPage[] = [];
+	const transcribed: DigestPage[] = [];
 	for (const page of pages) {
 		const { frame, pageText, fit } = await text.read(page);
-		const built = await buildPage(state, page, {
+		const geometry: PageGeometry = {
 			frame,
 			fit,
 			column: pageText ? textColumn(pageText, frame) : null,
@@ -1058,8 +1102,10 @@ export async function buildDigest(
 			// tolerance downstream. `bodyLineSpacing` takes the lower quartile instead, the smallest gap
 			// a run of outliers cannot move.
 			lineHeightPt: (pageText ? bodyLineSpacing(pageText.lines) : null) ?? FALLBACK_LINE_HEIGHT_PT,
-		}, (sourceIndex) => text.label(sourceIndex));
+		};
+		const built = await buildPage(state, page, geometry, (sourceIndex) => text.label(sourceIndex));
 		if (built) digestPages.push(built);
+		if (page.transcribed) transcribed.push(transcribedPage(page, geometry));
 		// Every page, including one that produced no digest entry at all: the bar counts the pages the
 		// unit went through, and an unannotated page still cost a look.
 		deps.onPage?.();
@@ -1070,6 +1116,7 @@ export async function buildDigest(
 	return {
 		markdown: renderDigest(embedPath, digestPages),
 		pages: digestPages,
+		...(transcribed.length > 0 ? { transcribed } : {}),
 		warnings: state.warnings,
 		ocr: worstOcrStatus(state.ocrStatuses),
 		ocrWarnings: state.ocrWarnings,

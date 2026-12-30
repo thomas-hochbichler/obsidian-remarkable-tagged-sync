@@ -427,6 +427,14 @@ describe("pageParts", () => {
 		expect(pageParts(pdf, "page", ACTIONS)).toMatchObject([{ boxes: [false] }]);
 	});
 
+	it("reads a form of a PDF field by field and larger without Actions too, with the plain prompt", () => {
+		const pdf: RmPage = { ...FIELDS_PAGE, background: { ...FIELDS_PAGE.background!, unshown: true } };
+		expect(headingsOf(pageParts(pdf, "page"))).toEqual(["Urgent", "Later"]);
+		expect(ocrImage(pdf, "page")).toEqual(encodeGrayscalePng(rasterizePdfInk(pdf)));
+		expect(transcriptionPrompt("page", {}, pdf)).toBe(transcriptionPrompt("page"));
+		expect(headingsOf(pageParts(pdf, "note"))).toEqual([undefined]);
+	});
+
 	it("reads a form whole with typed text on it, or with more fields than it may cost images", () => {
 		const typed = { ...FIELDS_PAGE, text: pageWithText("typed").text };
 		expect(headingsOf(pageParts(typed, "page", ACTIONS))).toEqual(headingsOf(splitAtTypedText(typed)));

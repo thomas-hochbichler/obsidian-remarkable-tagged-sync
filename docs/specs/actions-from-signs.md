@@ -90,16 +90,27 @@ template is. No keyword and no rule stands for a single template.
   no tag. Nor does a heading the writer wrote: it is no part of the form.
 - The field printed for the page's date or deadline is where that day is read first, and only its numbers
   count there, whatever mark was read between them.
-- Apple Vision, pages read without Actions, margin notes and pages added to a PDF get no template.
+- Apple Vision, notebook pages read without Actions, margin notes and pages added to a PDF get no template.
   The synced PDF shows it only with *Notebook background* (Pro) on, a switch of its own that is off at
   first and works without Actions too.
 
 ### PDFs, books and articles
 
-A PDF keeps its digest, and Zotero and Readwise get what they got before. Actions adds a block below the
-digest, read in a pass of its own, also when *Your notes on PDFs* is off.
+A page to write on gets a transcript, as a notebook's page does, and a page to read keeps its digest. Actions
+adds a block below them, also when *Your notes on PDFs* is off.
 
-- **A handwritten note that is a task stands under Actions alone.** The digest holds what the reader marked
+- **The transcript of a page to write on is not a part of Actions**: it comes with *Your notes on PDFs*, with
+  Actions off and in the free version too. A digest anchors a note to the text it was written beside, and
+  such a page prints none, so it tore the page into single notes. The page is read once, for the transcript
+  and the tasks. The highlighter's marks and underlined words on it stay in the digest.
+- What tells the pages apart is the rule below, and no language model: a model is shown the ink alone and
+  not the print, it costs a request, and it could change its mind from one sync to the next.
+- **Zotero and Readwise get one note for each page to write on**, with the transcript's words, as for a page
+  added on the tablet. The single notes they had are replaced by it. An unread page is handed on as
+  unread, so nothing is taken away for it.
+- A page to write on that cannot be read keeps the text the note has. A note whose handwriting still stands in the
+  digest stays as it is until its pages can be read.
+- **A margin note of a page to read that is a task stands under Actions alone.** The digest holds what the reader marked
   and thought; a task there would be the same line twice, in two readings, one of which no tick reaches. A
   notebook's transcript keeps its lines, as it is the whole page. So does a page added on the tablet.
 - The digest and Actions are read separately, so a note is matched to the tasks of its page by its words:
@@ -117,7 +128,7 @@ digest, read in a pass of its own, also when *Your notes on PDFs* is off.
   row without a sign goes on from the task above it, as a margin is too narrow for a line; a blank line or
   a heading ends the task.
 - A page is one to read when it prints four lines of at least five words, each closely below the one
-  before. When at least half of twenty pages, taken from the whole PDF, do so, its other pages belong to a
+  before. In Chinese and Japanese, written without spaces, two letters count as a word. When at least half of twenty pages, taken from the whole PDF, do so, its other pages belong to a
   book too. An EPUB is a book, and so are a scan and a page whose print cannot be read: neither shows where
   its boxes are.
 - A page added on the tablet is a page of a notebook, in a book too.

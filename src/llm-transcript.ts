@@ -186,10 +186,11 @@ const MAX_FORM_FIELDS = 12;
  * The parts a page is read in. A page read for Actions whose template prints headings goes field by field
  * (`formFields`), so the heading over each line is known and not left to the reader; any other page, and
  * one with typed text on it, is split at that text alone (`splitAtTypedText`). Read for Actions, each part
- * knows the printed checkboxes its lines stand beside.
+ * knows the printed checkboxes its lines stand beside. A form of a PDF is read this way without Actions
+ * too: its transcript is the same with the switch on and off.
  */
 export function pageParts(page: RmPage, framing: OcrFraming, options: RecognizeOptions = {}, split: { splitTall?: boolean } = {}): PagePart[] {
-	if (framing !== "page" || options.actions !== true) return splitAtTypedText(page, split);
+	if (framing !== "page" || (options.actions !== true && page.background?.unshown !== true)) return splitAtTypedText(page, split);
 	const inked = (scene: RmPage) => splitAtTypedText(scene, split).map((part) => {
 		const boxes = part.kind === "ink" ? writtenBoxes(part.scene, page) : null;
 		return boxes === null ? part : { ...part, boxes };
