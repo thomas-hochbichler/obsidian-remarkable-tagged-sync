@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { pageOf, stroke } from "../tests/support/crossed-dot-page";
 import { FIELDS_PAGE, FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
 import {
+	ACTIONS_TRANSCRIPTION_PROMPT,
 	isUnreachable,
 	LLM_MAX_PARALLELISM,
 	NOTE_TRANSCRIPTION_PROMPT,
@@ -279,6 +280,21 @@ describe("sanitizeTranscript", () => {
 	it("survives an empty response", () => {
 		expect(sanitizeTranscript("")).toBe("");
 		expect(sanitizeTranscript("   \n  ")).toBe("");
+	});
+
+	// A page with ink but no words: the managed 8B answered ten of twelve drawings (2026-12-30) with the
+	// lines the Actions prompt gives as its example, and four of them became tasks nobody wrote.
+	it("drops an answer that is only the Actions prompt's own example", () => {
+		const whole = "— first note\nX buy milk\n— second note\n• call Anna\n- [ ] water plants\n- [x] pack bags";
+		expect(ACTIONS_TRANSCRIPTION_PROMPT).toContain(whole);
+		expect(sanitizeTranscript(whole)).toBe("");
+		expect(sanitizeTranscript("- [ ] water plants\n- [x] pack bags")).toBe("");
+		expect(sanitizeTranscript("• call Anna\n\n- [ ] water plants\n- [x] pack bags\n")).toBe("");
+	});
+
+	it("keeps a line of the example the user wrote, alone or among lines of their own", () => {
+		expect(sanitizeTranscript("X buy milk")).toBe("X buy milk");
+		expect(sanitizeTranscript("• call Anna\n• call Ben")).toBe("• call Anna\n• call Ben");
 	});
 });
 

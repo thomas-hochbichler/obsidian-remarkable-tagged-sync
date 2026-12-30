@@ -80,6 +80,20 @@
       file: src/llm-transcript.test.ts
       test: "how many requests are in flight at once > is not Vision's cap, and must not become it"
 
+    - id: E16.3
+      scenario: A page read for Actions holds a drawing and no words, and the model answers with the prompt's own example
+      expect: An empty transcript, so no task nobody wrote. The managed 8B did this on ten of twelve drawings (2026-12-30), in whole or in part
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "sanitizeTranscript > drops an answer that is only the Actions prompt's own example"
+
+    - id: E16.4
+      scenario: The user really wrote a line that the example has too
+      expect: It stays. Only two or more such lines with nothing else beside them are the prompt's
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "sanitizeTranscript > keeps a line of the example the user wrote, alone or among lines of their own"
+
 - feature: E23
   name: Where a page's typed text lands in its transcript
   code: src/llm-transcript.ts
