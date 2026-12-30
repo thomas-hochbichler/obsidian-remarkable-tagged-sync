@@ -9,6 +9,7 @@
 import { type App, normalizePath, TFolder, type Vault } from "obsidian";
 import type { AttachmentStore } from "./attachment-writer";
 import type { NoteStore } from "./note-builder";
+import { readActions } from "./note-tasks";
 import type { TagFolderMap } from "./tag-router";
 
 export async function ensureFolder(vault: Vault, path: string): Promise<void> {
@@ -96,8 +97,19 @@ export function createNoteStore(app: App): NoteStore {
 			const p = normalizePath(path);
 			const file = vault.getFileByPath(p);
 			// process() over modify(): a sync writes notes the user may have open in an editor.
-			if (file) await vault.process(file, () => content);
-			else await vault.create(p, content);
+			if (file) {
+				await vault.process(file, () => content);
+				return;
+			}
+			if (readActions(content) === "") {
+				await vault.create(p, content);
+				return;
+			}
+			// A task app's plugin takes up the tasks of a note that is modified, not of one that is created
+			// (Another Simple Todoist Sync 0.8.8), so a first sync would leave its tasks out. Two writes, the
+			// first without the last line break: Obsidian reports no change for the same content.
+			const created = await vault.create(p, content.trimEnd());
+			await vault.process(created, () => content);
 		},
 		move: async (fromPath, toPath) => {
 			const file = vault.getFileByPath(normalizePath(fromPath));

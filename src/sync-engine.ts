@@ -42,19 +42,16 @@ import {
 	deletedTasks,
 	movedActions,
 	movedDeleted,
-	normal as normalWords,
 	otherPagesLine,
 	type PageMoves,
-	readActions,
 	renderActions,
 	stoppedActions,
-	taskLines,
-	tasksEdited,
 	withBoxes,
 	withoutBoxes,
 	withoutPlainSigns,
 	withPlainSigns,
 } from "./actions";
+import { normal as normalWords, noteTasks, readActions, taskLines, type WrittenTasks } from "./note-tasks";
 import { transcriptionPrompt } from "./llm-transcript";
 import { backgroundReader, type BackgroundReader } from "./page-background";
 import { getDocumentFiles, type DocumentFiles } from "./page-hash";
@@ -250,10 +247,16 @@ export interface SyncIndexRow {
 	pagePrompts?: Record<string, string>;
 	/**
 	 * The task lines of the note's Actions block as this write left them (`taskLines`), for the hand-edit
-	 * check, which hashes the block without them: a line not among these is an edit, a line missing is a
-	 * task the user deleted. Absent when the note has no block.
+	 * check, which hashes the block without them: one line more than these is an edit, a changed line is the
+	 * user's or a task app's, a line missing is a task the user deleted. Absent when the note has no block.
 	 */
 	actionsLines?: string[];
+	/**
+	 * What the page alone gives for each of `actionsLines`, in the same order (`WrittenTasks.page`): the
+	 * difference is what the user or a task app changed, kept until the page says something else. Absent
+	 * when no line differs, as in every row written before the plugin kept such changes.
+	 */
+	actionsPageLines?: string[];
 	/** The tasks the user deleted from the block, kept out of every later write (`deletedTasks`). Absent for none. */
 	deletedTasks?: DeletedTask[];
 	/**
@@ -1550,7 +1553,13 @@ interface ActionsWriteInput {
 interface ActionsWrite {
 	readonly pages: TranscriptPage[] | null;
 	readonly actions: string;
-	readonly row: Pick<SyncIndexRow, "firstSeen" | "pagePrompts" | "yearAnchor" | "actionsLines" | "deletedTasks">;
+	readonly row: Pick<SyncIndexRow, "firstSeen" | "pagePrompts" | "yearAnchor" | "actionsLines" | "actionsPageLines" | "deletedTasks">;
+}
+
+/** The task lines the last write left in a row's note; none for a note without a row. */
+function writtenTasks(row: SyncIndexRow | undefined): WrittenTasks {
+	const note = row?.actionsLines ?? [];
+	return { note, page: row?.actionsPageLines ?? note };
 }
 
 /**
@@ -1586,10 +1595,11 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	// Either way its links follow pages that moved, as the row stored with this write does.
 	const moves = pageMoves(input.previous, input.ocrPages);
 	const previousBlock = readActions(input.previousText);
+	const previous = noteTasks(previousBlock, writtenTasks(input.previous));
 	// The tasks the user deleted: from earlier writes, and the lines written last time that are gone now. A
 	// note without its block -- deleted by hand, and written again now -- says nothing about its single tasks.
-	const written = previousBlock === "" ? [] : (input.previous?.actionsLines ?? []);
-	const deleted = [...movedDeleted(input.previous?.deletedTasks ?? [], moves), ...deletedTasks(written, previousBlock, moves)];
+	const missing = previousBlock === "" ? [] : previous.missing;
+	const deleted = [...movedDeleted(input.previous?.deletedTasks ?? [], moves), ...deletedTasks(missing, moves)];
 	// The pages as the note last showed them, by label: a ticked line whose words are no longer on its page
 	// gives its tick to no new line. A page the note shows no text for -- no section, as in a one-page note,
 	// or a page that could not be read -- counts as showing it: nothing says the words left.
@@ -1602,8 +1612,8 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 		settings !== null && input.keepActions === undefined
 			? renderActions({
 					embedPath: input.embedPath,
-					items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable, input.ocrPages),
-					previous: previousBlock,
+					items: actionItems(reread, { yearAnchor, order: settings.dateOrder, firstSeen: new Map(seen.map((page) => [page.label, page.day])) }, settings.signTable, input.ocrPages, settings.tag),
+					previous: previous.tasks,
 					moves,
 					reread: (page) => rereadPages.has(page),
 					others: otherPagesLine(readWhileOff, readWithEarlierTable),
@@ -1612,15 +1622,10 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 					deleted,
 				})
 			: null;
-	const actions =
-		rendered !== null
-			? rendered.block
-			: settings !== null
-				? input.keepActions!
-				: reading.readerDown
-					? movedActions(previousBlock, moves)
-					: stoppedActions(movedActions(previousBlock, moves), input.today);
+	const kept = movedActions(previousBlock, previous.tasks, moves);
+	const actions = rendered !== null ? rendered.block : settings !== null || reading.readerDown ? kept.block : stoppedActions(kept.block, input.today);
 	const lines = taskLines(actions);
+	const { pageLines } = rendered ?? kept;
 	const remembered = rendered?.deleted ?? deleted;
 	return {
 		// After the tasks are taken from them, on every page ever read for Actions: one kept with an earlier
@@ -1632,6 +1637,7 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 			pagePrompts: promptsOf(records),
 			yearAnchor: seen.some((page) => page.day === null) ? yearAnchor : undefined,
 			actionsLines: lines.length === 0 ? undefined : lines,
+			actionsPageLines: pageLines.every((line, at) => line === lines[at]) ? undefined : pageLines,
 			deletedTasks: remembered.length === 0 ? undefined : remembered,
 		},
 	};
@@ -1938,7 +1944,7 @@ function blockEditedIn(content: string | null, row: SyncIndexRow): boolean {
 	if (content === null || row.blockHash === undefined) return false;
 	const block = extractManagedBlock(content);
 	if (block === null) return false;
-	return blockHashOf(block) !== row.blockHash || tasksEdited(block, row.actionsLines ?? []);
+	return blockHashOf(block) !== row.blockHash || noteTasks(block, writtenTasks(row)).added;
 }
 
 /**

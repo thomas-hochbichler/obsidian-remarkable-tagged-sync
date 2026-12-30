@@ -109,6 +109,14 @@ describe("OpenAiCompatOcrBackend", () => {
 		expect(content[1].image_url?.url).toBe(`data:image/png;base64,${Buffer.from(ocrImage(FORM_PAGE, "page", { actions: true })).toString("base64")}`);
 	});
 
+	it("puts back the printed box the model left out, when the run asks for Actions alone", async () => {
+		fetchMock.mockResolvedValueOnce(chatResponse("Rechnung")).mockResolvedValueOnce(chatResponse("Rechnung"));
+		const backend = new OpenAiCompatOcrBackend({ id: "ollama", baseURL: "http://localhost:11434/v1", model: "qwen3-vl:8b", fetchFn: fetchMock });
+
+		expect((await backend.recognize([FORM_PAGE], undefined, "page", { actions: true })).text).toBe("- [ ] Rechnung");
+		expect((await backend.recognize([FORM_PAGE])).text).toBe("Rechnung");
+	});
+
 	it("reads a form field by field for Actions, each answer under its printed heading", async () => {
 		fetchMock.mockResolvedValueOnce(chatResponse("- [ ] Rechnung")).mockResolvedValueOnce(chatResponse("- [ ] Holz"));
 		const backend = new OpenAiCompatOcrBackend({ id: "ollama", baseURL: "http://localhost:11434/v1", model: "qwen3-vl:8b", fetchFn: fetchMock });

@@ -2488,6 +2488,7 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Not available with your backend", kind: "text", shown: true },
 			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
 			{ name: "Actions heading (Pro)", kind: "render", shown: true },
+			{ name: "Tag for every task (Pro)", kind: "render", shown: true },
 			{ name: "Sign table (Pro)", kind: "render", shown: true },
 			{ name: "Sign 1", kind: "render", shown: true },
 			{ name: "Sign 2", kind: "render", shown: true },
@@ -2505,6 +2506,7 @@ describe("the Tagged Sync Pro section", () => {
 			"Not available with your backend",
 			"Date order",
 			"Actions heading",
+			"Tag for every task",
 			"Sign table",
 			"Sign 1",
 			"Sign 2",
@@ -3306,6 +3308,27 @@ describe("the sign table and the Actions heading", () => {
 		await settle();
 		const redrawn = row(onScreen(tab), "Actions heading").setting.texts;
 		expect(redrawn.map((text) => text.value)).toEqual(["Aufgaben"]);
+	});
+
+	it("takes a tag for every task with or without its #, says why one is not taken, and is shut to a free vault", async () => {
+		const { plugin, tab } = await tabWith(TRIAL);
+		const tag = row(draw(tab), "Tag for every task");
+		const usual = "For a plugin that looks for tasks by a tag, such as #task. Empty for none. A note takes a new tag the next time its notebook changes.";
+		const now = () => [tag.setting.desc, plugin.data.actionsTag];
+		expect(tag.setting.texts[0]).toMatchObject({ value: "", disabled: false, placeholder: "None" });
+		expect(now()).toEqual([usual, null]);
+
+		tag.setting.texts[0].type("todoist");
+		expect(now()).toEqual([usual, "#todoist"]);
+		tag.setting.texts[0].type("#my tasks");
+		expect(now()).toEqual(["A tag is one word of letters, digits, _, - or /, and not only digits.", null]);
+		tag.setting.texts[0].type("#work/tasks");
+		expect(now()).toEqual([usual, "#work/tasks"]);
+		tag.setting.texts[0].type(" ");
+		expect(now()).toEqual([usual, null]);
+
+		const free = await tabWith({ actionsTag: "#todoist" });
+		expect(row(draw(free.tab), "Tag for every task (Pro)").setting.texts[0]).toMatchObject({ value: "#todoist", disabled: true });
 	});
 });
 

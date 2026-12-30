@@ -113,10 +113,10 @@ export interface ModelGeneration {
 	 */
 	keepsSigns: SignKeeping;
 	/**
-	 * This model's token for an @ after a space, ruled out when a page is read again because such an @ may be
-	 * a misread a (`misread-at.ts`). Null for a model the misreading was not measured on: it reads once.
+	 * This model's tokens for an @ before a word, ruled out when a page is read again because such an @ may be
+	 * a misread a (`misread-at.ts`). Empty for a model the misreading was not measured on: it reads once.
 	 */
-	spacedAtToken: number | null;
+	atTokens: readonly number[];
 }
 
 /**
@@ -162,8 +162,8 @@ const QWEN3_VL_8B: ModelGeneration = {
 	encoderOnCpu: false,
 	// 61 of 61 lines read as the right kind on the invented test pages (Actions spec ticket 01).
 	keepsSigns: "measured",
-	// " @" in the vocabulary of the pinned file, from `llama-tokenize` (2026-12-28).
-	spacedAtToken: 569,
+	// "@", which starts a line, and " @" in the vocabulary of the pinned file, from `llama-tokenize` (2026-12-29).
+	atTokens: [31, 569],
 };
 
 /**
@@ -208,7 +208,7 @@ const QWEN25_VL_7B: ModelGeneration = {
 	// reads correctly everywhere.
 	encoderOnCpu: true,
 	keepsSigns: "none",
-	spacedAtToken: null,
+	atTokens: [],
 };
 
 /**
@@ -256,7 +256,7 @@ const QWEN3_VL_2B: ModelGeneration = {
 	splitsTallPages: false,
 	encoderOnCpu: false,
 	keepsSigns: "none",
-	spacedAtToken: null,
+	atTokens: [],
 };
 
 /**

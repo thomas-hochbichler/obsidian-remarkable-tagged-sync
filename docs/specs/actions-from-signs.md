@@ -126,15 +126,47 @@ lists the open and done tasks, with their tags, read from the signs in the trans
 A task can be ticked on the tablet (the done sign) and in Obsidian. A tick made in Obsidian inside
 the Actions section, including the done date the Tasks plugin adds, does not count as an edit of
 the note, and the next rewrite of the note keeps it. Done wins, from either side. A tick in
-Obsidian does not reach the tablet. The note's "generated, do not edit" notice gains one line:
-ticking a task under Actions is safe, any other edit stops updates.
+Obsidian does not reach the tablet. The note's "generated, do not edit" notice gains one line, which
+says what is safe under Actions and that any other edit stops updates.
 
 Deleting a task line under Actions is no edit either (decided 2026-12-28): it says "this task is
 done for me", open or ticked, because a tick made and deleted between two syncs cannot be told from
 an open line deleted. The task stays out of every later write while its page shows its words, or
 words a letter or two off; once a reading of its page lacks them, or the page is gone, it is
-forgotten. Adding a task line or changing its words is still an edit. Deleting the whole note deletes
-no single task: when the note is written again, its tasks are listed again.
+forgotten. Adding a task line is still an edit. Deleting the whole note deletes no single task: when the
+note is written again, its tasks are listed again.
+
+### Changes made in Obsidian or a task app
+
+Asked for by the user on 2026-12-29 (#316): the tasks have to work with a task app such as Todoist, both
+ways. The plugin has no connection of its own to any. It lets another plugin work on the lines, and
+keeps what that plugin, Tasks or the user puts there. Until then an id on a line stopped the note.
+
+- **Everything added to a line stays on it**: an id in any form, a tag, a link, a priority, a block id,
+  words behind the page link. So do the lines indented beneath a task, such as Todoist's comments. The
+  id matters most: a task app takes a task whose id is gone for deleted. A comment that holds a due date
+  is no id, as every task due that day has the same one.
+- **Words changed in the note win until the line changes on the page** (decided by the user), so a
+  misreading can be corrected for good. A line read a letter or two off has not changed.
+- **A due date moved, added or taken off in the note wins until the page names another day** (decided by
+  the user). A date a plugin wrote in another form or place is written as `📅` behind the tags, where
+  Tasks reads it.
+- **The plugin's own tags follow the page**, except one the user took off.
+- **The page link comes back** when a new title from the task app leaves it out.
+- **A line written on or partly rewritten on the tablet stays the same task**: the same page, each the
+  other's one likely match, and one going on where the other ends or at most a third of it different.
+  The page's words replace the old ones. Never for a ticked task, as its tick would hide the new words.
+- **An open task erased on the tablet goes**, and the task app then deletes it. One with lines beneath it
+  stays, as those are the user's.
+- **A line that is none of the written ones is an edit.** A changed line is recognised by its id, its
+  words, its nearest words, or its place between its neighbours. Where none of that tells which task it
+  is, the note is left alone.
+- **A tag for every task** can be set, for the app that looks for one. It comes after the tag of the sign
+  and of the heading. Default: none.
+- **A new note with tasks is written twice**, as a task app's plugin may only look at notes that change.
+- **The README names no plugin for Todoist** (decided by the user, 2026-12-30). Two were tested: Another
+  Simple Todoist Sync 0.8.8 created and deleted the same tasks in a loop while the note was open in Reading
+  view, and Sync Todoist 1.2.0 fills the lines with technical text.
 
 ### Readers
 
@@ -213,10 +245,11 @@ too, until it is read for Actions again.
 - A ticked item that matches nothing stays in the section as done, until an item close to it on its
   page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides. When its
   page is deleted, it loses its link and stands last: the number in the link becomes another page's.
-- The edit check hashes the managed block without the task lines inside the Actions markers, and
-  compares those lines one by one with the ones written (stored on the row), each without its
-  checkbox state and the done date Tasks adds: a line not written, or one too many, is an edit; a
-  line missing is a deleted task. This follows the markers, not the switch, so a section left in a
+- The edit check hashes the managed block without the task lines inside the Actions markers and what is
+  indented beneath them, and matches those lines one by one with the ones written (stored on the row),
+  each without its checkbox state and the done date Tasks adds: one too many is an edit, a line
+  missing is a deleted task. Where a written line differs from what its page alone gives, the row
+  keeps the page's line too: the difference is what the user or a task app changed. This follows the markers, not the switch, so a section left in a
   note after Pro ends stays safe to tick.
 - The table and the Actions section are one Pro capability and go through the existing Pro
   capability census. The extended prompt runs only while that capability is on and allowed.
@@ -279,12 +312,16 @@ them. So the measurement runs in two steps.
    with a second loop for an @, and often drops the letter after it ("agenda" became "@gnula"). On 74
    invented and composed pages it did so on six, and every @ before a small letter was such an a.
    Making the @ less likely lost a real "@Anna" before it lost the false ones. So the managed model
-   reads such a page a second time without being able to write an @ after a space, and only the
+   reads such a page a second time without being able to write an @, and only the
    doubtful words are replaced, each by the word at its place that now starts with an a. That gave
    the right word in seven of eight places, the user's two among them, and left every other line as
-   it was; the eighth keeps its @. An @ before a capital letter or at the start of a line is never doubted. The cost: a name
-   written small after a sign or a word ("• @anna") loses its @ when the second reading gives
-   "anna". Other readers were not measured and read once.
+   it was; the eighth keeps its @. An @ before a capital letter is never doubted. The start of a line
+   was left out at first, as an @ there may be a sign of the table. On 2026-12-29 a real checklist page
+   gave "@accounting till Friday" for "accounting till Friday", without its box and as a task with the
+   tag of @. So an @ before a small letter is doubted there too, and the corrected line starts with the
+   box or sign the second reading has. That gave the page all six tasks. The cost: a name written small
+   ("@anna") loses its @ when the second reading gives "anna". Other readers were not measured and read
+   once.
    A fifth run (2026-12-29) followed a real page on an installed meeting template, which gave no task:
    the printed checkboxes were not in the image. With the template drawn it gave all three. Then eight
    invented forms, each filled in twice with single lines of the invented handwriting, read with the
@@ -298,9 +335,20 @@ them. So the measurement runs in two steps.
    | form without boxes (2 pages) | no task | no task |
 
    With the template no line without a box became a task, and every line was read (108 of 108). One of the 54 had come back as
-   `[✓]`, which the plugin now takes for a ticked box. Two added sentences on boxes to the right of
+   `[✓]`, which the plugin now takes for a ticked box. A real checklist page later gave "✓ text" without
+   the box, so a tick at the start of a line counts as one too, unless it has a row of its own. Two added sentences on boxes to the right of
    their line changed nothing, so they were left out and the README names the limit. All forms carry
    one person's handwriting.
+   A sixth run (2026-12-29) took the tablet's own checklist: 32 invented pages of three to eight lines,
+   one box crossed or ticked on most, on both screen sizes. The model read all 177 lines and gave 111
+   as tasks; it left out the boxes of a whole page, or of its open lines only. Shown as one image it
+   lost others, and boxes drawn darker lost fewer, but still some. So code gives a line its box back:
+   the template says where the boxes are and the strokes say which line stands beside which box and
+   whether the box holds ink. A line the reader marked itself stays as read, and an answer with more or
+   fewer lines than were written is not touched, nor is a page with lines side by side. That gave all
+   177 tasks, each open or done as drawn. The eight forms of the fifth run, filled in again, came out
+   the same with and without it, and a line without a printed box became no task. The measured pages
+   have one line of ink for each task; a line the reader joins with the next one is not covered.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per

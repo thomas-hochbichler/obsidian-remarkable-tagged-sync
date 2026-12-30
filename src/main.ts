@@ -1193,6 +1193,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			// Read here, at each run, so an edit in the settings reaches the next page read without a reload.
 			signTable: this.data.signTable,
 			heading: this.data.actionsHeading,
+			tag: this.data.actionsTag,
 		};
 	}
 

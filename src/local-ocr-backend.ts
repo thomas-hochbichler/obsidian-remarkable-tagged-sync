@@ -26,7 +26,7 @@ export type LocalPageOutcome =
 
 /**
  * Runs one page image through the model with the given prompt; `signs` when the page is read for Actions
- * (`pageArgs`), `withoutAt` to rule out an @ after a space (`misread-at.ts`). Never throws -- every
+ * (`pageArgs`), `withoutAt` to rule out an @ (`misread-at.ts`). Never throws -- every
  * failure is one of the outcomes.
  */
 export type LocalPageRunner = (image: Uint8Array, prompt: string, signs: boolean, withoutAt?: boolean) => Promise<LocalPageOutcome>;
@@ -189,7 +189,7 @@ export class LocalOcrBackend implements OcrBackend {
 					recordPageDuration(this.settings, outcome.durationMs);
 				}
 				let text = outcome.text.trim();
-				if (this.generation.spacedAtToken !== null && holdsDoubtfulAt(text)) {
+				if (this.generation.atTokens.length > 0 &&holdsDoubtfulAt(text)) {
 					// The first reading stands when the second fails, whatever the reason: a runtime that broke
 					// says so on the next page.
 					const second = await this.runPage(...asked, true);

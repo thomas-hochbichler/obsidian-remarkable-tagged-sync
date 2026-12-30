@@ -33,6 +33,7 @@ import {
 	type SignRow,
 	signRowRefusal,
 	signTag,
+	tagRefusal,
 	TICKED_BOX,
 } from "./actions";
 import { DATE_ORDER_CHOICES, systemDateOrder } from "./due-dates";
@@ -821,6 +822,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 			control: { type: "dropdown", key: "dateOrder", options: DATE_ORDER_CHOICES, disabled: !actionsUnlocked },
 		});
 		items.push(this.actionsHeadingItem(actionsUnlocked));
+		items.push(this.actionsTagItem(actionsUnlocked));
 		items.push(...this.signTableItems(actionsUnlocked));
 		return { type: "group", heading: "Tagged Sync Pro", cls: "tagged-sync-group-pro", items };
 	}
@@ -847,6 +849,35 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 						.onChange((typed) => {
 							this.plugin.data.actionsHeading = actionsHeading(typed);
 							setting.setDesc(actionsHeadingRefusal(typed) ?? desc);
+							this.persistTyped();
+						}),
+				);
+			}),
+		};
+	}
+
+	/**
+	 * The tag every task gets, such as the one a task app looks for. A render row like the heading's: a tag
+	 * Obsidian would not read as one is not taken, and the row says so until the field holds one it takes.
+	 */
+	private actionsTagItem(unlocked: boolean): SettingDefinition {
+		const name = unlocked ? "Tag for every task" : "Tag for every task (Pro)";
+		const desc = "For a plugin that looks for tasks by a tag, such as #task. Empty for none. A note takes a new tag the next time its notebook changes.";
+		return {
+			name,
+			desc,
+			render: this.guarded(name, (setting) => {
+				setting.setDisabled(!unlocked);
+				setting.addText((text) =>
+					text
+						.setPlaceholder("None")
+						.setValue(this.plugin.data.actionsTag ?? "")
+						.setDisabled(!unlocked)
+						.onChange((typed) => {
+							const tag = signTag(typed);
+							const refusal = tag === null ? null : tagRefusal(tag);
+							this.plugin.data.actionsTag = refusal === null ? tag : null;
+							setting.setDesc(refusal ?? desc);
 							this.persistTyped();
 						}),
 				);

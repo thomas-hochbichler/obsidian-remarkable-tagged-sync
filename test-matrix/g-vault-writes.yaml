@@ -108,6 +108,13 @@
       file: src/vault-stores.test.ts
       test: "choosing a path for a new note, against a vault that folds case > still takes the plain name on Linux, where nothing folds and nothing is in the way"
 
+    - id: G9.14
+      scenario: A sync writes a new note with tasks under Actions, and a new one without
+      expect: The first is created and then changed once, so a task app's plugin that only looks at changed notes takes up its tasks; the second is written once. Both hold exactly the content given
+      layer: unit
+      file: src/vault-stores.test.ts
+      test: "the note store's write > writes a new note with tasks under Actions twice, so a task app is told of a change, and any other once"
+
 # Only the orphan half of G3 is claimed here. The rest of the edited-block suite predates the matrix
 # and is still on the shrink-only allowlist; these four rows are new tests, so they need rows.
 - feature: G3

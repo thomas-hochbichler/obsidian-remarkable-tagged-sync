@@ -476,14 +476,17 @@ list that opens under its field. The default:
   sign without letters or digits, such as `@`, also counts glued to the next word and stays in the
   task: "@Ben send the slides".
 - **Write a name after `@` with a capital letter.** The managed model can take a small a for an @, so
-  it reads a page again when an @ stands before a small letter, and "• @anna" can lose its @.
+  it reads a page again when an @ stands before a small letter, and "@anna" can lose its @.
 - **The transcript shows your signs as drawn.** Markdown would make `# text` a heading, so the note
   writes a backslash before such a sign. You see it only while you edit the line.
 - **An X read as `x` or `×` counts as X**, so neither can have a row of its own beside X.
+- **A tick `✓` at the start of a line counts as a ticked box**, unless you give it a row of its own.
 - **A line without a sign in the table gives no task.** The plugin never guesses tasks from
   sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open
   task → `#followup`, and query the tag in Tasks.
+- **One tag for all tasks** goes in the field *Tag for every task*, such as `#task` if that is your global
+  filter in Tasks. A note takes it the next time its notebook changes.
 - **Checkboxes count, drawn or printed.** An empty box is an open task, a ticked or crossed one is
   done. The transcript shows them as `☐` and `☑`, so Tasks lists each task once. If you changed the
   table in version 1.13.0, it has no box rows: add them and pick the two boxes from the list.
@@ -498,10 +501,12 @@ and a tick or a cross in the box makes it done.
 
 - **Templates you installed count**, from Methods or your own.
 - **The tablet's own checklist and its day and week planners count too.** reMarkable's cloud holds only
-  their names, so the plugin draws them itself. On two pages of the checklist, the managed local model
-  read all 11 tasks. After a script had crossed one box and ticked another on each page, all four came
-  back as done, but on one page the three open tasks were missing. The tablet's other templates with
-  boxes or headings do not count yet, nor do the landscape ones: draw your own sign there.
+  their names, so the plugin draws them itself. The tablet's other templates with boxes or headings do
+  not count yet, nor do the landscape ones: draw your own sign there.
+- **The plugin puts back a box the model leaves out.** It knows where the boxes and your lines are. On 32
+  invented pages of the tablet's checklist, the managed local model alone gave 111 of 177 tasks; with
+  this, all 177, each open or done as drawn. It works only when the model gives as many lines as you
+  wrote. If it joins two lines into one, a task can still be missing, so check the list against the page.
 - **The box must stand in front of the line.** The managed local model read 54 of 54 tasks right on ten
   filled-in pages of five invented forms: a to-do list, meeting minutes, a week, a day, and a list with
   round boxes. Without the template it was 12 of 54. On a table with its boxes in a column on the
@@ -620,9 +625,19 @@ overdue tasks and the day's own.
 - **Deleting a task line is safe.** It does not count as an edit, and the task does not come back
   while its words stay on the page. Use it for a task that is done for you but still open on the
   tablet.
-- **Any other change is an edit**, and the note stops updating, as every synced note does. That
-  includes adding a task line by hand, changing its words, and moving a due date in Obsidian:
-  rescheduling counts as an edit.
+- **Rewording a task is safe.** Your words stay, also when the page is read again, so you can correct a
+  misread word for good. They stay until you change that line on the tablet: then the page's words
+  replace them.
+- **Moving a due date is safe**, by hand, with Tasks' postpone button or in a task app. Your date stays
+  until the page names another day.
+- **Adding to a task line is safe**: a tag, a link, a priority, a block id, or the id another plugin
+  needs. Lines indented beneath a task stay with it, and such a task stays in the note even when you
+  erase it on the tablet, until you delete it.
+- **Erasing a line on the tablet removes its open task**, with what you added to the line. So does
+  rewriting the line so far that it is another task.
+- **Any other change is an edit**, and the note stops updating, as every synced note does: a task line of
+  your own, a line of text between the tasks, or a change outside the Actions section. Tasks also adds a
+  line when you complete a task you made recurring, so do not add `🔁` here.
 
 ### Switching it on, and off
 
@@ -1358,8 +1373,9 @@ to the synced one.
 
 If you do edit a synced note — for example to fix a misread word — the plugin notices and
 **refuses to overwrite it**, telling you how many notes it skipped. Your edit is never silently
-erased; that note simply stops updating until you undo the change. The one exception is ticking or
-deleting a task under [Actions](#actions-tasks-from-your-signs-pro): that is not an edit.
+erased; that note simply stops updating until you undo the change. The one exception is the tasks under
+[Actions](#actions-tasks-from-your-signs-pro): ticking, rewording, rescheduling or deleting one is
+[no edit](#ticking-and-what-counts-as-an-edit).
 
 Notes synced by earlier versions had a free area below the sync block. Anything you wrote there
 stays where it is and is still preserved on every sync — new notes just no longer offer it.

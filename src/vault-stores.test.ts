@@ -162,6 +162,23 @@ describe("the note store's write", () => {
 		expect(vault.fileContents()).toEqual({ "Work/A.md": "body" });
 	});
 
+	// Seen on 2026-12-29 with Another Simple Todoist Sync 0.8.8: it takes up a note's tasks when the note is
+	// modified, and leaves out those of a note that is created. The vault logs a write that changes nothing
+	// as none, as Obsidian does.
+	it("writes a new note with tasks under Actions twice, so a task app is told of a change, and any other once", async () => {
+		const vault = vaultWith();
+		const store = createNoteStore(asApp(new FakeApp(vault)));
+		const process = vi.spyOn(vault, "process");
+		const tasks = "<!-- tagged-sync:actions -->\n## Actions\n- [ ] a\n<!-- tagged-sync:actions-end -->\n<!-- tagged-sync:end -->\n";
+
+		await store.write("Work/Tasks.md", tasks);
+		await store.write("Work/Plain.md", "body\n");
+
+		expect(vault.fileContents()).toEqual({ "Work/Tasks.md": tasks, "Work/Plain.md": "body\n" });
+		expect(vault.writeLog).toEqual(["Work/Tasks.md", "Work/Tasks.md", "Work/Plain.md"]);
+		expect(process).toHaveBeenCalledTimes(1);
+	});
+
 	// G01's fifth scenario, and the reason `process()` is there rather than `modify()`: a sync
 	// rewrites notes the user may have open in an editor, and `process` is the call that does not
 	// discard what the editor is holding.

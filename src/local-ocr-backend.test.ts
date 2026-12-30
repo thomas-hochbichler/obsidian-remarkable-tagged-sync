@@ -109,6 +109,12 @@ describe("LocalOcrBackend", () => {
 		expect(runPage).toHaveBeenNthCalledWith(3, ocrImage(WRITTEN, "note"), NOTE_TRANSCRIPTION_PROMPT, false);
 	});
 
+	it("puts back the printed box the model left out, when the run asks for Actions alone", async () => {
+		const { backend } = backendOver([textOutcome("Rechnung"), textOutcome("Rechnung")]);
+		expect((await backend.recognize([FORM_PAGE], undefined, "page", { actions: true })).text).toBe("- [ ] Rechnung");
+		expect((await backend.recognize([FORM_PAGE])).text).toBe("Rechnung");
+	});
+
 	it("reads a form field by field for Actions, each answer under its printed heading, as one page", async () => {
 		const { backend, runPage } = backendOver([textOutcome("- [ ] Rechnung"), textOutcome("Later\n- [ ] Holz")]);
 		const onPage = vi.fn();
@@ -138,9 +144,18 @@ describe("LocalOcrBackend", () => {
 		expect(await read("test @action\nend", "test action")).toBe("test @action\nend");
 	});
 
-	it("reads a page once when its @ stands before a name, at the start of a line or inside a word", async () => {
-		const { backend, runPage } = backendOver([textOutcome("@anna: Angebot\nask @Ben\n  @lena\nmail an@example.org")]);
-		expect((await backend.recognize([page()])).text).toBe("@anna: Angebot\nask @Ben\n  @lena\nmail an@example.org");
+	// A real page: "accounting" beside a printed box came back as "@accounting", without the box and as a delegated task.
+	it("corrects an @ at the start of a line too, with the box or sign the second reading sees before it", async () => {
+		const read = async (first: string, second: string) => (await backendOver([textOutcome(first), textOutcome(second)]).backend.recognize([page()])).text;
+		expect(await read("- [ ] watch TV\n@accounting till Friday", "- [ ] watch TV\n- [ ] accounting till Friday")).toBe("- [ ] watch TV\n- [ ] accounting till Friday");
+		expect(await read("- [ ] @accounting till Friday", "accounting till Friday")).toBe("- [ ] accounting till Friday");
+		expect(await read("@action needed", "action needed")).toBe("action needed");
+		expect(await read("@ben: Angebot\n@action", "• ben: Angebot\n• action")).toBe("@ben: Angebot\n• action");
+	});
+
+	it("reads a page once when its @ stands before a capital letter, alone or inside a word", async () => {
+		const { backend, runPage } = backendOver([textOutcome("@Anna: Angebot\nask @Ben\n@ lena\nmail an@example.org")]);
+		expect((await backend.recognize([page()])).text).toBe("@Anna: Angebot\nask @Ben\n@ lena\nmail an@example.org");
 		expect(runPage).toHaveBeenCalledTimes(1);
 	});
 
@@ -153,7 +168,7 @@ describe("LocalOcrBackend", () => {
 
 	it("reads a page once with a model whose @ was not measured", async () => {
 		const runPage = vi.fn(async () => textOutcome("test @action"));
-		const backend = new LocalOcrBackend({ runPage, settings: {}, generation: { ...MODEL_GENERATIONS[0], spacedAtToken: null } });
+		const backend = new LocalOcrBackend({ runPage, settings: {}, generation: { ...MODEL_GENERATIONS[0], atTokens: [] } });
 		expect((await backend.recognize([page()])).text).toBe("test @action");
 		expect(runPage).toHaveBeenCalledTimes(1);
 	});
@@ -464,10 +479,10 @@ describe("pageArgs", () => {
 		expect(pageArgs(paths, "/tmp/page.png", withContext, TRANSCRIPTION_PROMPT)).not.toContain("--presence-penalty");
 	});
 
-	it("rules out an @ after a space only when asked to, with the generation's own token", () => {
-		const without = pageArgs(paths, "/tmp/page.png", { ...withContext, spacedAtToken: 569 }, TRANSCRIPTION_PROMPT, false, true);
-		expect(without[without.indexOf("--logit-bias") + 1]).toBe("569-100");
-		expect(pageArgs(paths, "/tmp/page.png", { ...withContext, spacedAtToken: 569 }, TRANSCRIPTION_PROMPT)).not.toContain("--logit-bias");
+	it("rules out an @ only when asked to, with the generation's own tokens", () => {
+		const without = pageArgs(paths, "/tmp/page.png", { ...withContext, atTokens: [31, 569] }, TRANSCRIPTION_PROMPT, false, true);
+		expect(without.filter((_, i) => without[i - 1] === "--logit-bias")).toEqual(["31-100", "569-100"]);
+		expect(pageArgs(paths, "/tmp/page.png", { ...withContext, atTokens: [31, 569] }, TRANSCRIPTION_PROMPT)).not.toContain("--logit-bias");
 	});
 
 	// #218: Qwen2.5-VL's vision encoder on Metal (M5 Max, macOS 27) reads every page as "@@@@".

@@ -18,6 +18,7 @@ workflow publishes the section as the GitHub release body. See
   template prints, and the line becomes a task; tick or cross the box, and the task is done. This works
   for templates from Methods, for your own, and for the tablet's own checklist and its day and week
   planners. The box has to stand in front of the line: a column of boxes on the right gives no tasks yet.
+  When the model reads a line and leaves out its box, the plugin puts it back from the place of your ink.
   With a cloud backend, what the template prints goes to your provider together with the page. A page already in your vault changes when it is read again: open its
   note and run *Re-transcribe this note*. See
   [Templates with checkboxes](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#templates-with-checkboxes).
@@ -27,6 +28,13 @@ workflow publishes the section as the GitHub release body. See
   "Deadline" field counts too. The page is read field by field, so it takes longer, and a cloud backend gets
   one request for each field you wrote in. See
   [Template headings as tags](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#template-headings-as-tags).
+- **A tag for every task (Pro).** Write one in the new field *Tag for every task*, such as `#task` if that is
+  your global filter in Tasks, and every task under Actions gets it. A note takes it the next time its
+  notebook changes.
+- **You can reword and reschedule a task under Actions (Pro).** The note used to stop updating. Now your
+  words stay until you change the line on the tablet, and your due date until the page names another day.
+  A tag, a link, a block id or a note beneath the task stays too. A task line of your own is still an
+  edit.
 - **A deadline for the whole page (Pro).** Write "Deadline 30/12" above the tasks, or fill in that field on
   the tablet's checklist, and every task on the page without a date of its own is due that day. Events
   are left out. See
@@ -50,6 +58,11 @@ workflow publishes the section as the GitHub release body. See
 - **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
   a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
   first saw the page.
+- **The managed Qwen3-VL-8B model could still read a small a at the start of a line as an @.** "accounting"
+  became "@accounting", and with a row for @ in your sign table a task with that row's tag. Such a line is
+  now read a second time too. Write a name after @ with a capital letter: "@anna" can lose its @.
+- **A line that starts with a tick (✓) is a done task now**, as one with a ticked box, while the ticked box is
+  in your sign table. The model sometimes leaves out the box around a tick, and the task was missing.
 
 ## [1.13.1] - 2026-12-29
 
