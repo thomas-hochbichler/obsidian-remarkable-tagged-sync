@@ -2486,6 +2486,7 @@ describe("the Tagged Sync Pro section", () => {
 			{ name: "Licence key", kind: "render", shown: true },
 			{ name: "Actions (Pro)", kind: "toggle", key: "actions", shown: true },
 			{ name: "Not available with your backend", kind: "text", shown: true },
+			{ name: "Actions in books and articles (Pro)", kind: "toggle", key: "actionsInBooks", shown: true },
 			{ name: "Date order (Pro)", kind: "dropdown", key: "dateOrder", shown: true },
 			{ name: "Actions heading (Pro)", kind: "render", shown: true },
 			{ name: "Tag for every task (Pro)", kind: "render", shown: true },
@@ -2504,6 +2505,7 @@ describe("the Tagged Sync Pro section", () => {
 			"Active",
 			"Actions",
 			"Not available with your backend",
+			"Actions in books and articles",
 			"Date order",
 			"Actions heading",
 			"Tag for every task",
@@ -2557,14 +2559,29 @@ describe("the Tagged Sync Pro section", () => {
 	it("offers Actions off by default, shut with its sentence to a free vault and open to a trial", async () => {
 		const free = draw((await tabWith()).tab);
 		expect(toggle(free, "Actions (Pro)")).toMatchObject({ disabled: true, value: false });
-		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked on a handwritten page in its note, under the transcript, by signs you choose.");
+		expect(row(free, "Actions (Pro)").desc).toBe("Lists the tasks you marked by hand in the note of a notebook, or of a PDF made to write on, such as a planner or a form. You choose the signs.");
+		expect(toggle(free, "Actions in books and articles (Pro)")).toMatchObject({ disabled: true, value: false });
 
 		const trial = draw((await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } })).tab);
 		expect(toggle(trial, "Actions")).toMatchObject({ disabled: false, value: false });
 		// What it does, and nothing about when: the question asked on switching it on says that (ticket 11).
 		expect(row(trial, "Actions").desc).toBe(
-			"Lists the tasks you marked on a handwritten page in its note, under the transcript, by the signs in the sign table below.",
+			"Lists the tasks you marked by hand in the note of a notebook, or of a PDF made to write on, such as a planner or a form. The sign table below says which signs count.",
 		);
+	});
+
+	// Off at first: a bullet in the margin of a book is often no task (measured 2026-12-30).
+	it("offers Actions in books and articles off at first, says when it takes effect, and stores the choice", async () => {
+		const { plugin, tab } = await tabWith({ licence: { ...NO_LICENCE, trialStartedAt: iso(2 * DAY_MS) } });
+		const drawn = draw(tab);
+		expect(toggle(drawn, "Actions in books and articles")).toMatchObject({ disabled: false, value: false });
+		expect(row(drawn, "Actions in books and articles").desc).toBe(
+			"Also takes the signs you write beside the text you read, such as “• check the source”. A margin note without a sign stays a note. A document already synced gives its tasks the next time it changes, or with Re-transcribe this note.",
+		);
+
+		toggle(drawn, "Actions in books and articles").toggle(true);
+		await settle();
+		expect((plugin.saves.at(-1) as { actionsInBooks: boolean }).actionsInBooks).toBe(true);
 	});
 
 	// Actions spec ticket 10: one notice per value of the selected backend, asked with its own settings, and
@@ -3392,7 +3409,7 @@ describe("the question when Actions is switched on", () => {
 		expect(question.title).toBe("Read synced pages for Actions");
 		expect(question.body).toBe(
 			"Read about 5 handwritten pages already in your vault again, so their tasks are listed under Actions? " +
-				'The "test-reads" backend reads them. Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. ' +
+				'The "test-reads" backend reads them. Notes you edited by hand are skipped. PDFs are not read now: a planner or a form gives its tasks the next time it changes. ' +
 				"Without it, only new and changed pages get tasks. " +
 				'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.',
 		);

@@ -66,10 +66,11 @@ the person using it lives in [README.md](README.md).
   to the next word, and then stays in the item text (`@Ben Angebot`); a sign with letters never
   does, so "Xylophon" is no done task. Every other line gives no item. Not *legend* or *notation
   settings*.
-- **Actions** — the Pro block after the transcript in a handwritten page's note that lists what the sign table
-  found on its pages: one task line per item, open or done, each linked to its page, in the format
-  the Tasks plugin reads. The plugin makes it from the transcript, without a second model call, and
-  it does not replace the transcript: the signed lines stay there as written. Beside the task lines
+- **Actions** — the Pro block after the transcript, or below a PDF's digest, that lists what the sign table
+  found on the note's pages: one task line per item, open or done, each linked to its page, in the format
+  the Tasks plugin reads. In a notebook the plugin makes it from the transcript, without a second model
+  call, and it does not replace the transcript: the signed lines stay there as written. On a PDF the
+  pages are read for it alone, and the digest stays as it is. Beside the task lines
   the block can hold two lines of its own: the line saying since when Actions stopped updating for
   the note, and the line naming the pages read while Actions was off or with an earlier sign table.
   Not *tasks section* or *to-dos*.

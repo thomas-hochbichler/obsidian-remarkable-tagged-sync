@@ -28,6 +28,15 @@ workflow publishes the section as the GitHub release body. See
   "Deadline" field counts too. The page is read field by field, so it takes longer, and a cloud backend gets
   one request for each field you wrote in. See
   [Template headings as tags](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#template-headings-as-tags).
+- **Actions on PDFs (Pro).** A PDF made to write on, such as a planner or a form, gives its tasks too: from
+  your signs, and from the checkboxes it prints. The printed heading above a task becomes its tag. For books
+  and articles there is a new option, *Actions in books and articles*, off by default: with it, a sign in the
+  margin makes a task, and a margin note without a sign stays a note. The digest, Zotero and Readwise get
+  what they got before. It works with *Your notes on PDFs* off too, and only pages you changed are read. With
+  a cloud backend, the handwriting on those pages goes to your provider, without what the PDF prints. A PDF
+  already in your vault gives its tasks the next time it changes, or when you run *Re-transcribe this note*
+  in its note. See
+  [Actions on PDFs](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#actions-on-pdfs).
 - **A tag for every task (Pro).** Write one in the new field *Tag for every task*, such as `#task` if that is
   your global filter in Tasks, and every task under Actions gets it. A note takes it the next time its
   notebook changes.

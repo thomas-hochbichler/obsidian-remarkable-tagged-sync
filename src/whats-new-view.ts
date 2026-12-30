@@ -33,6 +33,9 @@ const PICTURE_CAPTION =
 const BOXES_TITLE = "New: the checkboxes of your template count too";
 const BOXES_INTRO =
 	"Write beside a checkbox that your template prints, and the line becomes a task. Tick or cross the box, and the task is done. The box has to stand in front of the line. A task under a printed heading gets it as a tag, such as #urgent. With a cloud model, what the template prints goes to your provider together with the page.";
+const PDF_TITLE = "New: tasks from PDFs";
+const PDF_INTRO =
+	"A PDF made to write on, such as a planner or a form, gives its tasks too: from your signs, and from the checkboxes it prints. For books and articles, switch on Actions in books and articles in the settings. Then a sign in the margin makes a task, and a margin note without a sign stays a note.";
 const CHANGE_TITLE = "New: change a task in the note";
 const CHANGE_INTRO =
 	"You can reword and reschedule a task under Actions now, and the note keeps updating. Your words stay until you change the line on the tablet, and your due date until the page names another day.";
@@ -206,6 +209,9 @@ export class WhatsNewView extends ReleaseView {
 
 		page.createEl("h2", { text: BOXES_TITLE });
 		page.createEl("p", { text: BOXES_INTRO });
+
+		page.createEl("h2", { text: PDF_TITLE });
+		page.createEl("p", { text: PDF_INTRO });
 
 		page.createEl("h2", { text: CHANGE_TITLE });
 		page.createEl("p", { text: CHANGE_INTRO });

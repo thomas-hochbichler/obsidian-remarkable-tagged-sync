@@ -232,11 +232,12 @@ section to write into.
 
 On a PDF, your margin notes and added pages are [kept as a digest](#annotated-pdfs), so the command
 reads them again and starts a sync to write them; on a paid backend it asks first. It says no when you
-edited that note by hand, because a sync leaves such a note alone, and when *Your notes on PDFs* is off.
+edited that note by hand, because a sync leaves such a note alone, and when both *Your notes on PDFs* and
+[Actions](#actions-on-pdfs) are off. With Actions on, it also reads the tasks on every page you wrote on again.
 What the new reading changes also reaches [Zotero](#zotero) and [Readwise](#readwise), if you use them.
 
 **Tagged Sync for reMarkable: Re-transcribe all synced notes** does the same for every synced note in
-the vault, margin notes on PDFs included. That is the one to run after switching backends. It asks for
+the vault, your handwriting on PDFs included. That is the one to run after switching backends. It asks for
 confirmation first. **It also rewrites the transcript of a notebook's note you edited by hand, so
 corrections you made there are lost.** Only a PDF's note you edited is left alone.
 
@@ -425,7 +426,8 @@ strokes. The plugin treats it accordingly:
 
 You mark tasks on the page with a sign, as in a bullet journal. With **Actions** on, every
 handwritten page note with at least one marked line gets a section that lists those tasks, each
-linked to its page. The note reads the embedded PDF first, then the transcript, then the Actions:
+linked to its page. The note reads the embedded PDF first, then the transcript, then the Actions. A
+planner or a form in PDF form [gives its tasks too](#actions-on-pdfs).
 
 ```markdown
 ## Actions
@@ -526,13 +528,42 @@ A task takes the printed heading it stands under as its tag. Under "Urgent" it g
 same templates as the checkboxes, and for lines with a drawn sign too. The plugin finds the heading by its
 place on the page, and the transcript shows it over your lines.
 
-- **Some headings give no tag**: one that asks for a day or a time ("Date", "Deadline", "Time"), an hour, a
-  single letter, and one of more than five words. A heading you write yourself gives none either.
+- **Some headings give no tag**: one that asks for a day or a time ("Date", "Deadline", "Time"), a month or
+  a date, an hour, a single letter, a title that fits anything ("Notes", "To do", "Tasks"), and one of more
+  than five words. A heading you write yourself gives none either.
 - **A date in the field printed for it counts**, wherever that field stands: "Date" is the day relative
   words count from, "Deadline" the due date of the page's tasks.
 - **Such a page is read field by field**, one image for each field you wrote in, so it takes longer, and a
   cloud backend gets several requests for it. A page with more than twelve such fields, or with typed text
   on it, is read as a whole. Its headings are then the reader's to find, and it can miss one.
+
+### Actions on PDFs
+
+**A planner, a form or a lined page in PDF form gives its tasks by itself** once Actions is on. Your signs
+count, a line beside a printed checkbox becomes a task, and the printed heading above it becomes its tag.
+The tasks stand below the [digest](#annotated-pdfs), which stays as it is, and so does what
+[Zotero](#zotero) and [Readwise](#readwise) get. *Your notes on PDFs* can be off.
+
+**For books and articles, switch on *Actions in books and articles*.** It is off at first. Then a sign in
+the margin makes a task: write "• check the source" beside a paragraph, and the note lists it. A margin
+note without a sign stays a note. A task may run over several rows: a row without a sign belongs to the
+task above it, so leave a gap before a note that is not part of the task.
+
+- **How the plugin tells them apart:** a page with four long printed lines closely below each other is one
+  to read, and so is every page of a PDF where at least half of the pages looked at are like that. An EPUB is a
+  book. If it guesses wrong on a page, delete the task in the note; it does not come back.
+- **A scan counts as a book**, also a scanned planner. The plugin does not see boxes and headings in a
+  picture, so draw your own signs there and switch the option on.
+- **Only the pages you wrote on are read, and only when their ink changes.** One new line in a planner of
+  300 pages costs one page. A PDF already in your vault gives its tasks the next time it changes, or
+  when you run *Re-transcribe this note*.
+- **With a cloud backend**, your handwriting on these pages goes to your provider, without what the PDF
+  prints. With *Your notes on PDFs* on too, that handwriting is read twice: once for the digest, once for the tasks.
+- **Measured** on the managed Qwen3-VL-8B model, with one person's invented handwriting. On 30 filled-in
+  pages of ten planners, it found 75 of 81 tasks beside a printed box, read 135 of 144 lines with a drawn
+  sign right, and made no task of the 27 lines without either. In the margins of 24 pages it found 64 of 78
+  tasks and made none of 66 plain notes. In smaller writing it found 28 of 34, and took 2 of 38 plain
+  notes for a task. So check the list, above all where you write small.
 
 ### Due dates
 
@@ -643,7 +674,8 @@ overdue tasks and the day's own.
 
 When you turn Actions on, the plugin asks once whether to read the handwritten pages already in
 your vault again, so their tasks are listed. It names how many pages that is. Notes you edited by
-hand are skipped. With *Skip*, only new and changed pages get tasks, and the section names the pages
+hand are skipped, and so are PDFs: each gives its tasks the next time it changes, or when you run
+*Re-transcribe this note* in its note. With *Skip*, only new and changed pages get tasks, and the section names the pages
 that were read while Actions was off. *Re-transcribe all synced notes* does the rest later, but it
 also rewrites notes you edited by hand. If your backend cannot do Actions yet when you turn it on,
 such as before the managed model is chosen, the question comes after the first *Sync now* with one
@@ -679,7 +711,8 @@ Neither plugin was changed or tested further. Their settings are theirs.
 
 ### Good to know
 
-- **Handwritten notebooks only.** Pages added to a PDF and margin notes get no Actions.
+- **On PDFs**, a planner or a form gives tasks by itself, a book or an article only when you
+  [ask for it](#actions-on-pdfs).
 - **If you wrote anything above a note's "Generated by Tagged Sync" notice**, that note gets no
   Actions section. Nor does a note first synced before version 1.1.0, which has no such notice.
 - **The plugin writes no central task note** and nothing into daily notes. The overview is a Tasks
@@ -707,8 +740,8 @@ Everything not listed here is free and stays free. These are paid:
   and the note's link to its Zotero item are free.
 - **[Pushing to Readwise](#readwise)** — your highlights and margin notes go into your Readwise
   library and come up in your Daily Review.
-- **[Actions](#actions-tasks-from-your-signs-pro)** — the tasks you mark on a handwritten page with
-  a sign, listed in its note after the transcript for the Tasks plugin, with due dates and your own
+- **[Actions](#actions-tasks-from-your-signs-pro)** — the tasks you mark on a handwritten page or
+  in a PDF planner with a sign, listed in its note after the transcript for the Tasks plugin, with due dates and your own
   tags.
   Measured only on the managed Qwen3-VL-8B model.
 
@@ -1407,10 +1440,12 @@ stays where it is and is still preserved on every sync — new notes just no lon
   the file, not transcribed. Typed text on a handwritten page needs a backend like any other
   transcript, since it is the transcript it joins.
 - **[Actions](#actions-tasks-from-your-signs-pro) is measured on one reader only**, the managed
-  Qwen3-VL-8B model, and reads handwritten notebooks only. Apple Vision and the other managed models
+  Qwen3-VL-8B model. Apple Vision and the other managed models
   cannot do it; a server of your own or a cloud model is offered but not measured.
+- **[Actions on a scanned PDF](#actions-on-pdfs) needs the option for books.** The plugin cannot tell a
+  scanned planner from a scanned book, and it does not see the boxes in a picture.
 - **A PDF you only wrote on syncs with the render and no text.** The digest quotes what you marked;
-  handwriting on the page is not read.
+  handwriting on the page is read only with *Your notes on PDFs* on, or for its tasks with Actions on.
 - **The [text layer](#the-text-layer) is Mac only.** On Windows and Linux the PDF has no text layer
   yet; the transcript under the note is still searchable. On a Mac it covers handwritten notebooks
   and pages: handwriting on a typed document, and margin notes on a PDF or book, get no layer.

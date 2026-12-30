@@ -305,11 +305,11 @@
       test: "Actions (Pro, Actions spec ticket 04) > keeps the note's Actions block when only the renderer changed"
 
     - id: L3.9
-      scenario: "A Pro sync with Actions on writes a PDF whose digest build throws, so its pages (added ones too) go through the transcript pass"
-      expect: "The pages are read without the Actions option and the note gets no block, though its transcript holds a signed line -- no sign reaches Zotero or Readwise from a PDF"
+      scenario: "A Pro sync with Actions on writes a PDF whose text cannot be opened and whose digest build throws, so its pages go through the transcript pass"
+      expect: "The pages are read once, without the Actions option, and the note gets no block, though its transcript holds a signed line: a PDF nobody can tell from a book counts as one"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Actions (Pro, Actions spec ticket 04) > reads no page of a PDF for Actions and gives its note no block, even when its digest fails"
+      test: "Actions (Pro, Actions spec ticket 04) > reads no page for Actions of a PDF whose text cannot be opened, even when its digest fails"
 
 - feature: L4
   name: Reading a transcript back stops at the Actions block
@@ -1180,11 +1180,11 @@
       test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > keeps naming a page as read while Actions was off when it could not be read again"
 
     - id: L10.5
-      scenario: "Re-transcribe all synced notes runs with Actions on over a notebook note and a tagged page's note, both synced with Actions off; then over a PDF with a digest, and a PDF synced with margin notes off"
-      expect: "Both handwritten notes get the block, the page note's task linked to its one-page render as Page 2; the PDF with a digest is not read and its note stays byte for byte; the other PDF is read with { actions: false } and gets no block"
+      scenario: "Re-transcribe all synced notes runs with Actions on over a notebook note and a tagged page's note, both synced with Actions off; then over a PDF with and without a digest, with Actions on and off"
+      expect: "Both handwritten notes get the block, the page note's task linked to its one-page render as Page 2; a PDF with a digest, and with Actions on every PDF, is not read, stays byte for byte and is handed to the sync; only the PDF with neither is read here, with { actions: false }, and gets no block"
       layer: engine
       file: src/sync-engine.test.ts
-      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > writes the block in every handwritten note of Re-transcribe all synced notes, and leaves PDFs as today"
+      test: "Re-transcribe writes the Actions block (Pro, Actions spec ticket 11) > writes the block in every handwritten note of Re-transcribe all synced notes, and leaves PDFs to the sync"
 
     - id: L10.6
       scenario: A vault with Actions on, its own sign table, the heading "Aufgaben" and month-first dates runs Re-transcribe this note and Re-transcribe all synced notes
@@ -1209,7 +1209,7 @@
 
     - id: L10.9
       scenario: "A connected trial vault reading with a backend that keeps signs (not measured) has a notebook note whose transcript is in one piece and whose row names three pages read, a tagged page's note, a PDF's note, a note edited by hand, and a notebook note synced with no transcript; Actions is switched on, the question answered yes, then the switch is turned off and on again"
-      expect: "One dialog, \"Read synced pages for Actions\", says it reads about 5 handwritten pages again (three from the row, one, and one for the note whose row names none) with the backend, that notes edited by hand are skipped, that pages added to PDFs and margin notes are not read, what a no means, and that \"Re-transcribe all synced notes\" starts it later and also rewrites hand-edited notes; the buttons are Skip and Read again. Yes starts the command's run with the plan of those three notes and saves that the question was asked; off and on again asks nothing"
+      expect: "One dialog, \"Read synced pages for Actions\", says it reads about 5 handwritten pages again (three from the row, one, and one for the note whose row names none) with the backend, that notes edited by hand are skipped, that PDFs are not read now, what a no means, and that \"Re-transcribe all synced notes\" starts it later and also rewrites hand-edited notes; the buttons are Skip and Read again. Yes starts the command's run with the plan of those three notes and saves that the question was asked; off and on again asks nothing"
       layer: vault
       file: src/settings-tab.test.ts
       test: "the question when Actions is switched on > asks once with the handwritten pages it would read; yes starts the re-read, and switching off and on asks nothing"
@@ -1973,7 +1973,7 @@
       file: pro/anthropic-ocr-backend.test.ts
       test: "AnthropicOcrBackend > reads a form field by field for Actions, each answer under its printed heading"
 
-    - id: L12.26
+    - id: L12.30
       scenario: "Two headings stand side by side with no line between them, and a printed line right of both"
       expect: "Each heading has the writing below it"
       layer: unit
@@ -2297,3 +2297,239 @@
       layer: unit
       file: src/pdf-text.test.ts
       test: "loadPdfText > reads what a page prints, and gives none for a page it cannot open"
+
+- feature: L15
+  name: Actions on PDFs (#317)
+  code: src/pdf-actions.ts
+  tier: pro
+  scenarios:
+    - id: L15.1
+      scenario: "Four long lines closely below each other, in one column and in two"
+      expect: "The page is one to read"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "printsRunningText > is true for four long lines closely below each other, in one column or in two"
+
+    - id: L15.2
+      scenario: "A planner's page, three lines of advice, a schedule of short lines, long lines far apart, and four columns whose lines stand side by side"
+      expect: "None is a page to read"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "printsRunningText > is false for a planner, three lines of advice, a schedule, and long lines set far apart"
+
+    - id: L15.3
+      scenario: "A line written beside a box a planner prints below the heading Tasks"
+      expect: "The page is read with that heading and box known to the plugin, and marked as not shown to the reader"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > reads a page for writing with the headings and boxes it prints, unseen by the reader"
+
+    - id: L15.4
+      scenario: "A book page with an underline, a highlight and a note in the margin, with the option for books off and on"
+      expect: "Off: not read. On: the note alone is read; a page with marks alone holds nothing to read"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > reads no page of a book until the user asks for books, and then only the handwriting on it"
+
+    - id: L15.5
+      scenario: "An EPUB, a scanned page, a page whose print cannot be read, and a PDF that cannot be opened"
+      expect: "Each counts as a book"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > takes an EPUB, a scanned page and a page pdf.js cannot read for a book"
+
+    - id: L15.32
+      scenario: "A page stored turned, so the digest finds no lines on it, prints running text as shown; another prints a form"
+      expect: "The first counts as a page of a book, the second as one to write on"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > knows a page of a book that is stored turned by what it prints as shown"
+
+    - id: L15.6
+      scenario: "A page without text in a book; a page of advice in a planner"
+      expect: "Both count as pages to read; the planner's other pages do not"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > takes a page of pictures among pages of text for a page of the book, and a page of advice in a planner for one too"
+
+    - id: L15.7
+      scenario: "A PDF of 300 pages with ink on one"
+      expect: "At most 21 pages are looked at, from the first to the last"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > looks at twenty pages at most to tell a book, however many it has"
+
+    - id: L15.8
+      scenario: "A page added to a book on the tablet, written on and empty"
+      expect: "Read as a notebook's page with the option for books off; the empty one holds nothing"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > reads a page added on the tablet as a page of a notebook, in a book too"
+
+    - id: L15.9
+      scenario: "A planner's page only the highlighter marked"
+      expect: "Nothing to read"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > finds nothing to read on a page for writing that only the highlighter marked"
+
+    - id: L15.10
+      scenario: "Notes in a narrow margin: a task over three rows, a done one, a note, a box over two rows, plain rows after a blank line and a heading"
+      expect: "A row without a sign goes to the task above it, until a blank line, a heading or the next sign"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "joinRows > joins a row without a sign to the task above it, until a blank line, a heading or the next sign"
+
+    - id: L15.11
+      scenario: "A margin note without a sign"
+      expect: "It stays as it is"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "joinRows > leaves a note without a sign as it is"
+
+    - id: L15.12
+      scenario: "A planner with ink on its first and third page is synced"
+      expect: "The note has its digest and, below, the tasks of both pages with the printed heading as tag; two pages go to the reader; the row names both pages with their hashes"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > lists the tasks of a planner's written pages under its digest, tagged with the printed heading"
+
+    - id: L15.13
+      scenario: "The same planner is synced with Actions on and off"
+      expect: "The digest is the same; off, no page is read for Actions and there is no block"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > gives the digest and the Zotero notes the same words as with Actions off"
+
+    - id: L15.14
+      scenario: "Your notes on PDFs is off"
+      expect: "The tasks are listed all the same, and the diagnostics do not call the note empty"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > lists tasks with Your notes on PDFs off too, and does not call the note empty"
+
+    - id: L15.15
+      scenario: "Of two written pages one changes, a page is put before them, and in Obsidian a task was ticked and one deleted"
+      expect: "Only the changed page is read; the tick stays, the deleted task stays away, and the links follow the pages"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > reads only the page that changed, keeps the tasks of the others, and moves their links"
+
+    - id: L15.16
+      scenario: "All ink of the planner is erased on the tablet"
+      expect: "Nothing is read and the open tasks are gone"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > takes the open tasks away with the ink they stood in"
+
+    - id: L15.17
+      scenario: "A book with a signed note over two rows in its margin and a thought without a sign, first with the option off, then on"
+      expect: "Off: no page is read. On: one task with the words of both rows; the thought is none"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > reads no page of a book until Actions in books and articles is on, then joins a note's rows to its task"
+
+    - id: L15.18
+      scenario: "A planner with a page added on the tablet and a page tagged for a folder of its own"
+      expect: "The added page's task has no tag; the tagged page's note links to its one-page render and names the page's place"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > lists the tasks of a tagged page, and of a page added on the tablet"
+
+    - id: L15.19
+      scenario: "The server does not answer for a changed page; then a sync by itself within the hour, and one started by hand"
+      expect: "The note stays, the failure is reported and to be tried again; only the sync by hand reads the page"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > keeps the tasks of a page that could not be read, says so, and reads it at the next Sync now"
+
+    - id: L15.20
+      scenario: "The reader refuses the page, with margin notes read and with none"
+      expect: "It is tried again by itself only where the digest read nothing, as a retry reads the digest again too"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > tries a refused page again by itself only where the digest read nothing"
+
+    - id: L15.33
+      scenario: "The reader breaks off at the tasks, and the margin notes got no answer either"
+      expect: "The note keeps its tasks, and the document is to be tried again by itself"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > keeps the tasks when the reader breaks off, and tries again by itself when the margin notes had no answer either"
+
+    - id: L15.21
+      scenario: "A page changes while the managed model is not ready"
+      expect: "The note stays as it is; the first sync with the model reads the page"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > leaves the block alone while the model is not ready, and reads the pages once it is"
+
+    - id: L15.22
+      scenario: "Actions is switched off, a page changes, and Actions is switched on again"
+      expect: "The block stays with a line saying since when it stands still; the changed page is read once Actions is on"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > keeps the block with a line saying since when it stands still once Actions is off"
+
+    - id: L15.23
+      scenario: "The note is to be read again with no page changed; the note is gone from the vault"
+      expect: "Every written page is read, both times"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > reads every page again when the note was deleted, or the whole note is to be read again"
+
+    - id: L15.24
+      scenario: "The note is only written again, as after an update of the plugin"
+      expect: "No page is read and the note is byte for byte the same"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > does not read the unchanged pages again when the note is only written again"
+
+    - id: L15.25
+      scenario: "A sign is added to the table after the planner was read"
+      expect: "Its tasks stay, and the block names the page as read with an earlier sign table"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > names a page read with an earlier sign table, and keeps its tasks"
+
+    - id: L15.26
+      scenario: "Looking at a page fails; then only its printed lines cannot be read"
+      expect: "The note is written with its digest and the failure reported; the second time the tasks are listed and the diagnostics say printed checkboxes give none"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > writes the note without tasks when a page cannot be looked at, and says when its boxes could not be read"
+
+    - id: L15.27
+      scenario: "The digest of a planner fails, so a transcript takes its place"
+      expect: "The transcript is read with the ordinary prompt, and the tasks are read on their own"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > lists the tasks when the digest fails, and gives the transcript in its place no sign-keeping prompt"
+
+    - id: L15.28
+      scenario: "A planner with a digest and tasks on two of its three pages"
+      expect: "Its text is opened once; the bar only grows and ends at three"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > opens the PDF once for the digest and the tasks, and fills the bar to its end"
+
+    - id: L15.29
+      scenario: "Both re-transcribe commands meet a planner's note without a digest, with Actions on"
+      expect: "Neither sends a page; both hand the note to a sync"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > leaves a PDF to the sync in both re-transcribe commands while Actions is on, also without a digest"
+
+    - id: L15.30
+      scenario: "Re-transcribe this note on a planner, with Actions on and Your notes on PDFs off"
+      expect: "A sync starts, that note's pages are all to be read again, and the notes beside it are left alone"
+      layer: vault
+      file: src/re-transcribe.test.ts
+      test: "reading a PDF's margin notes again > reads the tasks again with Actions on and Your notes on PDFs off, every page anew"
+
+    - id: L15.31
+      scenario: "The settings offer Actions in books and articles in a trial vault"
+      expect: "Off at first, with a sentence on when it takes effect; switched on, the choice is saved"
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Tagged Sync Pro section > offers Actions in books and articles off at first, says when it takes effect, and stores the choice"

@@ -50,8 +50,8 @@ export interface ReTranscribeCost {
 	 * the user's own pages inside the backend's opaque blob.
 	 */
 	readonly timeCaveat: string;
-	/** *Your notes on PDFs* is on, so a sync after the run reads the margin notes again as well. */
-	readonly marginNotes?: boolean;
+	/** *Your notes on PDFs* or Actions is on, so a sync after the run reads the handwriting on PDFs again as well. */
+	readonly pdfs?: boolean;
 }
 
 /**
@@ -69,7 +69,7 @@ export function reTranscribeConfirmation(cost: ReTranscribeCost): string {
 		"Transcripts are now split by page, so you can tell which page a line came from. " +
 		"Handwriting is also read more accurately than it used to be, and typed text is transcribed too. " +
 		`This re-fetches each notebook from reMarkable${costCaveat}${cost.timeCaveat}. ` +
-		(cost.marginNotes ? "Margin notes on PDFs are read again too, except in notes you edited by hand. " : "") +
+		(cost.pdfs ? "Your handwriting on PDFs is read again too, except in notes you edited by hand. " : "") +
 		// Last, after everything the decision is made on. The user this sentence is for is standing in
 		// front of a dialog about to spend a whole vault's worth of pages to repair one note -- which
 		// is exactly the moment the cheaper route is worth naming (selective-re-transcribe spec §9.1).
@@ -96,7 +96,7 @@ export interface ActionsReReadQuestion {
 /**
  * The question switching Actions on asks once: whether to read the handwritten pages already synced
  * again, so their tasks are listed. It says what is left out -- notes edited by hand (the user's answer
- * to ticket 11's question), pages added to PDFs and margin notes -- what a no means, and how to start it
+ * to ticket 11's question), and PDFs -- what a no means, and how to start it
  * later, including that the later command does not leave hand-edited notes alone.
  */
 export function actionsReReadConfirmation(question: ActionsReReadQuestion): string {
@@ -107,7 +107,7 @@ export function actionsReReadConfirmation(question: ActionsReReadQuestion): stri
 		`Read ${pages} already in your vault again, so ${one ? "its" : "their"} tasks are listed under Actions? ` +
 		`The "${question.backendId}" backend reads ${one ? "it" : "them"}${question.timeCaveat}. ` +
 		(question.metered ? "This uses your API quota. " : "") +
-		"Notes you edited by hand are skipped. Pages added to PDFs and margin notes are not read. " +
+		"Notes you edited by hand are skipped. PDFs are not read now: a planner or a form gives its tasks the next time it changes. " +
 		"Without it, only new and changed pages get tasks. " +
 		'To do it later, run "Re-transcribe all synced notes". It also rewrites notes you edited by hand.'
 	);
@@ -161,17 +161,17 @@ export function reTranscribeNoteConfirmation(question: ReTranscribeNoteQuestion)
 	return clauses.length === 0 ? null : clauses.join(" ");
 }
 
-/** Said instead of starting a sync that would read nothing: with the switch off, a digest has no margin notes. */
+/** Said instead of starting a sync that would read nothing: with the switch off, a digest has no margin notes, and without Actions a PDF gives no tasks. */
 export const MARGIN_NOTES_OFF_NOTICE = '"Your notes on PDFs" is off, so there are no margin notes to read again. Nothing was changed.';
 
 /**
- * What reading a PDF's margin notes again asks before it starts, and `null` where it asks nothing, for
+ * What reading a PDF's handwriting again asks before it starts, and `null` where it asks nothing, for
  * the reason {@link reTranscribeNoteConfirmation} gives. No page count: a digest sends clippings of the
  * pages that carry notes, and how many is known only once it is built.
  */
 export function reReadDigestConfirmation(question: { noteName: string; backendId: string; metered: boolean }): string | null {
 	if (!question.metered) return null;
-	return `This reads the margin notes and added pages of "${question.noteName}" again and sends them to the "${question.backendId}" backend, using your API quota.`;
+	return `This reads your handwriting on "${question.noteName}" again and sends it to the "${question.backendId}" backend, using your API quota.`;
 }
 
 /**
@@ -205,7 +205,7 @@ export function reTranscribeNoteNotice(outcome: ReTranscribeNoteOutcome, noteNam
 		case "pdf-digest":
 			return null;
 		case "pdf-digest-edited":
-			return `You changed "${noteName}" by hand, so a sync leaves it as it is and cannot read its margin notes again. Nothing was changed.`;
+			return `You changed "${noteName}" by hand, so a sync leaves it as it is and cannot read your handwriting on it again. Nothing was changed.`;
 		case "no-transcript-section":
 			return "This note has no transcript section to write into.";
 		case "stopped":

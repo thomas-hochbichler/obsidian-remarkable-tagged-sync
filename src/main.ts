@@ -1194,6 +1194,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			signTable: this.data.signTable,
 			heading: this.data.actionsHeading,
 			tag: this.data.actionsTag,
+			books: this.data.actionsInBooks,
 		};
 	}
 
@@ -1242,7 +1243,7 @@ export default class TaggedSyncPlugin extends Plugin {
 				// one spends nothing, and would otherwise be warned about anyway.
 				metered: backend.metered,
 				timeCaveat: this.reTranscribeTime(unitCount),
-				marginNotes: this.data.marginNotes,
+				pdfs: this.data.marginNotes || this.readsForActions(backend),
 			}),
 			"Re-transcribe",
 		);
@@ -1297,10 +1298,11 @@ export default class TaggedSyncPlugin extends Plugin {
 			// Carries the refreshed block hashes -- without saving, the next sync would read this
 			// re-transcribe as a hand edit and refuse to update every note it touched.
 			this.data.syncIndex = index;
-			// Margin notes live in the digest, which only a sync writes. Saved before it: if it cannot
-			// start, the next one reads them.
-			readDigests = !stopped && this.data.marginNotes && digestRowKeys.length > 0;
-			if (readDigests) this.data.syncIndex = invalidateRows(index, digestRowKeys);
+			// The margin notes and the tasks of a PDF are read by a sync alone. Saved before it: if it
+			// cannot start, the next one reads them.
+			const forActions = this.readsForActions(backend);
+			readDigests = !stopped && (this.data.marginNotes || forActions) && digestRowKeys.length > 0;
+			if (readDigests) this.data.syncIndex = invalidateRows(index, digestRowKeys, forActions);
 			await this.saveData(this.data);
 			if (stopped) {
 				// The notes it did reach keep their fresh transcripts; the rest keep the old ones, and
@@ -1403,18 +1405,25 @@ export default class TaggedSyncPlugin extends Plugin {
 		await this.saveData(this.data);
 	}
 
+	/** Whether a run with this backend reads for Actions: on, let through by the licence, and with a reader that keeps the signs. */
+	private readsForActions(backend: Pick<OcrBackendAdapter, "keepsSigns">): boolean {
+		return this.actionsSettings().on && backend.keepsSigns !== "none";
+	}
+
 	/**
-	 * Makes a PDF's margin notes due to be read again, after asking where that costs money. True when
-	 * a sync should now read them. Saved first: if the sync cannot start, the next one does it.
+	 * Makes the handwriting on a PDF due to be read again, its margin notes and its tasks, after asking
+	 * where that costs money. True when a sync should now read it. Saved first: if the sync cannot start,
+	 * the next one does it.
 	 */
-	private async readDigestAgain(noteName: string, syncKey: string, backend: { id: string; metered: boolean }): Promise<boolean> {
-		if (!this.data.marginNotes) {
+	private async readDigestAgain(noteName: string, syncKey: string, backend: Pick<OcrBackendAdapter, "id" | "metered" | "keepsSigns">): Promise<boolean> {
+		const forActions = this.readsForActions(backend);
+		if (!this.data.marginNotes && !forActions) {
 			this.say(MARGIN_NOTES_OFF_NOTICE);
 			return false;
 		}
 		const question = reReadDigestConfirmation({ noteName, backendId: backend.id, metered: backend.metered });
 		if (question !== null && !(await confirmDialog(this.app, "Re-transcribe this note", question, "Re-transcribe"))) return false;
-		this.data.syncIndex = invalidateRows(this.data.syncIndex, [syncKey]);
+		this.data.syncIndex = invalidateRows(this.data.syncIndex, [syncKey], forActions);
 		await this.saveData(this.data);
 		return true;
 	}

@@ -805,13 +805,18 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 		items.push({
 			name: actionsUnlocked ? "Actions" : "Actions (Pro)",
 			desc: actionsUnlocked
-				? "Lists the tasks you marked on a handwritten page in its note, under the transcript, by the signs in the sign table below."
-				: "Lists the tasks you marked on a handwritten page in its note, under the transcript, by signs you choose.",
+				? "Lists the tasks you marked by hand in the note of a notebook, or of a PDF made to write on, such as a planner or a form. The sign table below says which signs count."
+				: "Lists the tasks you marked by hand in the note of a notebook, or of a PDF made to write on, such as a planner or a form. You choose the signs.",
 			control: { type: "toggle", key: "actions", disabled: !actionsUnlocked },
 		});
 		// Right under the switch, to a free vault too: how far Actions goes with the selected backend.
 		this.shownSignKeeping = this.keepsSigns();
 		items.push({ ...SIGN_KEEPING_NOTICE[this.shownSignKeeping] });
+		items.push({
+			name: actionsUnlocked ? "Actions in books and articles" : "Actions in books and articles (Pro)",
+			desc: "Also takes the signs you write beside the text you read, such as “• check the source”. A margin note without a sign stays a note. A document already synced gives its tasks the next time it changes, or with Re-transcribe this note.",
+			control: { type: "toggle", key: "actionsInBooks", disabled: !actionsUnlocked },
+		});
 		// Under the switch, shut with it. "Automatic" says which order it found, and when the system shows
 		// only its language (ticket 07's build check), that the order is the language's.
 		const system = systemDateOrder(navigator.languages);

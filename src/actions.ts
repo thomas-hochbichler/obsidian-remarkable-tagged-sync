@@ -43,6 +43,8 @@ export interface ActionsSettings {
 	readonly heading: string;
 	/** The tag every task gets besides its own, such as the one a task app looks for (`TaggedSyncData.actionsTag`); null for none. */
 	readonly tag: string | null;
+	/** Whether the signs written in books and articles give tasks too (`TaggedSyncData.actionsInBooks`); a planner's or a form's always do. */
+	readonly books: boolean;
 }
 
 /** What a sign makes of a line: a task still to do, or one already done. */
@@ -319,6 +321,11 @@ const STRUCK = /^~~(?:(?!~~).)+~~$/;
 // the top of the page, where its date may stand.
 const OTHER_SIGNS: readonly string[] = [">", "<", "—"];
 
+/** Whether a line starts with a sign: one of the table's, or another the writer marks lines with. */
+export function startsWithSign(table: readonly SignRow[], line: string): boolean {
+	return signedBy(table, line) !== null || OTHER_SIGNS.includes(FIRST_TOKEN.exec(line)?.[1] ?? "");
+}
+
 /**
  * The items of the pages read for Actions, in page order, by the user's sign table.
  *
@@ -345,8 +352,7 @@ export function actionItems(
 	scenes: readonly { pageLabel: number; scene: RmPage | null }[],
 	every: string | null,
 ): ActionItem[] {
-	// Whether a line starts with a sign: one of the table's, or another the writer marks lines with.
-	const signed = (line: string): boolean => signedBy(table, line) !== null || OTHER_SIGNS.includes(FIRST_TOKEN.exec(line)?.[1] ?? "");
+	const signed = (line: string): boolean => startsWithSign(table, line);
 	const items: ActionItem[] = [];
 	for (const page of pages) {
 		const written = underHeadings(page.text, scenes.filter(({ pageLabel }) => pageLabel === page.pageLabel).flatMap(({ scene }) => printedHeadings(scene)));

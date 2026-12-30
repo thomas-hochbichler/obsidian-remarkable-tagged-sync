@@ -691,7 +691,7 @@
       test: "reading a PDF's margin notes again > for the whole vault > makes the notes it was handed due, and syncs, with no notice about nothing re-transcribed"
     - id: C27.6
       scenario: The whole-vault question, with margin notes on
-      expect: It says margin notes on PDFs are read again too, except in notes edited by hand
+      expect: It says your handwriting on PDFs is read again too, except in notes edited by hand
       layer: vault
       file: src/re-transcribe.test.ts
       test: "reading a PDF's margin notes again > for the whole vault > says so in the question, and names the notes it leaves out"

@@ -149,6 +149,8 @@ export interface TaggedSyncData {
 	actionsHeading: string;
 	/** The tag every task under Actions gets besides its own, `#` and all; null for none. */
 	actionsTag: string | null;
+	/** *Actions in books and articles*: whether a sign in the margin of a page to read gives a task too. */
+	actionsInBooks: boolean;
 	/**
 	 * Whether switching Actions on has asked to read the handwritten pages already synced again. Asked
 	 * once, so a switch turned off and on again, or a restart, asks nothing.
@@ -213,6 +215,7 @@ export const DEFAULT_DATA: TaggedSyncData = {
 	boxSignsAdded: true,
 	actionsHeading: DEFAULT_ACTIONS_HEADING,
 	actionsTag: null,
+	actionsInBooks: false,
 	actionsQuestionAsked: false,
 	licence: NO_LICENCE,
 	readwise: DEFAULT_READWISE_SETTINGS,
@@ -345,6 +348,7 @@ export function migrateSettings(saved: unknown, env: SettingsEnv): TaggedSyncDat
 		boxSignsAdded: true,
 		actionsHeading: actionsHeading(stored?.actionsHeading),
 		actionsTag: typeof stored?.actionsTag === "string" && tagRefusal(stored.actionsTag) === null ? stored.actionsTag : null,
+		actionsInBooks: stored?.actionsInBooks ?? DEFAULT_DATA.actionsInBooks,
 		actionsQuestionAsked: stored?.actionsQuestionAsked ?? DEFAULT_DATA.actionsQuestionAsked,
 		// Spread over the default so a `data.json` written by an older version, or one a user has
 		// edited by hand, is missing fields rather than being rejected.

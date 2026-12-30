@@ -140,6 +140,7 @@ describe("migrateSettings", () => {
 			boxSignsAdded: true,
 			actionsHeading: "Aufgaben",
 			actionsTag: "#todoist",
+			actionsInBooks: true,
 			actionsQuestionAsked: true,
 			licence: { ...NO_LICENCE, key: "k", activationId: "a", validatedAt: "2026-08-01T00:00:00.000Z" },
 			readwise: { push: true, tokenSecret: "readwise-token" },
