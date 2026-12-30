@@ -79,3 +79,7 @@ the person using it lives in [README.md](README.md).
   the block can hold two lines of its own: the line saying since when Actions stopped updating for
   the note, and the line naming the pages read while Actions was off or with an earlier sign table.
   Not *tasks section* or *to-dos*.
+- **Todoist connection** — the Pro link between the tasks under Actions and the user's own Todoist
+  account, in both directions. One pass over it is an **exchange**: it sends what changed in the notes
+  and brings back what changed in Todoist. It never deletes a task in Todoist. Not *Todoist sync* (a
+  *sync* reads the tablet, and an exchange does not) and not *push* (that goes one way).
