@@ -198,7 +198,7 @@ export function pageParts(page: RmPage, framing: OcrFraming, options: RecognizeO
 	if (fields === null || fields.length > MAX_FORM_FIELDS) return inked(page);
 	const printed = printedHeadings(page);
 	// Ticks in a column of boxes are no field to read: `writtenBoxes` gives them to the lines beside them.
-	const marks = boxMarks(page);
+	const marks = boxMarks(page, page.background!);
 	const written = fields.filter(({ scene }) => scene.layers.some((layer) => layer.strokes.some((stroke) => !marks.has(stroke))));
 	return written.flatMap(({ heading, beside, scene }) => inked(scene).map((part, i) => ({ ...part, printed, ...(i === 0 && heading !== null ? { heading, beside } : {}) })));
 }

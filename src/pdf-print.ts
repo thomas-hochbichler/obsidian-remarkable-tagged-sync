@@ -165,12 +165,13 @@ interface TextPiece {
 
 function textPieces(items: readonly unknown[], view: Matrix, nameOf: (font: string) => string): TextPiece[] {
 	return items.flatMap((entry) => {
-		const { str, transform, width, fontName } = entry as { str?: string; transform?: number[]; width?: number; fontName?: string };
-		if (typeof str !== "string" || str.trim() === "" || transform === undefined || transform.length < 6) return [];
+		// An entry without words only marks a part of the page.
+		const { str, transform, width, fontName } = entry as { str?: string; transform: number[]; width: number; fontName: string };
+		if (str === undefined || str.trim() === "") return [];
 		const [a, b, c, d, x, y] = combined(view, transform);
 		// Text that runs up or down the page is no heading.
 		if (Math.abs(b) > 0.01 * Math.hypot(a, b)) return [];
-		return [{ text: closedUp(str), x, y, size: Math.hypot(c, d) || 1, width: width ?? 0, font: nameOf(fontName ?? "") }];
+		return [{ text: closedUp(str), x, y, size: Math.hypot(c, d), width, font: nameOf(fontName) }];
 	});
 }
 

@@ -136,11 +136,9 @@ function markedBox(stroke: RmStroke, boxes: readonly Box[]): Box | undefined {
 	});
 }
 
-/** The strokes that are marks in a printed checkbox: no writing of their own. */
-export function boxMarks(page: RmPage): Set<RmStroke> {
-	const background = page.background;
-	if (background === undefined || background.pattern === true) return new Set();
-	const boxes = checkboxes(background);
+/** The strokes of a form's page that are marks in a checkbox it prints: no writing of their own. */
+export function boxMarks(page: RmPage, form: NonNullable<RmPage["background"]>): Set<RmStroke> {
+	const boxes = checkboxes(form);
 	return new Set(page.layers.flatMap((layer) => layer.strokes).filter((stroke) => stroke.points.length > 0 && markedBox(stroke, boxes) !== undefined));
 }
 

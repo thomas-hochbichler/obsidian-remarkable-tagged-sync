@@ -6,6 +6,7 @@ import type { TemplateShape } from "./page-template";
 const OPS = {
 	save: 10,
 	restore: 11,
+	setLineWidth: 2,
 	transform: 12,
 	endPath: 28,
 	setTextRenderingMode: 38,
@@ -33,9 +34,9 @@ const FONTS: Record<string, string> = { body: "Helvetica", heavy: "Inter-Bold", 
 function page(ops: Op[], items: unknown[] = [], view = { width: 200, height: 300, transform: [1, 0, 0, -1, 0, 300] }): PrintedPdfPage {
 	return {
 		getViewport: () => view,
-		getOperatorList: () => Promise.resolve({ fnArray: ops.map(([name]) => OPS[name]), argsArray: ops.map(([, ...args]) => args) }),
+		getOperatorList: () => Promise.resolve({ fnArray: ops.map(([name]) => OPS[name]), argsArray: ops.map(([, ...args]) => (args.length === 0 ? null : args)) }),
 		getTextContent: () => Promise.resolve({ items }),
-		commonObjs: { has: (id) => id in FONTS, get: (id) => ({ name: FONTS[id] }) },
+		commonObjs: { has: (id) => id in FONTS || id === "nameless", get: (id) => ({ name: FONTS[id] }) },
 	};
 }
 
@@ -54,7 +55,13 @@ describe("readPagePrint", () => {
 				["paintFormXObjectBegin", [1, 0, 0, 1, 50, 50], null],
 				path(...square(0, 0, 10)),
 				["paintFormXObjectEnd"],
+				// One restore too many, a form object that moves nothing, and an empty path, as sloppy PDFs have them.
+				["restore"],
+				["paintFormXObjectBegin", null, null],
+				["setLineWidth", 2],
+				["constructPath", OPS.stroke, [null], null],
 				path(MOVE, 10, 20, LINE, 190, 20),
+				["paintFormXObjectEnd"],
 			]),
 			OPS,
 		);
@@ -107,8 +114,8 @@ describe("readPagePrint", () => {
 	});
 
 	it("leaves out the unseen letter LaTeX ends a heading with, and no letter that is seen", async () => {
-		const white: Op[] = [show("Schedule"), ["setFillRGBColor", "#ffffff"], show("g"), ["setFillRGBColor", "#000000"], show("Planning")];
-		const print = await readPagePrint(page(white, [item("Scheduleg", 20, 200, 10, 45), item("Planning", 120, 200, 10, 40), item("g", 20, 150, 10, 5)]), OPS);
+		const white: Op[] = [["setFillRGBColor", "#ffffff"], show("g"), ["setFillRGBColor", "#000000"], ["showText", [..."Schedule"].flatMap((unicode) => [{ unicode }, -20, null])], ["setFillRGBColor", "#ffffff"], show("g"), ["setFillRGBColor", "#000000"], show("Planning")];
+		const print = await readPagePrint(page(white, [{ type: "beginMarkedContent" }, item("Scheduleg", 20, 200, 10, 45), item("Planning", 120, 200, 10, 40, "nameless"), item("g", 20, 150, 10, 5)]), OPS);
 		expect(textsOf(print.shapes)).toEqual(["Schedule", "Planning"]);
 	});
 
@@ -138,6 +145,7 @@ describe("readPagePrint", () => {
 			expect(textsOf(print.shapes)).toEqual(["Tasks"]);
 			expect(print.unread).toBeInstanceOf(Error);
 		}
+		expect(await readPagePrint({ ...page([show("x")]), getTextContent: async () => null }, OPS)).toMatchObject({ shapes: [], picture: false });
 		await expect(readPagePrint({ ...page([]), getViewport: undefined }, OPS)).rejects.toThrow("viewport");
 	});
 });
