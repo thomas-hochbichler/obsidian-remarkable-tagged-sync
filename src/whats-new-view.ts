@@ -36,9 +36,11 @@ const BOXES_INTRO =
 const PDF_TITLE = "New: tasks from PDFs";
 const PDF_INTRO =
 	"A PDF made to write on, such as a planner or a form, gives its tasks too: from your signs, and from the checkboxes it prints. For books and articles, switch on Actions in books and articles in the settings. Then a sign in the margin makes a task, and a margin note without a sign stays a note.";
+const PDF_TRANSCRIPT = "With Your notes on PDFs on, a planner or a form now gets a transcript instead of a digest, also without Pro.";
 const CHANGE_TITLE = "New: change a task in the note";
 const CHANGE_INTRO =
 	"You can reword and reschedule a task under Actions now, and the note keeps updating. Your words stay until you change the line on the tablet, and your due date until the page names another day.";
+const DEADLINE_INTRO = 'Write "Deadline 30/12" above your tasks, and every task on the page without a date of its own is due that day.';
 const ACTIONS_HERE_TITLE = "Will Actions work here?";
 const BACKGROUND_TITLE = "New: your template in the PDF ";
 const BACKGROUND_INTRO =
@@ -67,10 +69,9 @@ const SIGNS: readonly [sign: string, meaning: string, tag?: string][] = [
 ];
 
 const FIXED: readonly string[] = [
-	"A sync no longer waits for ever when reMarkable's cloud does not answer.",
-	"Turning the plugin off, or updating it, now ends a running sync.",
-	"A dropped connection no longer loses a document or a picture.",
-	"Qwen3-VL-8B rarely reads a small a as an @ now.",
+	"A page keeps the text below a small heading of its own when another page changes. If text is missing in a note, open it and run Re-transcribe this note.",
+	'"Deadline 30.12." at the top of a page is no longer taken for the day the page was written.',
+	"When Qwen3-VL-8B reads an @ at the start of a line, it now reads that line a second time.",
 ];
 
 const EARLIER: readonly [title: string, text: string][] = [
@@ -212,9 +213,11 @@ export class WhatsNewView extends ReleaseView {
 
 		page.createEl("h2", { text: PDF_TITLE });
 		page.createEl("p", { text: PDF_INTRO });
+		page.createEl("p", { text: PDF_TRANSCRIPT });
 
 		page.createEl("h2", { text: CHANGE_TITLE });
 		page.createEl("p", { text: CHANGE_INTRO });
+		page.createEl("p", { text: DEADLINE_INTRO });
 
 		page.createEl("h2", { text: ACTIONS_HERE_TITLE });
 		this.worksHereEl = page.createDiv();
@@ -226,7 +229,7 @@ export class WhatsNewView extends ReleaseView {
 		this.backgroundButtonEl = backgroundBar.createDiv();
 		this.button(backgroundBar, "Read about templates", () => window.open(BACKGROUND_GUIDE_URL));
 
-		page.createEl("h2", { text: "Fixed in 1.13" });
+		page.createEl("h2", { text: "Fixed in 1.14" });
 		const fixed = page.createEl("ul");
 		for (const text of FIXED) fixed.createEl("li", { text });
 
