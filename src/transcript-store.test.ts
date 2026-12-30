@@ -43,6 +43,12 @@ describe("transcriptSections", () => {
 		expect(transcriptSections(body).get(3)).toBe("third page");
 	});
 
+	it("keeps a page whole that has headings of its own", () => {
+		const body = region(`${heading(1)}\n\nfirst page\n### Budget\n\n1200 Euro`, `${heading(2)}\n\nsecond page`);
+		expect(transcriptSections(body).get(1)).toBe("first page\n### Budget\n\n1200 Euro");
+		expect(transcriptSections(body).get(2)).toBe("second page");
+	});
+
 	it("finds nothing in a region that was written without page headings", () => {
 		expect(transcriptSections("a flat unlabelled transcript")).toEqual(new Map());
 	});
