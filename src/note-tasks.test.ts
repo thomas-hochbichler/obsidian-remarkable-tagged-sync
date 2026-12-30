@@ -107,6 +107,16 @@ describe("noteTasks", () => {
 		expect(close.tasks.map((task) => task.page)).toEqual([c, b]);
 		expect(close.missing).toEqual([a]);
 	});
+
+	// Sync Todoist 1.2.0 writes the due date in a comment of its own, behind the one with the id.
+	it("does not take a comment holding a due date for an id: two tasks due the same day have the same one", () => {
+		const due = ' <!-- todoist-due:{"date":"2027-01-08","isRecurring":false} -->';
+		const [first, second] = [`${a} <!-- todoist-id:6jH2 -->${due}`, `${b} <!-- todoist-id:6jH3 -->${due}`];
+		const read = noteTasks(block(second.replace("call Ben", "ask him about the roof")), same(first, second));
+
+		expect(read.tasks.map((task) => task.page)).toEqual([second]);
+		expect(read.missing).toEqual([first]);
+	});
 });
 
 describe("withChanges", () => {

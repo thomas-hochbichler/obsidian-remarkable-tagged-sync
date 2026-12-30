@@ -2173,3 +2173,10 @@
       layer: unit
       file: src/note-tasks.test.ts
       test: "relinked and replaceTasks > puts the tasks back in their places among the block's other lines"
+
+    - id: L13.31
+      scenario: "Two tasks due the same day carry Sync Todoist's id and its comment with the due date; one is deleted, the other reworded"
+      expect: "The one left is known by its id, and the deleted one counts as missing"
+      layer: unit
+      file: src/note-tasks.test.ts
+      test: "noteTasks > does not take a comment holding a due date for an id: two tasks due the same day have the same one"

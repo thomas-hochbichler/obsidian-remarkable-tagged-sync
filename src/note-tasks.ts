@@ -180,8 +180,9 @@ export function noteTasks(content: string, written: WrittenTasks): NoteTasks {
 	};
 }
 
-// What another plugin may know a task by: a comment, Tasks' id, a block id.
-const IDS = /%%.*?%%|<!--.*?-->|🆔 ?\S+|\^[\w-]+$/gu;
+// What another plugin may know a task by: a comment, Tasks' id, a block id. Not the comment Sync Todoist
+// (1.2.0) keeps a due date in: every task due that day has the same one.
+const IDS = /%%.*?%%|<!--(?!\s*todoist-due:).*?-->|🆔 ?\S+|\^[\w-]+$/gu;
 const idsOf = (line: string): string[] => line.match(IDS) ?? [];
 
 /**
