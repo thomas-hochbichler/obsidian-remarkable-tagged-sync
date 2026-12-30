@@ -12,6 +12,8 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+## [1.13.2] - 2026-12-30
+
 ### Fixed
 
 - **A page with a drawing and no words no longer gives you tasks you never wrote (Pro).** With Actions on,
