@@ -90,6 +90,8 @@ export interface TodoistHost {
 	ask(title: string, body: string, confirm: string, cancel: string): Promise<boolean>;
 }
 
+type TodoistChoice = Partial<Pick<TodoistSettings, "on" | "tag">>;
+
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 /** The question before tasks that are in the notes already go to Todoist. */
@@ -107,6 +109,7 @@ export class TodoistConnection {
 	onExchanged: (() => void) | null = null;
 	private running: Promise<void> | null = null;
 	private asking = false;
+	private changes: Promise<void> = Promise.resolve();
 	private lastRun = Number.NEGATIVE_INFINITY;
 	private soonTimer: number | null = null;
 	private interval: number | null = null;
@@ -206,15 +209,23 @@ export class TodoistConnection {
 	/**
 	 * Takes the switch or the filter as the user set it, and starts an exchange. When that would send tasks
 	 * that are in the notes already, it asks first, and stores nothing before the answer: until then an
-	 * exchange must not know the new setting.
+	 * exchange must not know the new setting. One change after the other: a click on the switch also leaves the
+	 * filter's field, and neither may be lost.
 	 */
-	async change(next: Partial<Pick<TodoistSettings, "on" | "tag">>): Promise<void> {
-		if (this.asking) return;
+	change(next: TodoistChoice): Promise<void> {
+		const turn = this.changes.then(() => this.take(next));
+		this.changes = turn.catch(() => undefined);
+		return turn;
+	}
+
+	private async take(next: TodoistChoice): Promise<void> {
+		const { data, vault } = this.host;
+		const { on, tag } = { ...data.todoist, ...next };
+		// Such as a second click while the first one's question was open.
+		if (on === data.todoist.on && tag === data.todoist.tag) return;
 		this.asking = true;
 		try {
 			await this.settled();
-			const { data, vault } = this.host;
-			const { on, tag } = { ...data.todoist, ...next };
 			if (on && todoistAllowed(this.host.entitlement())) {
 				const input = { state: data.todoistTasks, rows: Object.values(data.syncIndex.rows), vault, tag };
 				const found = await newTasks(input);
@@ -248,7 +259,7 @@ export class TodoistConnection {
 	async startOver(): Promise<void> {
 		await this.settled();
 		this.host.data.todoistTasks = { notes: {} };
-		this.host.data.todoist = { ...this.host.data.todoist, project: null };
+		this.host.data.todoist = { ...this.host.data.todoist, on: false, project: null };
 		this.lastCheck = null;
 		await this.change({ on: true });
 	}

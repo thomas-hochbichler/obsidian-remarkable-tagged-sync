@@ -586,6 +586,13 @@
       file: src/vault-stores.test.ts
       test: "the vault an exchange with Todoist works on > writes nothing once the plugin is turned off"
 
+    - id: O5.22
+      scenario: The filter is typed and the switch pressed right after, while the filter is still being stored
+      expect: Both hold, and the question counts only the tasks with the tag
+      layer: engine
+      file: src/todoist-connection.test.ts
+      test: "the question before tasks go > loses no change made while another is being stored, and counts for the question with both"
+
 - feature: O6
   name: The Todoist page in the settings
   code: src/settings-tab.ts

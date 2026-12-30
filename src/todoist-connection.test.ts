@@ -327,15 +327,28 @@ describe("the question before tasks go", () => {
 		host.ask = ask;
 		const first = plugin.todoist.change({ on: true });
 		await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-		await plugin.todoist.change({ on: true });
+		const second = plugin.todoist.change({ on: true });
 		await plugin.syncNow();
 		expect(ask).toHaveBeenCalledTimes(1);
 		expect([plugin.data.todoist.on, todoist.tokens]).toEqual([false, []]);
 
 		answer(false);
-		await first;
+		await Promise.all([first, second]);
+		expect(ask).toHaveBeenCalledTimes(1);
 		expect(plugin.data.todoist.on).toBe(true);
 		expect(todoist.added).toEqual([]);
+	});
+
+	it("loses no change made while another is being stored, and counts for the question with both", async () => {
+		const plugin = await pluginWith({ on: false });
+		const ask = vi.fn(async (_title: string, _text: string) => true);
+		(plugin.todoist as unknown as { host: { ask: unknown } }).host.ask = ask;
+
+		// Leaving the filter's field by a click on the switch.
+		await Promise.all([plugin.todoist.change({ tag: "#work" }), plugin.todoist.change({ on: true })]);
+		expect(plugin.data.todoist).toMatchObject({ on: true, tag: "#work" });
+		expect(ask.mock.calls.map(([, text]) => text)).toEqual([expect.stringContaining("1 open task with #work")]);
+		expect(todoist.added).toEqual(["call Ben"]);
 	});
 
 	it("asks when a wider filter would send tasks, and not when a narrower one sends none", async () => {
