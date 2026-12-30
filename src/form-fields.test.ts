@@ -93,6 +93,14 @@ describe("formFields", () => {
 	});
 
 	// The transcript does not say where a field ends, so what follows one would read as part of it.
+	it("ends a column at the next heading beside it when the printed line stands behind that one", () => {
+		const shapes = [heading("Priorities", -480, 100), heading("Schedule", -100, 100), printed([300, 60], [300, 900])];
+		expect(read(pageWith(shapes, [word("task", -470, 250), word("hour", -90, 250)]))).toEqual([
+			["Priorities", ["task"]],
+			["Schedule", ["hour"]],
+		]);
+	});
+
 	it("puts writing under no heading before the first field that names a task, and after a day to fill in", () => {
 		const shapes = [heading("Deadline", 100, 60), heading("Doing", 100, 200)];
 		expect(read(pageWith(shapes, [word("loose", -400, 400), word("doing", 120, 400), word("day", 220, 60)]))).toEqual([
@@ -151,6 +159,11 @@ describe("headingTag", () => {
 
 	it("gives none for a day or a time to fill in, a letter, digits alone, or a sentence to the writer", () => {
 		expect(["Date", "DATE", "Deadline", "Day:", "TIME", "Datum", "2027", "—", "M", "Write down what went well this week"].map(headingTag)).toEqual(Array(10).fill(null));
+	});
+
+	it("gives none for a month or a date, nor for a title that fits anything", () => {
+		expect(["JANUARY", "Januar 2027", "Monday, 4 January", "février", "Notes", "NOTIZEN:", "Notes / Goals", "To-do", "TASKS", "Aufgaben", "WHEN"].map(headingTag)).toEqual(Array(11).fill(null));
+		expect(["Monday", "Notes for Ben", "To do this week", "March plans"].map(headingTag)).toEqual(["#monday", "#notes-for-ben", "#to-do-this-week", "#march-plans"]);
 	});
 });
 

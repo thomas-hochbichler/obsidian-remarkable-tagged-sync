@@ -26,9 +26,10 @@ import {
 } from "./llm-transcript";
 import { actionsOn, addedSigns, DEFAULT_SIGN_TABLE, type SignRow } from "./actions";
 import type { Entitlement } from "./licence-state";
-import { NOTE_PADDING_PX } from "./ocr-backend";
+import { NOTE_PADDING_PX, ocrImage } from "./ocr-backend";
 import type { RmPage, RmStroke } from "./rm-parser";
-import { inkBounds } from "./page-rasterizer";
+import { inkBounds, rasterizePdfInk } from "./page-rasterizer";
+import { encodeGrayscalePng } from "./png-encoder";
 import { layoutText } from "./text-layout";
 
 function pageWithText(text: string | null): RmPage {
@@ -409,6 +410,29 @@ describe("pageParts", () => {
 		const above = pageOf(stroke([-500, 20], [-300, 20]), ...FIELDS_PAGE.layers[0].strokes);
 		expect(headingsOf(pageParts({ ...above, background: FIELDS_PAGE.background }, "page", ACTIONS))).toEqual([undefined, "Urgent", "Later"]);
 		for (const parts of [pageParts(FIELDS_PAGE, "page"), pageParts(FIELDS_PAGE, "added-page", ACTIONS), pageParts(FIELDS_PAGE, "note", ACTIONS), pageParts(WRITTEN, "page", ACTIONS)]) expect(headingsOf(parts)).toEqual([undefined]);
+	});
+
+	it("reads no field that holds only ticks, and gives them to the lines beside their boxes", () => {
+		const text = (words: string, x: number) => ({ kind: "text" as const, text: words, x, y: 540, size: 24, bold: true });
+		const written = pageOf(stroke([-540, 580], [-440, 600], [-300, 620]), stroke([-596, 584], [-580, 600], [-564, 616]));
+		const page: RmPage = { ...written, background: { ...FORM, shapes: [...FORM.shapes, text("Done", -640), text("Task", -500)] } };
+		expect(pageParts(page, "page", ACTIONS)).toMatchObject([{ heading: "Task", boxes: [true] }]);
+	});
+
+	it("does not show a reader the print of a PDF, and still finds its headings and boxes", () => {
+		const pdf: RmPage = { ...FORM_PAGE, background: { ...FORM, unshown: true } };
+		expect(transcriptionPrompt("page", ACTIONS, pdf)).toBe(ACTIONS_TRANSCRIPTION_PROMPT);
+		expect(ocrImage(pdf, "page", ACTIONS)).toEqual(ocrImage({ ...pdf, background: { ...FORM, unshown: true, shapes: [] } }, "page", ACTIONS));
+		expect(ocrImage(pdf, "page", ACTIONS)).toEqual(encodeGrayscalePng(rasterizePdfInk(WRITTEN)));
+		expect(pageParts(pdf, "page", ACTIONS)).toMatchObject([{ boxes: [false] }]);
+	});
+
+	it("reads a form of a PDF field by field and larger without Actions too, with the plain prompt", () => {
+		const pdf: RmPage = { ...FIELDS_PAGE, background: { ...FIELDS_PAGE.background!, unshown: true } };
+		expect(headingsOf(pageParts(pdf, "page"))).toEqual(["Urgent", "Later"]);
+		expect(ocrImage(pdf, "page")).toEqual(encodeGrayscalePng(rasterizePdfInk(pdf)));
+		expect(transcriptionPrompt("page", {}, pdf)).toBe(transcriptionPrompt("page"));
+		expect(headingsOf(pageParts(pdf, "note"))).toEqual([undefined]);
 	});
 
 	it("reads a form whole with typed text on it, or with more fields than it may cost images", () => {

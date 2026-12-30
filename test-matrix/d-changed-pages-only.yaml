@@ -151,6 +151,13 @@
       file: src/transcript-store.test.ts
       test: "transcriptFingerprint > is stable across runs for an unchanged backend"
 
+    - id: D21.19
+      scenario: A stored page has a third-level heading the writer wrote on it
+      expect: The page is read back whole. It was cut at that heading, and the rest left the note at the next change of another page
+      layer: unit
+      file: src/transcript-store.test.ts
+      test: "transcriptSections > keeps a page whole that has headings of its own"
+
 - feature: D22
   name: Only the changed pages of a changed notebook are transcribed
   code: src/sync-engine.ts

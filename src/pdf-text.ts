@@ -12,6 +12,7 @@ import * as obsidian from "obsidian";
 // function that produces one, and re-exported here so a consumer of the text layer needs only this
 // module. Type-only, so nothing of the renderer (or pdf-lib) is pulled in at runtime.
 import type { PdfRect } from "./pdf-renderer";
+import { type PagePrint, type PdfOps, type PrintedPdfPage, readPagePrint } from "./pdf-print";
 
 export type { PdfRect };
 
@@ -94,6 +95,8 @@ export interface PdfTextDocument {
 	page(pageIndex: number): Promise<PdfPageText | null>;
 	/** Empty is a valid answer: plenty of PDFs have neither an outline nor recognizably larger headings. */
 	headings(): Promise<PdfHeading[]>;
+	/** What the page prints, its lines and boxes too. Null when pdf.js cannot read the page. */
+	print(pageIndex: number): Promise<PagePrint | null>;
 }
 
 /** One `getTextContent()` item reduced to what line building needs: its box in PDF points (pdf.js puts the text origin in `transform[4]`/`transform[5]`). */
@@ -659,6 +662,13 @@ function bodyTextSize(lines: PdfTextLine[]): number | null {
 }
 
 /**
+ * The line height assumed for a page with no text layer, in PDF points. It is the tolerance unit for
+ * both the clustering and the anchor cascade, so there has to be one: 13.5 pt is the body spacing
+ * measured on the fixture document and a typical value for 9-11 pt prose.
+ */
+export const FALLBACK_LINE_HEIGHT_PT = 13.5;
+
+/**
  * The page's usual baseline-to-baseline distance within a paragraph. Null when the page has no two
  * lines of body text to measure.
  *
@@ -859,7 +869,7 @@ interface PdfJsTextContent {
 	items?: unknown[];
 }
 
-interface PdfJsPage {
+interface PdfJsPage extends Omit<PrintedPdfPage, "getTextContent"> {
 	getTextContent(options?: { includeChars?: boolean }): Promise<PdfJsTextContent | null>;
 	/** The MediaBox, `[x0, y0, x1, y1]`. */
 	view?: unknown;
@@ -882,6 +892,7 @@ interface PdfJsDocument {
 
 interface PdfJsLib {
 	getDocument(params: { data: Uint8Array }): { promise: Promise<PdfJsDocument> };
+	OPS?: PdfOps;
 }
 
 /**
@@ -907,14 +918,14 @@ export async function loadPdfText(bytes: Uint8Array, loadPdfJsFn: () => Promise<
 		// A copy, because pdf.js transfers the buffer it is handed to its worker and leaves the
 		// caller with a detached one -- and these same bytes are still needed for the composited PDF.
 		const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
-		return createTextDocument(doc);
+		return createTextDocument(doc, pdfjs.OPS);
 	} catch (error) {
 		console.warn("Tagged Sync: couldn't read the PDF's text layer, the digest falls back to the highlight text alone", error);
 		return null;
 	}
 }
 
-function createTextDocument(doc: PdfJsDocument): PdfTextDocument {
+function createTextDocument(doc: PdfJsDocument, ops: PdfOps | undefined): PdfTextDocument {
 	const pageCount = typeof doc.numPages === "number" ? doc.numPages : 0;
 	// Both the digest and the font-size heading fallback walk the same pages, and text extraction is
 	// the expensive part of either -- so a page is read once per document, never per question.
@@ -948,6 +959,16 @@ function createTextDocument(doc: PdfJsDocument): PdfTextDocument {
 		headings() {
 			headings ??= readHeadings(doc, textDocument);
 			return headings;
+		},
+		async print(pageIndex) {
+			try {
+				const print = await readPagePrint(await doc.getPage(pageIndex + 1), ops);
+				if (print.unread !== undefined) console.warn(`Tagged Sync: couldn't read the printed lines and boxes of PDF page ${pageIndex + 1}`, print.unread);
+				return print;
+			} catch (error) {
+				console.warn(`Tagged Sync: couldn't read what PDF page ${pageIndex + 1} prints`, error);
+				return null;
+			}
 		},
 	};
 	return textDocument;

@@ -739,7 +739,7 @@ describe("what a finished one-note run leaves behind", () => {
 
 		expect(saveData).not.toHaveBeenCalled();
 		expect(engine.syncs).toBe(0);
-		expect(takeNotices()).toEqual(['You changed "n0" by hand, so a sync leaves it as it is and cannot read its margin notes again. Nothing was changed.']);
+		expect(takeNotices()).toEqual(['You changed "n0" by hand, so a sync leaves it as it is and cannot read your handwriting on it again. Nothing was changed.']);
 	});
 
 	it("says a note it could not read again was left as it was, and saves nothing", async () => {
@@ -811,7 +811,7 @@ describe("reading a PDF's margin notes again", () => {
 		const running = reTranscribeNote(plugin, file);
 		await settle();
 		const asked = dialog();
-		expect(asked.body).toContain('This reads the margin notes and added pages of "n0" again and sends them to the "test-paid" backend, using your API quota.');
+		expect(asked.body).toContain('This reads your handwriting on "n0" again and sends it to the "test-paid" backend, using your API quota.');
 		asked.cancel.click();
 		await running;
 
@@ -843,6 +843,21 @@ describe("reading a PDF's margin notes again", () => {
 		expect(takeNotices()).toEqual(['"Your notes on PDFs" is off, so there are no margin notes to read again. Nothing was changed.']);
 	});
 
+	// The tasks of a PDF are read by the sync too, whether or not the note has a digest.
+	it("reads the tasks again with Actions on and Your notes on PDFs off, every page anew", async () => {
+		const plugin = await withDigest({ ocrBackend: "test-free", marginNotes: false, marginNotesSynced: false, actions: true });
+		(plugin as unknown as { entitlement(): unknown }).entitlement = () => ({ tier: "pro", since: "2026-12-01T00:00:00.000Z", stale: false });
+		const rows = rowsOf(plugin) as Record<string, { renderVersion?: number; pagePrompts?: unknown }>;
+		rows.mine.pagePrompts = { p0: "prompt" };
+		rows.sibling.pagePrompts = { p0: "prompt" };
+
+		await reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
+
+		expect(engine.syncs).toBe(1);
+		const after = rowsOf(plugin) as typeof rows;
+		expect([after.mine, after.sibling].map((row) => [row.renderVersion, row.pagePrompts])).toEqual([[undefined, undefined], [33, { p0: "prompt" }]]);
+	});
+
 	describe("for the whole vault", () => {
 		const runAll = async (plugin: Plugin) => {
 			const running = (plugin as unknown as { reTranscribeAll(): Promise<void> }).reTranscribeAll();
@@ -869,7 +884,7 @@ describe("reading a PDF's margin notes again", () => {
 			const running = (plugin as unknown as { reTranscribeAll(): Promise<void> }).reTranscribeAll();
 			await settle();
 			const asked = dialog();
-			expect(asked.body).toContain("Margin notes on PDFs are read again too, except in notes you edited by hand.");
+			expect(asked.body).toContain("Your handwriting on PDFs is read again too, except in notes you edited by hand.");
 			asked.cancel.click();
 			await running;
 		});
@@ -881,7 +896,7 @@ describe("reading a PDF's margin notes again", () => {
 			const running = (plugin as unknown as { reTranscribeAll(): Promise<void> }).reTranscribeAll();
 			await settle();
 			const asked = dialog();
-			expect(asked.body).not.toContain("Margin notes on PDFs");
+			expect(asked.body).not.toContain("handwriting on PDFs");
 			asked.confirm.click();
 			await running;
 
@@ -1103,8 +1118,8 @@ const askActionsReRead = (plugin: Plugin): Promise<void> => (plugin as unknown a
 describe("what both re-transcribe commands write the Actions block with", () => {
 	it("hands both commands the Actions settings and the clock a sync gets", async () => {
 		const table = [{ sign: "!", kind: "open", tag: "#wichtig" }];
-		const plugin = await pluginWith({ actions: true, signTable: table, actionsHeading: "Aufgaben", actionsTag: "#todoist", dateOrder: "month-first" });
-		const expected = { on: false, dateOrder: "month-first", signTable: table, heading: "Aufgaben", tag: "#todoist" };
+		const plugin = await pluginWith({ actions: true, signTable: table, actionsHeading: "Aufgaben", actionsTag: "#todoist", actionsInBooks: true, dateOrder: "month-first" });
+		const expected = { on: false, dateOrder: "month-first", signTable: table, heading: "Aufgaben", tag: "#todoist", books: true };
 
 		await reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
 		const done = (plugin as unknown as { reTranscribeAll(): Promise<void> }).reTranscribeAll();

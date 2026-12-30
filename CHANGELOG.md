@@ -28,6 +28,15 @@ workflow publishes the section as the GitHub release body. See
   "Deadline" field counts too. The page is read field by field, so it takes longer, and a cloud backend gets
   one request for each field you wrote in. See
   [Template headings as tags](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#template-headings-as-tags).
+- **Actions on PDFs (Pro).** A PDF made to write on, such as a planner or a form, gives its tasks too: from
+  your signs, and from the checkboxes it prints. The printed heading above a task becomes its tag. For books
+  and articles there is a new option, *Actions in books and articles*, off by default: with it, a sign in the
+  margin makes a task, and a margin note without a sign stays a note. A margin note that is only a task
+  stands under Actions and no longer in the digest too; Zotero and Readwise get every note as before. It works with *Your notes on PDFs* off too, and only pages you changed are read. With
+  a cloud backend, the handwriting on those pages goes to your provider, without what the PDF prints. A PDF
+  already in your vault gives its tasks the next time it changes, or when you run *Re-transcribe this note*
+  in its note. See
+  [Actions on PDFs](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#actions-on-pdfs).
 - **A tag for every task (Pro).** Write one in the new field *Tag for every task*, such as `#task` if that is
   your global filter in Tasks, and every task under Actions gets it. A note takes it the next time its
   notebook changes.
@@ -49,12 +58,22 @@ workflow publishes the section as the GitHub release body. See
 
 ### Changed
 
+- **A planner or a form in PDF form gets a transcript instead of a digest.** With *Your notes on PDFs* on, your
+  lines on such a page stand in the note as you wrote them, below the headings the page prints, as in a notebook. Before,
+  each line was a note of its own. Highlights and underlined words still go into the digest, and books
+  and articles stay as they are. Zotero and Readwise get one note for each such page, in place of the single ones. Slides
+  and short handouts often count as pages to write on too. A planner already in your vault changes at its
+  next change on the tablet; a link to one of its single handwritten notes then points at nothing. See
+  [Planners and forms](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#planners-and-forms).
 - **The sign table starts with an empty and a ticked box too**, as an open and a done task. If you never
   changed the table, the two rows are added once. A table of your own stays as it is; add the boxes from
   the list under a sign's field.
 
 ### Fixed
 
+- **A page keeps the text below a small heading of its own.** When you changed one page of a notebook, the
+  other pages kept their text only up to the first third-level heading (`###`) on them, and the rest left
+  the note. If text is missing in a note, open it and run *Re-transcribe this note*.
 - **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
   a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
   first saw the page.

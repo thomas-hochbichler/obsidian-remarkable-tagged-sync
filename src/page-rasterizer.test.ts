@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { pageOf, stroke as inkStroke } from "../tests/support/crossed-dot-page";
 import { FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-page";
-import { inkBounds, type RasterImage, rasterizePage } from "./page-rasterizer";
+import { inkBounds, type RasterImage, rasterizePdfInk, rasterizePage } from "./page-rasterizer";
 import type { TemplateShape } from "./page-template";
 import { parseRmV6, type RmPage } from "./rm-parser";
 
@@ -387,6 +388,18 @@ describe("inkBounds", () => {
 		// Taller than it is wide, and deliberately: a page scrolls down and never sideways, so the
 		// height carries `pdf-renderer`'s own ceiling for a self-sized sheet.
 		expect(bounds.height).toBeLessThanOrEqual(20_000);
+	});
+
+	it("shows the ink of a PDF's form larger and with quiet space around it, a large page less so, and none as an empty page", () => {
+		const ink = (width: number, height: number) => pageOf(inkStroke([100, 100], [100 + width, 100 + height]));
+		const [small, tight] = [rasterizePdfInk(ink(400, 100)), rasterizePage(ink(400, 100))];
+		expect(small.width - 200).toBeCloseTo(tight.width * 1.5, -1);
+		expect(small.height - 200).toBeCloseTo(tight.height * 1.5, -1);
+		// As many pixels as the largest page measured, and never smaller than drawn.
+		const large = rasterizePdfInk(ink(1400, 1200));
+		expect((large.width - 200) * (large.height - 200)).toBeCloseTo(2_000_000, -4);
+		expect(rasterizePdfInk(ink(1500, 1900)).width).toBe(rasterizePage(ink(1500, 1900)).width + 200);
+		expect(rasterizePdfInk(pageOf()).pixels.every((pixel) => pixel === 255)).toBe(true);
 	});
 
 	it("gives a single point a bitmap of at least one pixel, not of none", () => {

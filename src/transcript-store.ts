@@ -34,6 +34,8 @@ export interface StoredPage {
 	 * whether the digest still covers the same pages is not something this lookup can see.
 	 */
 	quotes: number;
+	/** A page of a PDF that was read and has no words, such as a drawing: no text to look for in the note, and no reason to read it again. */
+	blank?: true;
 }
 
 /** What one unit's note was written from, as far as the store is concerned. */
@@ -98,7 +100,8 @@ export function transcriptSections(body: string): Map<number, string> {
 	}
 
 	const sections = new Map<number, string>();
-	for (const chunk of region.split(/\n(?=### )/)) {
+	// Only at a page's own heading: any other `###` is a heading the writer wrote on the page.
+	for (const chunk of region.split(/\n(?=### \[\[[^\]\n]*\|Page \d+\]\]\n)/)) {
 		const match = chunk.match(/^### \[\[[^\]\n]*\|Page (\d+)\]\]\n\n([\s\S]*)$/);
 		if (match === null) continue;
 		sections.set(Number(match[1]), match[2].trimEnd());

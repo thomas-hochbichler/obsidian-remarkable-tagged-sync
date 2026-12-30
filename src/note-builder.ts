@@ -149,7 +149,7 @@ const ACTIONS_CALLOUT_LINE = "Under Actions you can tick, reword and reschedule 
 const ACTIONS_CALLOUT_LINES: readonly string[] = [ACTIONS_CALLOUT_LINE, "Ticking a task under Actions is safe. Any other edit stops updates."].map((line) => `> ${line}`);
 // `[!warning]` rather than the `[!quote]` the highlights use: same callout vocabulary, and the one
 // place in the transcript where the note is reporting a problem rather than content.
-const FAILED_PAGE_CALLOUT = "> [!warning] Could not read this page";
+export const FAILED_PAGE_CALLOUT ="> [!warning] Could not read this page";
 // The embed the managed block was written with, for a caller that has the note but not the sync's
 // attachment path (see `reTranscribeAll`). Matches the `![[...]]` line `buildManagedBlock` writes.
 const EMBED_RE = /!\[\[([^\]\n]+)\]\]/;

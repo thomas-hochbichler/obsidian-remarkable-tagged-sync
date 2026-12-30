@@ -59,8 +59,8 @@ common signs plus the table's own, so the signs stay in the transcript in a fixe
 place of the list marker). The prompt names the common signs even when they mean nothing: cut to the
 table's signs, it lost signs in the measurement. While it is off,
 pages are read with today's prompt word for word, so nobody's transcripts change unless they ask
-for the feature. Pages added to a PDF and margin notes never get the extended prompt. Free users
-see the table locked, with a sentence on what it does in Pro.
+for the feature. The digest of a PDF never gets the extended prompt: the tasks on its pages are read
+in a pass of their own ("PDFs, books and articles" below). Free users see the table locked, with a sentence on what it does in Pro.
 
 ### What the page's template prints
 
@@ -90,9 +90,60 @@ template is. No keyword and no rule stands for a single template.
   no tag. Nor does a heading the writer wrote: it is no part of the form.
 - The field printed for the page's date or deadline is where that day is read first, and only its numbers
   count there, whatever mark was read between them.
-- Apple Vision, pages read without Actions, margin notes and pages added to a PDF get no template.
+- Apple Vision, notebook pages read without Actions, margin notes and pages added to a PDF get no template.
   The synced PDF shows it only with *Notebook background* (Pro) on, a switch of its own that is off at
   first and works without Actions too.
+
+### PDFs, books and articles
+
+A page to write on gets a transcript, as a notebook's page does, and a page to read keeps its digest. Actions
+adds a block below them, also when *Your notes on PDFs* is off.
+
+- **The transcript of a page to write on is not a part of Actions**: it comes with *Your notes on PDFs*, with
+  Actions off and in the free version too. A digest anchors a note to the text it was written beside, and
+  such a page prints none, so it tore the page into single notes. The page is read once, for the transcript
+  and the tasks. The highlighter's marks and underlined words on it stay in the digest.
+- What tells the pages apart is the rule below, and no language model: a model is shown the ink alone and
+  not the print, it costs a request, and it could change its mind from one sync to the next.
+- **Zotero and Readwise get one note for each page to write on**, with the transcript's words, as for a page
+  added on the tablet. The single notes they had are replaced by it. An unread page is handed on as
+  unread, so nothing is taken away for it.
+- A page to write on that cannot be read keeps the text the note has. A note whose handwriting still stands in the
+  digest stays as it is until its pages can be read.
+- **A margin note of a page to read that is a task stands under Actions alone.** The digest holds what the reader marked
+  and thought; a task there would be the same line twice, in two readings, one of which no tick reaches. A
+  notebook's transcript keeps its lines, as it is the whole page. So does a page added on the tablet.
+- The digest and Actions are read separately, so a note is matched to the tasks of its page by its words:
+  at most a third of the letters apart, no number the task lacks, and no words where the task has none.
+  One note may be several tasks, and up to three notes below each other the rows of one. Each task goes
+  to the closest. In every doubt the note stays: a line shown twice is a flaw, a thought gone is a loss.
+- What the block holds decides, by the words the page gave: ticked and reworded tasks keep their note away,
+  a deleted one lets it back at the next write. Zotero and Readwise get every note, as they have no Actions.
+
+- **A page to write on** -- a planner, a form, a lined page -- is read like a page of a notebook. All its
+  handwriting counts, its printed boxes give lines their box back, and its printed headings become tags.
+- **A page to read** -- of a book or an article -- is read only with the option *Actions in books and
+  articles*, off at first. Then a sign in the margin makes a task, and a note without a sign stays a
+  note. The highlighter and the pen's marks on printed words are left out before the page is read. A
+  row without a sign goes on from the task above it, as a margin is too narrow for a line; a blank line or
+  a heading ends the task.
+- A page is one to read when it prints four lines of at least five words, each closely below the one
+  before. In Chinese and Japanese, written without spaces, two letters count as a word. When at least half of twenty pages, taken from the whole PDF, do so, its other pages belong to a
+  book too. An EPUB is a book, and so are a scan and a page whose print cannot be read: neither shows where
+  its boxes are.
+- A page added on the tablet is a page of a notebook, in a book too.
+- The reader is shown the ink alone. What the PDF prints is known to the plugin only, by geometry: shown
+  behind the ink, the print made the reader lose signs. So nothing the PDF prints goes to a cloud
+  provider in this pass.
+- A month, a date, and a title that fits anything ("Notes", "To do", "Tasks", "When", "Done") give no tag,
+  in a notebook's template too.
+- The row records each page with the hash of its ink. A page whose ink did not change is not read again,
+  so a new line in a planner of 300 pages costs one page.
+- Nothing in this pass can cost the note. A page that cannot be read keeps its tasks, is reported, and is
+  tried again. A page the reader refused is tried again by itself only where the digest read nothing: a
+  retry reads the digest again too, and would bill a cloud provider for every note of the PDF each time.
+- PDFs already synced are not read when Actions or the option is switched on. They give their tasks at
+  their next change, or with "Re-transcribe this note".
 
 ### Actions section (Pro)
 
@@ -349,6 +400,37 @@ them. So the measurement runs in two steps.
    177 tasks, each open or done as drawn. The eight forms of the fifth run, filled in again, came out
    the same with and without it, and a line without a printed box became no task. The measured pages
    have one line of ink for each task; a line the reader joins with the next one is not covered.
+   A seventh run (2026-12-30) took PDFs, with the finished code. Real pages of ten planners, each filled in
+   with invented handwriting, are read one field at a time. A field cut close to its ink was read worse than
+   the page as a whole, so three ways of showing it were compared on 50 pages:
+
+   | the field is shown | letters wrong | boxes | signs |
+   |---|---|---|---|
+   | cut close | 10.2 % | 131 of 135 | 227 of 240 |
+   | with 100 px of quiet space | 7.1 % | 131 of 135 | 230 of 240 |
+   | the same, 1.5 times as large | 5.5 % | 135 of 135 | 232 of 240 |
+
+   With the last one, 80 pages gave 215 of 216 boxes and 369 of 384 signs, no task from 72 plain lines, and
+   157 of 172 tasks with the tag of their heading; the 15 others are one planner, where a word of its table
+   stands between heading and line. 30 of the 80 pages were also those the geometry was chosen on.
+   The notes in the margins of a page are read in one picture; read note by note, notes without words
+   brought back the prompt's own examples. That picture is made in the same way, after a real page with one
+   short note was read with a wrong word:
+
+   | 60 pages with one note each | letters wrong | tasks | plain notes taken for one |
+   |---|---|---|---|
+   | cut close | 20.2 % | 13 of 24 | 0 of 36 |
+   | with 100 px of quiet space | 11.6 % | 20 of 24 | 0 of 36 |
+   | the same, 1.5 times as large | 7.3 % | 21 of 24 | 0 of 36 |
+
+   In smaller writing the last one gave 22 of 24 instead of 14. On 24 pages with notes in both margins the ink
+   fills the page, so it is hardly shown larger, and little changes: 65 of 78 tasks instead of 64, and 1 of 66
+   plain notes taken for one instead of none; in smaller writing 55 of 64 both ways, and 1 of 80 instead of 2.
+
+   On the same pages, in both sizes of writing, the digest was built too. Of the tasks found, 33 of 43 on
+   pages with one note stood under Actions alone, and 78 of 120 on pages with six; the others stood in the
+   digest too, as the two readings differed too much or the digest had joined them to another note. No
+   thought was lost: of 254 entries that were none, two were left out, and both stood in a task's text.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per
@@ -401,6 +483,11 @@ off at first.
 Later that day, after a page of four priority fields came back without its headings, the user decided:
 Actions must take the context of the template into account, and a task carries the printed heading of its
 field as a tag, not as a heading inside the Actions section.
+On 2026-12-30, after a to-do list in PDF form gave no task, the user decided: Actions works on PDFs too.
+A switch for each tag was rejected as too cumbersome. One option for books and articles takes its place,
+and planners and forms need none.
+Later that day, after the first task from an article stood in the digest too, the user decided: a margin
+note that is a task stands under Actions alone.
 
 Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
 tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown

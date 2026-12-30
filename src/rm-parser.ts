@@ -156,6 +156,12 @@ export interface PageBackground {
 	shapes: readonly TemplateShape[];
 	/** Only lines, squares or dots to write on. The PDF draws them; a reader is not shown them. */
 	pattern?: true;
+	/**
+	 * The print of a PDF page: the plugin finds headings and boxes in it, and a reader is not shown it. In the
+	 * measurement of 2026-12-30 on ten planners, the ink alone gave more tasks than ink on print (210 against
+	 * 188 of 225).
+	 */
+	unshown?: true;
 	/** The part of the width a reader is shown, for one field of a form (`formFields`); all of it when absent. */
 	column?: { left: number; right: number };
 }

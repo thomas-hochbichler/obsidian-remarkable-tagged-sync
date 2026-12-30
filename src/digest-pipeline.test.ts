@@ -48,6 +48,7 @@ function fakeTextDocument(pages: Record<number, PdfPageText>, headings: PdfHeadi
 		pageCount: Object.keys(pages).length,
 		page: async (index) => pages[index] ?? null,
 		headings: async () => headings,
+		print: async () => null,
 	};
 }
 
@@ -1149,6 +1150,28 @@ describe("buildDigest on pen marks", () => {
 		expect(result.markdown).toContain("^hl-");
 		// The failure this replaces: a callout holding a picture of a line, with whatever OCR made of it.
 		expect(result.markdown).not.toContain("[!handwritten]");
+	});
+
+	it("leaves the handwriting of a page to write on to its transcript, says where it is, and keeps the marks", async () => {
+		const recognize = vi.fn();
+		const written = underlinedScene();
+		written.layers[0].strokes.push(boxStroke("0b", 0, 40, 50, 20), boxStroke("0c", 60, 40, 50, 30));
+		const page: DigestPageInput = { ...fixturePage(written), transcribed: true };
+		const ocrBackend: OcrBackend = { id: "vision", metered: false, keepsSigns: "none", fingerprint: "test-backend", recognize };
+
+		const result = await build([page], { loadText: async () => fixtureTextDocument(), ocrBackend });
+
+		expect(recognize).not.toHaveBeenCalled();
+		expect(result.markdown).toContain("==He had asked for the posting in a letter of==");
+		expect(result.markdown).not.toContain("[!handwritten]");
+		expect(result.pages[0].notes).toEqual([]);
+		expect(result.transcribed).toMatchObject([{ pageLabel: "2", embedPage: 2, source: { index: 1 }, highlights: [], notes: [{ key: "page-a:page", text: "", region: null }] }]);
+		const { rect } = result.transcribed![0].notes[0];
+		expect(rect!.y + rect!.height).toBeCloseTo(PAGE_HEIGHT_PT - 40 * PX_TO_PT);
+
+		// Without the document's text nothing measured on the page belongs to it.
+		const blind = await build([page], { ocrBackend });
+		expect(blind.transcribed).toMatchObject([{ source: null, notes: [{ rect: null }] }]);
 	});
 
 	it("makes no OCR call for it -- a line has no transcription to get wrong", async () => {

@@ -15,6 +15,10 @@ the person using it lives in [README.md](README.md).
 - **Digest** — what a marked-up document leaves in the vault: the passages you marked, the sentence
   around each one, the margin notes placed at the passage they point at, each linked back to its
   page. A digest is not a transcript of the document — nothing you did not mark appears in it.
+- **Page to write on** — a page of a PDF that prints no running text: of a planner, a form, a lined pad. Its
+  handwriting goes into the note's transcript, as a notebook page's does, and only the marks on its print
+  into the digest. The other kind is a **page to read**, of a book or an article. Not *template*, which is
+  the background of a notebook page.
 - **Zotero-linked document** — a synced reMarkable document matched to exactly one Zotero PDF
   attachment, in the personal library or in a group library the vault has switched on. The link
   is by attachment key *and* library and lives in `data.json`; nothing is written into the
@@ -66,10 +70,12 @@ the person using it lives in [README.md](README.md).
   to the next word, and then stays in the item text (`@Ben Angebot`); a sign with letters never
   does, so "Xylophon" is no done task. Every other line gives no item. Not *legend* or *notation
   settings*.
-- **Actions** — the Pro block after the transcript in a handwritten page's note that lists what the sign table
-  found on its pages: one task line per item, open or done, each linked to its page, in the format
-  the Tasks plugin reads. The plugin makes it from the transcript, without a second model call, and
-  it does not replace the transcript: the signed lines stay there as written. Beside the task lines
+- **Actions** — the Pro block after the transcript, or below a PDF's digest, that lists what the sign table
+  found on the note's pages: one task line per item, open or done, each linked to its page, in the format
+  the Tasks plugin reads. In a notebook, and on a PDF's pages to write on, the plugin makes it from the
+  transcript, without a second model call, and it does not replace the transcript: the signed lines stay
+  there as written. A PDF's pages to read are read for it alone, and a margin note that is only a task leaves
+  the digest. Beside the task lines
   the block can hold two lines of its own: the line saying since when Actions stopped updating for
   the note, and the line naming the pages read while Actions was off or with an earlier sign table.
   Not *tasks section* or *to-dos*.

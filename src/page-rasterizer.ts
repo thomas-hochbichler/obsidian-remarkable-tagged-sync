@@ -253,10 +253,31 @@ function formBounds(ink: InkBounds, background: PageBackground): InkBounds {
 /**
  * What a reader is shown of a page's template: nothing on a page without ink, where there is nothing to
  * read beside a box, and nothing of the tablet's own lines, squares and dots. In the measurement the lines
- * found no task more, and the dots cost dates. The PDF draws the template in both cases.
+ * found no task more, and the dots cost dates. The PDF draws the template in both cases. Nothing of what a
+ * PDF prints either (`PageBackground.unshown`).
  */
 export function readableBackground(page: RmPage): PageBackground | undefined {
-	return page.background?.pattern !== true && page.layers.some((layer) => layer.strokes.length > 0) ? page.background : undefined;
+	return page.background?.pattern !== true && page.background?.unshown !== true && page.layers.some((layer) => layer.strokes.length > 0) ? page.background : undefined;
+}
+
+/** How much larger the ink of a PDF's form is shown, and the quiet space around it. */
+const FORM_INK_ZOOM = 1.5;
+const FORM_INK_PADDING_PX = 100;
+/** The pixels its ink may take when shown larger: about those of the largest page measured. */
+const FORM_INK_AREA_PX = 2_000_000;
+
+/**
+ * The ink of a PDF page read for Actions, or of one field of its form, as a reader is shown it. The writing is
+ * small there, and often a few words cut close. Measured on 2026-12-30 with the managed 8B on 50 filled-in
+ * planner pages: 10.2 % of the letters wrong cut close, 7.1 % with the space, 5.5 % larger too. On 60 pages
+ * with one note in the margin: 20.2 %, 11.6 % and 7.3 %.
+ */
+export function rasterizePdfInk(page: RmPage): RasterImage {
+	const ink = inkBounds(page);
+	const zoom = ink === null ? 1 : clamp(Math.sqrt(FORM_INK_AREA_PX / (ink.width * ink.height)), 1, FORM_INK_ZOOM);
+	const larger = ({ x, y, width, ...point }: RmPoint): RmPoint => ({ ...point, x: x * zoom, y: y * zoom, width: width * zoom });
+	const layers = page.layers.map((layer) => ({ ...layer, strokes: layer.strokes.map((stroke) => ({ ...stroke, points: stroke.points.map(larger) })) }));
+	return rasterizePage({ ...page, layers }, { paddingPx: FORM_INK_PADDING_PX });
 }
 
 /**

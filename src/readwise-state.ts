@@ -8,6 +8,7 @@
  * cannot read stays in the file exactly as it is.
  */
 
+import { digestKey } from "./digest-builder";
 import type { BookIdentity } from "./readwise-book";
 import type { ReadwiseCategory } from "./readwise-client";
 import { betaHighlightUrl, pageIdOf, type ReadwiseEntry } from "./readwise-highlights";
@@ -243,8 +244,10 @@ export function recordUnit(books: StoredReadwiseBooks, docId: string, unit: Reco
 		const wanted = wanting(record, { text: item.text, ...(note === undefined ? {} : { note }), location: item.location }, item.url);
 		highlights[item.key] = item.margin ? { ...wanted, margin: true } : wanted;
 	}
+	// A page whose text as a whole was not read says nothing about the single notes it was before.
+	const unreadPages = new Set(unit.items.filter((item) => item.unread && item.key === digestKey(pageIdOf(item.key), "page")).map((item) => pageIdOf(item.key)));
 	for (const [key, record] of Object.entries(highlights)) {
-		if (seen.has(key) || !covers(unit, key, record)) continue;
+		if (seen.has(key) || !covers(unit, key, record) || (record.margin && unreadPages.has(pageIdOf(key)))) continue;
 		if (record.pushed) highlights[key] = { ...record, want: null };
 		else delete highlights[key];
 	}

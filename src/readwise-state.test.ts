@@ -189,6 +189,19 @@ describe("recordUnit", () => {
 			expect(bookAfter(books).highlights).toEqual({ [NOTE_KEY]: { pushed: { text: "check the date", location: 12 }, margin: true }, [KEY]: { url: link(KEY), want: PUSHED } });
 		});
 
+		// A planner's page used to be one note for each line; now it is one for the page.
+		it("keeps the single notes of a page whose text as a whole could not be read, and drops them once it is", () => {
+			const single = { pushed: { text: "check the date", location: 12 }, margin: true as const };
+			const stored = storedBook({ [NOTE_KEY]: single, "other-page:3c4d": single });
+			const page = { key: `${PAGE}:page`, margin: true as const, location: 12, url: "" };
+
+			const unread = bookAfter(recordUnit(stored, DOC, unit([{ ...page, unread: true }]))).highlights;
+			expect([unread[NOTE_KEY], unread["other-page:3c4d"]]).toEqual([single, { ...single, want: null }]);
+
+			const read = bookAfter(recordUnit(stored, DOC, unit([{ ...page, text: "the whole page" }]))).highlights;
+			expect(read[NOTE_KEY]).toEqual({ ...single, want: null });
+		});
+
 		it("creates nothing for an entry never read", () => {
 			const books = recordUnit({}, DOC, unit([{ key: NOTE_KEY, unread: true, margin: true, location: 12, url: "" }, entry(KEY, SENTENCE)]));
 

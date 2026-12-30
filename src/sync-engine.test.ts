@@ -2,13 +2,17 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { PDFArray, PDFDocument, PDFName, type PDFRawStream } from "pdf-lib";
 import type { Content, CPages, DocumentContent, Entry, ItemRef, Metadata } from "rmapi-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pageOf, stroke } from "../tests/support/crossed-dot-page";
 import type { AttachmentStore } from "./attachment-writer";
 import { buildDigest } from "./digest-pipeline";
 import { blockHashOf, extractManagedBlock, type NoteStore, type OcrStatus } from "./note-builder";
 import { formatLocalMinute } from "./frontmatter";
 import { remapRows } from "./note-rename";
 import type { OcrBackend, OcrPageResult, OcrResult, SignKeeping } from "./ocr-backend";
+import type { PagePrint } from "./pdf-print";
+import { RM_1_2 } from "./pdf-renderer";
+import type { PdfPageText, PdfTextDocument } from "./pdf-text";
 import { encodeGrayscalePng } from "./png-encoder";
 import { parseRmV6, type RmLayer, type RmPage } from "./rm-parser";
 import { isDocumentText } from "./scene-text";
@@ -39,6 +43,7 @@ import {
 	settleNotebookBackground,
 	settleZoteroSwitches,
 	type SyncApi,
+	type SyncDeps,
 	type SyncIndex,
 	type SyncIndexRow,
 	type SyncProgress,
@@ -2822,6 +2827,21 @@ describe("a notebook with typed and handwritten pages (issue #115)", () => {
 			vi.mocked(buildDigest).mockResolvedValueOnce(digestBuild("", [], "ok"));
 			await runSync({ ...deps, ocrBackend: { ...perPageOcrBackend(), fingerprint: "another-model" } }, same.index);
 			expect(builds() - before).toBe(1);
+		});
+
+		it("leaves the note of a typed page as it was when reading the handwriting beside it again fails", async () => {
+			typedPages(false, true, false);
+			vi.mocked(buildDigest).mockResolvedValueOnce(digestBuild("read well", [], "ok"));
+			const deps = { ...baseDeps(threePageNotebook("root-reread-typed"), { sync: "Target" }), ocrBackend: perPageOcrBackend() };
+			const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+			const before = await deps.noteStore.read(index.rows[key].notePath);
+
+			typedPages(false, true, false);
+			vi.mocked(buildDigest).mockResolvedValueOnce({ ...failedDigest(true), markdown: `> ${NOT_TRANSCRIBED}` });
+			const second = await runSync(deps, invalidateRows(index, [key]));
+
+			expect(await deps.noteStore.read(index.rows[key].notePath)).toBe(before);
+			expect(second.failedOcrUnits).toBe(1);
 		});
 
 		// The skip notice tells the user to undo the edit. Had the skip dropped the retry, undoing it
@@ -7635,8 +7655,557 @@ describe("the Readwise record (Readwise spec §4.1, §4.2)", () => {
 
 /** A run's Actions settings: on or off as the gate said, with the default table and heading, day first unless `over` says otherwise. */
 function actionsWith(on: boolean, over: Partial<ActionsSettings> = {}): ActionsSettings {
-	return { on, dateOrder: "day-first", signTable: DEFAULT_SIGN_TABLE, heading: DEFAULT_ACTIONS_HEADING, tag: null, ...over };
+	return { on, dateOrder: "day-first", signTable: DEFAULT_SIGN_TABLE, heading: DEFAULT_ACTIONS_HEADING, tag: null, books: false, ...over };
 }
+
+describe("Actions on PDFs (Pro, issue #317)", () => {
+	const KEY = notebookSyncKey("doc-1", "sync");
+	const NOTE = "Target/Planner.md";
+	const EMBED = "tagged-sync/attachments/doc-1.pdf";
+	const SIZE = { width: 600, height: 800 };
+	const link = (page: number, label = page) => `[[${EMBED}#page=${page}|Page ${label}]]`;
+
+	/** The scene's place of a point of a page of that size, from its top left. */
+	const at = (x: number, y: number): [number, number] => [(x - 300) / RM_1_2.pxToPt, y / RM_1_2.pxToPt];
+	const INK = pageOf(stroke(at(70, 96), at(110, 100), at(160, 98)));
+	/** A planner's page: the heading "Work", with the ink below it. */
+	const PRINT: PagePrint = { widthPt: 600, heightPt: 800, picture: false, shapes: [{ kind: "text", text: "Work", x: 50, y: 60, size: 12, bold: true }] };
+	const FORM: PdfPageText = { label: "1", ...SIZE, lines: [{ text: "Work", x: 50, y: 740, width: 30, height: 12 }] };
+	const BOOK: PdfPageText = { label: "1", ...SIZE, lines: [0, 1, 2, 3, 4].map((i) => ({ text: "one line of running text in a book", x: 200, y: 400 - 12 * i, width: 300, height: 10 })) };
+
+	const pdfText = (page: PdfPageText, print: PagePrint = PRINT): PdfTextDocument => ({ pageCount: 3, page: async () => page, headings: async () => [], print: async () => print });
+
+	/** A PDF with ink on the pages of `ink`, page id to hash; `added` ids are pages added on the tablet. */
+	async function planner(hash: string, ink: Record<string, string>, { order = ["p0", "p1", "p2"], added = [] as string[], tags = ["sync"], pageTags = [] as string[] } = {}) {
+		const api = fakeApi({
+			rootHash: `root-${hash}`,
+			entries: [documentEntry({ fileType: "pdf", visibleName: "Planner", hash, tags: tags.map((name) => ({ name, timestamp: 0 })) })],
+			contentById: {
+				"doc-1": documentContent({
+					fileType: "pdf",
+					pageCount: order.length,
+					cPages: cPagesWith(order.map((id) => (added.includes(id) ? { id } : { id, redir: Number(id.slice(1)) }))),
+					pageTags: pageTags.map((pageId) => ({ name: "todo", pageId, timestamp: 0 })),
+				}),
+			},
+			sourcePdfByDoc: { "doc-1": await makeSourcePdf([[600, 800], [600, 800], [600, 800]]) },
+			pageHashesByDoc: { "doc-1": ink },
+		});
+		return api;
+	}
+
+	/** Reads whole pages as `answers`, in their order, as every real backend does without Actions: a page without words is skipped. */
+	const pageReader = (answers: string[]): OcrBackend =>
+		fakeOcrBackend({ status: "ok", text: answers.join("\n\n"), confidence: 90, pages: answers.map((text) => (text === "" ? { status: "skipped", text } : { status: "ok", text })) });
+
+	/** Reads margin notes as "note", and the pages sent for Actions, in their order, as `answers`, each under the page's heading as a reader writes it. */
+	function reader(answers: (string | null)[], failure: Partial<OcrResult> = {}): OcrBackend {
+		const actions = scriptedPageBackend(answers.map((answer) => (answer === null ? null : `## Work\n${answer}`)));
+		const digest = fakeOcrBackend({ status: "ok", text: "note", confidence: 90 });
+		return {
+			...actions,
+			recognize: vi.fn(async (...args: Parameters<OcrBackend["recognize"]>) => (args[3]?.actions === true ? { ...(await actions.recognize(...args)), ...failure } : digest.recognize(...args))),
+		};
+	}
+	const forActions = (backend: OcrBackend) => vi.mocked(backend.recognize).mock.calls.filter((call) => call[3]?.actions === true);
+
+	function depsOf(api: SyncApi, answers: (string | null)[], over: Partial<SyncDeps> = {}) {
+		return { ...baseDeps(api, { sync: "Target", todo: "Todo" }), ocrBackend: reader(answers), actions: actionsWith(true), loadPdfText: async () => pdfText(FORM), ...over };
+	}
+
+	async function taskLines(store: NoteStore, path = NOTE): Promise<string[] | null> {
+		const block = /<!-- tagged-sync:actions -->\n## Actions\n([\s\S]*?)\n<!-- tagged-sync:actions-end -->/.exec((await store.read(path))!);
+		return block === null ? null : block[1].split("\n");
+	}
+
+	beforeEach(() => {
+		vi.mocked(parseRmV6).mockReturnValue(INK);
+	});
+	afterEach(async () => {
+		const actual = await vi.importActual<typeof import("./rm-parser")>("./rm-parser");
+		vi.mocked(parseRmV6).mockReset().mockImplementation(actual.parseRmV6);
+	});
+
+	/** The PDF is a book, and its margins are read for Actions. */
+	const BOOKS: Partial<SyncDeps> = { loadPdfText: async () => pdfText(BOOK), actions: actionsWith(true, { books: true }) };
+
+	it("lists the tasks of a planner's written pages under its transcript, tagged with the printed heading", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a", p2: "c" }), ["• Milch kaufen", "X Rechnung bezahlen"]);
+
+		const { index, skipErrors } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`, `- [x] Rechnung bezahlen ${link(3)} #work`]);
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`## Transcript\n### ${link(1)}\n\n## Work\n• Milch kaufen\n\n### ${link(3)}\n\n## Work\nX Rechnung bezahlen\n<!-- tagged-sync:actions -->`);
+		expect(note).not.toContain("## Digest");
+		expect(skipErrors).toEqual([]);
+		// Each page once, and nothing else.
+		expect(vi.mocked(deps.ocrBackend.recognize)).toHaveBeenCalledTimes(1);
+		const [[scenes, , framing]] = forActions(deps.ocrBackend);
+		expect([scenes.length, framing, scenes[0].background?.unshown]).toEqual([2, "page", true]);
+		expect(index.rows[KEY]).toMatchObject({ transcribedPages: [{ id: "p0", hash: "a", label: 1 }, { id: "p2", hash: "c", label: 3 }], firstSeen: { p0: expect.anything(), p2: expect.anything() } });
+	});
+
+	it("gives the digest of a book the same words as with Actions off", async () => {
+		const digests: string[] = [];
+		for (const on of [true, false]) {
+			const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { ...BOOKS, actions: actionsWith(on, { books: true }) });
+			await runSync(deps, EMPTY_SYNC_INDEX);
+			const note = (await deps.noteStore.read(NOTE))!;
+			digests.push(note.slice(note.indexOf("## Digest"), note.indexOf("<!-- tagged-sync:")));
+			if (!on) {
+				expect(forActions(deps.ocrBackend)).toEqual([]);
+				expect(note).not.toContain("tagged-sync:actions");
+			}
+		}
+		expect(digests[0]).toContain("note");
+		expect(digests[0].trimEnd()).toBe(digests[1].trimEnd());
+	});
+
+	it("gives a planner its transcript with Actions off too, read with what the page prints", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { actions: actionsWith(false), ocrBackend: pageReader(["note"]) });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).toContain(`## Transcript\n### ${link(1)}\n\nnote\n`);
+		expect(note).not.toMatch(/## Digest|tagged-sync:actions/u);
+		const [[scenes, , framing, options]] = vi.mocked(deps.ocrBackend.recognize).mock.calls;
+		expect([scenes[0].background?.unshown, framing, options]).toEqual([true, "page", { actions: false }]);
+
+		// The document changed, this page did not: its text is kept, not read again.
+		const later = { ...deps, api: await planner("h2", { p0: "a", p1: "b" }), ocrBackend: pageReader(["new"]) };
+		const again = await runSync(later, index);
+		expect(vi.mocked(later.ocrBackend.recognize).mock.calls.map(([sent]) => sent.length)).toEqual([1]);
+		expect(await deps.noteStore.read(NOTE)).toContain(`### ${link(1)}\n\nnote\n\n### ${link(2)}\n\nnew\n`);
+
+		// Both re-transcribe commands leave the note to a sync, which knows what the pages print.
+		const commands = { api: later.api, noteStore: deps.noteStore, attachmentStore: deps.attachmentStore, ocrBackend: pageReader([]), actions: actionsWith(false), now: () => NOW };
+		expect(await reTranscribeAll(commands, again.index)).toMatchObject({ updated: 0, digestRowKeys: [KEY] });
+		expect((await reTranscribeNote(commands, again.index.rows[KEY], again.index)).outcome).toBe("pdf-digest");
+
+		// Actions switched on: at the next change every page is read for its tasks.
+		const on = { ...deps, api: await planner("h3", { p0: "a", p1: "b" }), ocrBackend: reader(["• Milch kaufen", "• Holz bestellen"]), actions: actionsWith(true) };
+		await runSync(on, again.index);
+		expect(await taskLines(deps.noteStore)).toHaveLength(2);
+	});
+
+	it("shows no transcript with Your notes on PDFs off, and takes away the one a planner had", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const off = { ...deps, marginNotes: false, ocrBackend: reader([]) };
+		const { skipErrors, index: without } = await runSync(off, invalidateRenders(index));
+		expect(skipErrors.join("\n")).not.toContain("neither a digest nor a transcript");
+		expect(off.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await deps.noteStore.read(NOTE)).not.toContain("## Transcript");
+		expect(await taskLines(deps.noteStore)).toHaveLength(1);
+
+		// On again: the note holds no text of the page any more, so it is read.
+		await runSync({ ...deps, ocrBackend: reader(["• Milch kaufen"]) }, invalidateRenders(without));
+		expect(await deps.noteStore.read(NOTE)).toContain("## Work\n• Milch kaufen");
+	});
+
+	it("reads a page with a drawing and no words once", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a", p1: "b" }), [], { ocrBackend: { ...pageReader(["", "• Holz bestellen"]), keepsSigns: "measured" } });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).toContain("*No text on page 1.*");
+		expect(index.rows[KEY].transcribedPages).toMatchObject([{ id: "p0", hash: "a", blank: true }, { id: "p1", hash: "b" }]);
+
+		const later = { ...deps, api: await planner("h2", { p0: "a", p1: "b" }), ocrBackend: reader([]) };
+		await runSync(later, index);
+		expect(later.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await deps.noteStore.read(NOTE)).toContain("*No text on page 1.*");
+	});
+
+	it("keeps the highlights of a planner's page in the digest, above its transcript", async () => {
+		vi.mocked(parseRmV6).mockReturnValue({ ...INK, highlights: [{ id: "1:9", text: "Work", color: 3, rects: [] }] });
+		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).toMatch(/## Digest\n[\s\S]*Work[\s\S]*\n## Transcript\n[\s\S]*• Milch kaufen/u);
+	});
+
+	it("hands Zotero and Readwise one note for each page of a planner, in the words of the transcript", async () => {
+		const record = vi.fn<ReadwiseRecorder["record"]>(async () => {});
+		const run = vi.fn(async (_input: Parameters<ZoteroPass["run"]>[0]) => ({ line: null, links: {}, notices: [] }));
+		const deps = depsOf(await planner("h1", { p0: "a", p2: "c" }), ["• Milch kaufen\n# Notiz", "X Rechnung bezahlen"], { readwise: { record }, zotero: { run } as unknown as ZoteroPass });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const pages = [
+			{ embedPage: 1, source: { index: 0 }, notes: [{ key: "p0:page", text: "Work\n• Milch kaufen\nNotiz", rect: { x: expect.any(Number) } }] },
+			{ embedPage: 3, source: { index: 2 }, notes: [{ key: "p2:page", text: "Work\nX Rechnung bezahlen" }] },
+		];
+		expect(record.mock.calls[0][0].pages).toMatchObject(pages);
+		expect(run.mock.calls[0][0]).toMatchObject({ pages, covered: [0, 1, 2] });
+
+		// A page that cannot be read says nothing about what they hold of it.
+		await runSync({ ...deps, api: await planner("h2", { p1: "b" }), ocrBackend: reader([null]) }, index);
+		expect(record.mock.calls[1][0].pages).toMatchObject([{ embedPage: 2, notes: [{ key: "p1:page", text: "" }] }]);
+		expect(run.mock.calls[1][0].covered).toEqual([0, 2]);
+	});
+
+	/** The reader above, with margin notes read as `note`. */
+	const readerOf = (note: string, answers: (string | null)[]): OcrBackend => {
+		const [forDigest, tasks] = [fakeOcrBackend({ status: "ok", text: note, confidence: 90 }), reader(answers)];
+		return { ...tasks, recognize: vi.fn(async (...args: Parameters<OcrBackend["recognize"]>) => (args[3]?.actions === true ? tasks : forDigest).recognize(...args)) };
+	};
+
+	it("lists a margin note that is a task under Actions alone, and hands it to Readwise as before", async () => {
+		const record = vi.fn<ReadwiseRecorder["record"]>(async () => {});
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ...BOOKS, ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]), readwise: { record } });
+
+		const { index, skipErrors } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).not.toContain("## Digest");
+		expect(note.match(/Milch kaufen/gu)).toHaveLength(1);
+		expect(await taskLines(deps.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)}`]);
+		expect(skipErrors).toEqual([]);
+		expect(record.mock.calls[0][0].pages[0].notes).toMatchObject([{ text: "• Milch kaufen" }]);
+
+		// Ticked, reworded and synced again with the page unchanged: the note does not come back.
+		await deps.noteStore.write(NOTE, note.replace("- [ ] Milch kaufen", "- [x] Hafermilch kaufen"));
+		await runSync({ ...deps, api: await planner("h2", { p0: "a" }), ocrBackend: readerOf("• Milch kaufen", []) }, index);
+		expect(await deps.noteStore.read(NOTE)).not.toContain("## Digest");
+		expect(await taskLines(deps.noteStore)).toEqual([`- [x] Hafermilch kaufen ${link(1)}`]);
+	});
+
+	it("moves the task out of the digest of a note written before", async () => {
+		const before = depsOf(await planner("h1", { p0: "a" }), [], { ...BOOKS, ocrBackend: readerOf("• Milch kaufen", []), actions: actionsWith(false) });
+		const { index } = await runSync(before, EMPTY_SYNC_INDEX);
+		expect(await before.noteStore.read(NOTE)).toContain("## Digest");
+
+		const { skipErrors } = await runSync({ ...before, api: await planner("h2", { p0: "a" }), ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]), actions: BOOKS.actions }, index);
+
+		expect(skipErrors).toEqual([]);
+		expect(await before.noteStore.read(NOTE)).not.toContain("## Digest");
+		expect(await taskLines(before.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)}`]);
+	});
+
+	it("shows a margin note in the digest again once its task was deleted", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ...BOOKS, ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]) });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		await deps.noteStore.write(NOTE, (await deps.noteStore.read(NOTE))!.replace(/- \[ \] Milch.*\n/u, ""));
+
+		await runSync({ ...deps, api: await planner("h2", { p0: "a2" }), ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]) }, index);
+
+		expect(await taskLines(deps.noteStore)).toBeNull();
+		expect(await deps.noteStore.read(NOTE)).toMatch(/## Digest[\s\S]*• Milch kaufen/u);
+	});
+
+	it("leaves the note as it was when a re-read fails and its margin notes were all tasks", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ...BOOKS, ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]) });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		const before =await deps.noteStore.read(NOTE);
+
+		await runSync({ ...deps, ocrBackend: fakeOcrBackend({ status: "failed", text: "", confidence: null }) }, invalidateRows(index, [KEY]));
+
+		expect(await deps.noteStore.read(NOTE)).toBe(before);
+	});
+
+	it("lists tasks with Your notes on PDFs off too, and does not call the note empty", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { marginNotes: false });
+
+		const { skipErrors } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`]);
+		expect(skipErrors.join("\n")).not.toContain("neither a digest nor a transcript");
+	});
+
+	it("reads only the page that changed, keeps the tasks of the others, and moves their links", async () => {
+		const first = depsOf(await planner("h1", { p0: "a", p1: "b" }), ["• Milch kaufen", "• Holz bestellen\n• Beton gießen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+		// Ticked in Obsidian, and one task deleted there.
+		const note = (await first.noteStore.read(NOTE))!;
+		await first.noteStore.write(NOTE, note.replace("- [ ] Milch kaufen", "- [x] Milch kaufen").replace(/- \[ \] Beton.*\n/u, ""));
+
+		const later = { ...first, api: await planner("h2", { p0: "a", p1: "b2" }, { order: ["p2", "p0", "p1"] }), ocrBackend: reader(["• Holz bestellen\n• Beton gießen\n• Nägel holen"]) };
+		const again = await runSync(later, index);
+
+		expect(forActions(later.ocrBackend).map(([scenes]) => scenes.length)).toEqual([1]);
+		expect(await taskLines(first.noteStore)).toEqual([`- [x] Milch kaufen ${link(2)} #work`, `- [ ] Holz bestellen ${link(3)} #work`, `- [ ] Nägel holen ${link(3)} #work`]);
+		expect(again.index.rows[KEY].transcribedPages).toMatchObject([{ id: "p0", hash: "a", label: 2 }, { id: "p1", hash: "b2", label: 3 }]);
+	});
+
+	it("takes the open tasks away with the ink they stood in", async () => {
+		const first = depsOf(await planner("h1", { p0: "a", p1: "b" }), ["• Milch kaufen", "• Holz bestellen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+
+		vi.mocked(parseRmV6).mockReturnValue(pageOf());
+		const later = { ...first, api: await planner("h2", { p0: "a2", p1: "b2" }), ocrBackend: reader([]) };
+		await runSync({ ...later, marginNotes: false }, index);
+
+		expect(forActions(later.ocrBackend)).toEqual([]);
+		expect(await taskLines(first.noteStore)).toBeNull();
+	});
+
+	it("reads no page of a book until Actions in books and articles is on, then joins a note's rows to its task", async () => {
+		const closed = depsOf(await planner("h1", { p0: "a" }), ["• Quelle"], { loadPdfText: async () => pdfText(BOOK) });
+		const { index } = await runSync(closed, EMPTY_SYNC_INDEX);
+		expect(forActions(closed.ocrBackend)).toEqual([]);
+		expect(await taskLines(closed.noteStore)).toBeNull();
+
+		const open = { ...closed, api: await planner("h2", { p0: "a" }), ocrBackend: reader(["• Quelle\nprüfen\n\nnur ein Gedanke"]), actions: actionsWith(true, { books: true }) };
+		await runSync(open, index);
+		expect(await taskLines(closed.noteStore)).toEqual([`- [ ] Quelle prüfen ${link(1)}`]);
+	});
+
+	it("lists the tasks of a tagged page, and of a page added on the tablet", async () => {
+		const deps = depsOf(await planner("h1", { extra: "x", p1: "b" }, { order: ["p0", "extra", "p1"], added: ["extra"], pageTags: ["p1"] }), ["• Milch kaufen", "• Holz bestellen"], { loadPdfText: async () => pdfText(FORM) });
+
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await taskLines(deps.noteStore)).toEqual([`- [ ] Milch kaufen ${link(2)}`, `- [ ] Holz bestellen ${link(3)} #work`]);
+		expect(await taskLines(deps.noteStore, index.rows[pageSyncKey("doc-1", "p1", "todo")].notePath)).toEqual([`- [ ] Milch kaufen [[tagged-sync/attachments/doc-1-p1.pdf#page=1|Page 3]] #work`]);
+	});
+
+	it("keeps the tasks of a page that could not be read, says so, and reads it at the next Sync now", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+		const before = await first.noteStore.read(NOTE);
+
+		const api = await planner("h2", { p0: "a2" });
+		const down = await runSync({ ...first, api, ocrBackend: reader([null], { retryable: true }) }, index);
+		expect(await first.noteStore.read(NOTE)).toBe(before);
+		expect(down.failedOcrUnits).toBe(1);
+		expect(down.skipErrors).toEqual(['"Planner" for tag "sync": a page was cut off']);
+		expect(down.index.rows[KEY].ocrRetry).toMatchObject({ retryable: true });
+
+		const up = { ...first, api, ocrBackend: reader(["• Milch kaufen\n• Brot holen"]) };
+		expect((await runSync(up, down.index)).notesWritten).toBe(0);
+		const read = await runSync({ ...up, manual: true }, down.index);
+		expect(await taskLines(first.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`, `- [ ] Brot holen ${link(1)} #work`]);
+		expect(read.index.rows[KEY].ocrRetry).toBeUndefined();
+	});
+
+	// A retry reads the digest again too, at the user's cost on a paid backend.
+	it("tries a refused page again by itself only where the digest read nothing", async () => {
+		const refused = async (marginNotes: boolean) => {
+			const deps = depsOf(await planner("h1", { p0: "a" }), [], { ...BOOKS, marginNotes, ocrBackend: reader([null], { refused: true }) });
+			return (await runSync(deps, EMPTY_SYNC_INDEX)).index.rows[KEY].ocrRetry?.retryable;
+		};
+		expect([await refused(true), await refused(false)]).toEqual([false, true]);
+	});
+
+	it("keeps the tasks when the reader breaks off, and tries again by itself when the margin notes had no answer either", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], BOOKS);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+
+		const api = await planner("h2", { p0: "a2" });
+		const breaking = reader([]);
+		vi.mocked(breaking.recognize).mockImplementation(async (...args) => {
+			if (args[3]?.actions === true) throw new Error("gone");
+			return { status: "failed", text: "", confidence: null, pages: null, retryable: true };
+		});
+		const broken = await runSync({ ...first, api, ocrBackend: breaking }, index);
+
+		expect(await taskLines(first.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)}`]);
+		expect(broken.index.rows[KEY].ocrRetry).toMatchObject({ retryable: true });
+	});
+
+	it("leaves the block alone while the model is not ready, and reads the pages once it is", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { marginNotes: false });
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+		const before = await first.noteStore.read(NOTE);
+
+		const api = await planner("h2", { p0: "a2" });
+		const waiting = await runSync({ ...first, api, ocrBackend: new UnavailableOcrBackend("local") }, index);
+		expect(await first.noteStore.read(NOTE)).toBe(before);
+		expect(waiting.unavailableOcrUnits).toBe(1);
+
+		await runSync({ ...first, api, ocrBackend: reader(["• Brot holen"]) }, waiting.index);
+		expect(await taskLines(first.noteStore)).toEqual([`- [ ] Brot holen ${link(1)} #work`]);
+	});
+
+	it("keeps the block with a line saying since when it stands still once Actions is off", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+
+		const off = { ...first, api: await planner("h2", { p0: "a2" }), ocrBackend: pageReader(["• Brot holen"]), actions: actionsWith(false) };
+		const stopped = await runSync(off, index);
+		expect(forActions(off.ocrBackend)).toEqual([]);
+		expect(await taskLines(first.noteStore)).toEqual([expect.stringContaining("Actions stopped updating on"), `- [ ] Milch kaufen ${link(1)} #work`]);
+		expect(await first.noteStore.read(NOTE)).toContain(`### ${link(1)}\n\n• Brot holen\n`);
+
+		// The page was read for its transcript alone, so it is read for its tasks when Actions is on again.
+		await runSync({ ...first, api: await planner("h3", { p0: "a2" }), ocrBackend: reader(["• Brot holen"]) }, stopped.index);
+		expect(await taskLines(first.noteStore)).toEqual([`- [ ] Brot holen ${link(1)} #work`]);
+	});
+
+	it("reads every page again when the note was deleted, or the whole note is to be read again", async () => {
+		const first = depsOf(await planner("h1", { p0: "a", p1: "b" }), ["• Milch kaufen", "• Holz bestellen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+
+		const again = { ...first, ocrBackend: reader(["• Brot kaufen", "• Holz bestellen"]) };
+		await runSync(again, invalidateRows(index, [KEY], true));
+		expect(await taskLines(first.noteStore)).toEqual([`- [ ] Brot kaufen ${link(1)} #work`, `- [ ] Holz bestellen ${link(2)} #work`]);
+
+		const gone = { ...depsOf(await planner("h1", { p0: "a", p1: "b" }), ["• Milch kaufen", "• Holz bestellen"]) };
+		await runSync(gone, index);
+		expect(await taskLines(gone.noteStore)).toHaveLength(2);
+	});
+
+	it("does not read the unchanged pages again when the note is only written again", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+		const before = await first.noteStore.read(NOTE);
+
+		const again = { ...first, ocrBackend: reader(["read again"]) };
+		expect((await runSync(again, invalidateRenders(index))).notesWritten).toBe(1);
+		expect(forActions(again.ocrBackend)).toEqual([]);
+		expect(await first.noteStore.read(NOTE)).toBe(before);
+	});
+
+	it("names a page read with an earlier sign table, and keeps its tasks", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+
+		const table = [...DEFAULT_SIGN_TABLE, { sign: "!", kind: "open" as const, tag: "#wichtig" }];
+		const other = { ...first, api: await planner("h2", { p0: "a" }), ocrBackend: reader([]), actions: actionsWith(true, { signTable: table }) };
+		await runSync(other, index);
+
+		expect(forActions(other.ocrBackend)).toEqual([]);
+		expect(await taskLines(first.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`, "", "Page 1 was read with an earlier sign table. Run Re-transcribe this note."]);
+	});
+
+	it("writes the note without tasks when a page cannot be looked at, and says when its boxes could not be read", async () => {
+		const broken = { ...pdfText(FORM), print: async () => Promise.reject(new Error("pdf.js gave up")) };
+		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { loadPdfText: async () => broken });
+		const { skipErrors, failedOcrUnits } = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).toContain("## Digest");
+		expect([skipErrors, failedOcrUnits]).toEqual([['"Planner" for tag "sync": A page could not be looked at for Actions (Error: pdf.js gave up).'], 1]);
+
+		const wordsOnly = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { loadPdfText: async () => pdfText(FORM, { ...PRINT, unread: new Error("new path format") }) });
+		const read = await runSync(wordsOnly, EMPTY_SYNC_INDEX);
+		expect(await taskLines(wordsOnly.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`]);
+		expect(read.skipErrors).toEqual(['The lines and boxes printed on page 1 of "Planner" could not be read, so its printed checkboxes give no tasks: Error: new path format']);
+
+		// Without Actions no box gives a task, so there is nothing to say.
+		const off = await runSync({ ...wordsOnly, noteStore: depsOf(wordsOnly.api, []).noteStore, ocrBackend: pageReader(["note"]), actions: actionsWith(false) }, EMPTY_SYNC_INDEX);
+		expect(off.skipErrors).toEqual([]);
+	});
+
+	it("says which pages of a planner are unread while the model is not ready, and reads them once it is", async () => {
+		// The note of a book whose digest failed holds a transcript, and its row names no page of it.
+		vi.mocked(buildDigest).mockRejectedValueOnce(new Error("digest blew up"));
+		const first = depsOf(await planner("h1", { p0: "a" }), [], { loadPdfText: async () => pdfText(BOOK), actions: actionsWith(false), ocrBackend: pageReader(["flat"]) });
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+		expect(await first.noteStore.read(NOTE)).toContain("flat");
+
+		const form = { ...first, loadPdfText: async () => pdfText(FORM) };
+		const waiting = await runSync({ ...form, api: await planner("h2", { p0: "a" }), ocrBackend: new UnavailableOcrBackend("local") }, index);
+		expect(await first.noteStore.read(NOTE)).toContain(`### ${link(1)}\n\n> [!warning] Could not read this page`);
+		expect([waiting.unavailableOcrUnits, waiting.skipErrors]).toEqual([1, []]);
+
+		await runSync({ ...form, ocrBackend: pageReader(["read"]) }, waiting.index);
+		expect(await first.noteStore.read(NOTE)).toContain(`### ${link(1)}\n\nread\n`);
+	});
+
+	// The transcript a failed digest falls back to is read with today's prompt; the tasks come on their own.
+	it("lists the tasks when the digest fails, and gives the transcript in its place no sign-keeping prompt", async () => {
+		vi.mocked(buildDigest).mockRejectedValueOnce(new Error("digest blew up"));
+		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], BOOKS);
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(vi.mocked(deps.ocrBackend.recognize).mock.calls.map((call) => call[3])).toEqual([{ actions: true }, {}]);
+		expect(await taskLines(deps.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)}`]);
+	});
+
+	it("keeps a planner's transcript when the digest fails, and adds the other pages to it in their order", async () => {
+		vi.mocked(buildDigest).mockRejectedValueOnce(new Error("digest blew up"));
+		// Page 2 is a page of running text between two to write on.
+		const mixed: PdfTextDocument = { ...pdfText(FORM), page: async (index) => (index === 1 ? BOOK : FORM) };
+		const ocrBackend = scriptedPageBackend([]);
+		vi.mocked(ocrBackend.recognize).mockImplementation(async (...args) => (args[3]?.actions === true ? pageReader(["one", "three"]) : pageReader(["two"])).recognize(...args));
+		const deps = depsOf(await planner("h1", { p0: "a", p1: "b", p2: "c" }), [], { loadPdfText: async () => mixed, ocrBackend });
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(await deps.noteStore.read(NOTE)).toContain(`## Transcript\n### ${link(1)}\n\none\n\n### ${link(2)}\n\ntwo\n\n### ${link(3)}\n\nthree\n`);
+	});
+
+	it("keeps the text of a planner's page that could not be read, and shows a page never read as such", async () => {
+		const first = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"]);
+		const { index } = await runSync(first, EMPTY_SYNC_INDEX);
+
+		const down = await runSync({ ...first, api: await planner("h2", { p0: "a2", p1: "b" }), ocrBackend: reader([null, null]) }, index);
+		const note = (await first.noteStore.read(NOTE))!;
+		expect(note).toContain(`### ${link(1)}\n\n## Work\n• Milch kaufen\n\n### ${link(2)}\n\n> [!warning] Could not read this page`);
+		expect(down.failedOcrUnits).toBe(1);
+
+		// Both are read once the reader answers.
+		const up = { ...first, api: await planner("h3", { p0: "a2", p1: "b" }), ocrBackend: reader(["• Brot holen", "• Holz bestellen"]) };
+		await runSync(up, down.index);
+		expect(await first.noteStore.read(NOTE)).toContain(`### ${link(1)}\n\n## Work\n• Brot holen\n\n### ${link(2)}\n\n## Work\n• Holz bestellen\n`);
+	});
+
+	// The note of a version before the transcript: its handwriting stands in the digest.
+	it("leaves a planner's old digest note as it is until its pages can be read, then gives it a transcript", async () => {
+		const old = depsOf(await planner("h1", { p0: "a" }), [], { loadPdfText: async () => pdfText(BOOK), actions: actionsWith(false) });
+		const { index } = await runSync(old, EMPTY_SYNC_INDEX);
+		const before = await old.noteStore.read(NOTE);
+		expect(before).toContain("## Digest");
+
+		const failing = { ...old, loadPdfText: async () => pdfText(FORM), ocrBackend: scriptedPageBackend([null]) };
+		const record = vi.fn<ReadwiseRecorder["record"]>(async () => {});
+		const kept = await runSync({ ...failing, readwise: { record } }, invalidateRenders(index));
+		expect(await old.noteStore.read(NOTE)).toBe(before);
+		expect([kept.failedOcrUnits, kept.skipErrors]).toEqual([1, ['"Planner" for tag "sync": a page was cut off']]);
+		expect(record.mock.calls[0][0].pages).toMatchObject([{ notes: [{ key: "p0:page", text: "" }] }]);
+
+		const waiting = await runSync({ ...failing, ocrBackend: new UnavailableOcrBackend("local") }, invalidateRenders(index));
+		expect(await old.noteStore.read(NOTE)).toBe(before);
+		expect(waiting.unavailableOcrUnits).toBe(1);
+
+		await runSync({ ...failing, ocrBackend: pageReader(["read"]) }, waiting.index);
+		const after = await old.noteStore.read(NOTE);
+		expect(after).toContain("## Transcript");
+		expect(after).not.toContain("## Digest");
+	});
+
+	it("gives a tagged page of a planner a transcript of its own, and reads it again only when it changed", async () => {
+		const deps = depsOf(await planner("h1", { p1: "b" }, { tags: [], pageTags: ["p1"] }), ["• Milch kaufen"]);
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		const path = index.rows[pageSyncKey("doc-1", "p1", "todo")].notePath;
+		expect(await deps.noteStore.read(path)).toContain("## Transcript\n## Work\n• Milch kaufen\n");
+		const before = await deps.noteStore.read(path);
+
+		const again = { ...deps, ocrBackend: reader([]) };
+		await runSync(again, invalidateRenders(index));
+		expect(again.ocrBackend.recognize).not.toHaveBeenCalled();
+		expect(await deps.noteStore.read(path)).toBe(before);
+	});
+
+	it("shows no transcript under Off, and reports nothing", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ocrBackend: new OffOcrBackend(), actions: actionsWith(false) });
+		const { skipErrors, failedOcrUnits, unavailableOcrUnits } = await runSync(deps, EMPTY_SYNC_INDEX);
+		expect(await deps.noteStore.read(NOTE)).not.toMatch(/## Transcript|Could not read/u);
+		expect([skipErrors, failedOcrUnits, unavailableOcrUnits]).toEqual([[], 0, 0]);
+	});
+
+	it("opens the PDF once for the digest and the tasks, and fills the bar to its end", async () => {
+		const onProgress = vi.fn();
+		const loadText = vi.fn(async () => pdfText(FORM));
+		const deps = depsOf(await planner("h1", { p0: "a", p1: "b" }), ["• Milch kaufen", "• Holz bestellen"], { loadPdfText: loadText, onProgress });
+
+		await runSync(deps, EMPTY_SYNC_INDEX);
+
+		expect(loadText).toHaveBeenCalledTimes(1);
+		const done = workingMessages(onProgress).map((message) => message.done);
+		expect(done).toEqual([...done].sort((a, b) => a - b));
+		expect(done.at(-1)).toBe(3);
+	});
+
+	it("leaves a PDF to the sync in both re-transcribe commands while Actions is on, also without a digest", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { marginNotes: false });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		const again = { api: deps.api, noteStore: deps.noteStore, attachmentStore: deps.attachmentStore, ocrBackend: reader([]), actions: deps.actions, now: () => NOW };
+
+		expect(await reTranscribeAll(again, index)).toMatchObject({ updated: 0, digestRowKeys: [KEY] });
+		expect((await reTranscribeNote(again, index.rows[KEY], index)).outcome).toBe("pdf-digest");
+		expect(again.ocrBackend.recognize).not.toHaveBeenCalled();
+	});
+});
 
 describe("Actions (Pro, Actions spec ticket 04)", () => {
 	const NOTE = "Target/Notebook.md";
@@ -7817,9 +8386,9 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 		expect(await first.noteStore.read(NOTE)).toBe(before);
 	});
 
-	// A digest that throws sends a PDF's pages, the added ones too, through the transcript pass. They
-	// are still a PDF's: no sign may reach Zotero or Readwise from them, so the prompt and block stay off.
-	it("reads no page of a PDF for Actions and gives its note no block, even when its digest fails", async () => {
+	// Without its text a PDF cannot be told from a book, whose pages are read only with the option on. The
+	// transcript a failed digest falls back to is read with today's prompt either way.
+	it("reads no page for Actions of a PDF whose text cannot be opened, even when its digest fails", async () => {
 		const api = fakeApi({
 			rootHash: "root-actions-h",
 			entries: [documentEntry({ fileType: "pdf", tags: [{ name: "sync", timestamp: 0 }] })],
@@ -7832,7 +8401,7 @@ describe("Actions (Pro, Actions spec ticket 04)", () => {
 
 		await runSync(deps, EMPTY_SYNC_INDEX);
 
-		expect((deps.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls[0].slice(2)).toEqual(["page", { actions: false }]);
+		expect((deps.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls.map((call) => call.slice(2))).toEqual([["page", {}]]);
 		const note = (await deps.noteStore.read(NOTE))!;
 		expect(note).toContain("• Fundament ausmessen");
 		expect(note).not.toContain("<!-- tagged-sync:actions -->");
@@ -9937,9 +10506,9 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		expect(Object.keys(index.rows[KEY].pagePrompts ?? {})).toEqual(["page-a", "page-c"]);
 	});
 
-	// Every handwritten note gets the block, a tagged page's too; a PDF's note stays as today: one with a
-	// digest is not read at all, one with margin notes off is read with today's prompt and gets no block.
-	it("writes the block in every handwritten note of Re-transcribe all synced notes, and leaves PDFs as today", async () => {
+	// Every handwritten note gets the block, a tagged page's too. A PDF's note is left to the sync that
+	// follows; with Actions off, one without a digest is read here as before, with today's prompt.
+	it("writes the block in every handwritten note of Re-transcribe all synced notes, and leaves PDFs to the sync", async () => {
 		const tagged = () =>
 			fakeApi({
 				rootHash: "root-retx-e",
@@ -9959,7 +10528,7 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 		// The scripted reader answers the one page it is sent with its first answer.
 		expect(await off.noteStore.read(pageNote)).toContain(`## Actions\n- [ ] Fundament ausmessen [[tagged-sync/attachments/doc-1-page-b.pdf#page=1|Page 2]]\n<!-- tagged-sync:actions-end -->`);
 
-		const book = async (marginNotes: boolean) => {
+		const book = async (marginNotes: boolean, actions: ActionsSettings) => {
 			const api = fakeApi({
 				rootHash: "root-retx-e-pdf",
 				entries: [documentEntry({ fileType: "pdf", visibleName: "Book", tags: [{ name: "sync", timestamp: 0 }] })],
@@ -9967,19 +10536,21 @@ describe("Re-transcribe writes the Actions block (Pro, Actions spec ticket 11)",
 				sourcePdfByDoc: { "doc-1": await makeSourcePdf([[100, 100], [200, 200]]) },
 				pageHashesByDoc: { "doc-1": { p1: "anno-hash" } },
 			});
-			const deps = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend(["• am Rand"]), marginNotes, actions: ON };
+			const deps = { ...baseDeps(api, { sync: "Target" }), ocrBackend: scriptedPageBackend(["• am Rand"]), marginNotes, actions };
 			const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
 			const path = index.rows[KEY].notePath;
 			const before = (await deps.noteStore.read(path))!;
-			const again = { ...reTranscribing(deps.noteStore, "root-retx-e-pdf", ["• am Rand"]), api };
-			const { updated } = await reTranscribeAll(again, index);
-			return { updated, before, after: (await deps.noteStore.read(path))!, calls: (again.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls };
+			const again = { ...reTranscribing(deps.noteStore, "root-retx-e-pdf", ["• am Rand"]), api, actions };
+			const { updated, digestRowKeys } = await reTranscribeAll(again, index);
+			return { updated, digestRowKeys, before, after: (await deps.noteStore.read(path))!, calls: (again.ocrBackend.recognize as ReturnType<typeof vi.fn>).mock.calls };
 		};
-		const digest = await book(true);
-		expect(digest.before).toContain("## Digest");
-		expect([digest.updated, digest.after, digest.calls.length]).toEqual([0, digest.before, 0]);
-		const flat = await book(false);
-		expect(flat.updated).toBe(1);
+		for (const [marginNotes, actions] of [[true, ON], [false, ON], [true, actionsWith(false)]] as const) {
+			const left = await book(marginNotes, actions);
+			expect(left.before.includes("## Digest")).toBe(marginNotes);
+			expect([left.updated, left.digestRowKeys, left.after, left.calls.length]).toEqual([0, [KEY], left.before, 0]);
+		}
+		const flat = await book(false, actionsWith(false));
+		expect([flat.updated, flat.digestRowKeys]).toEqual([1, []]);
 		expect(flat.calls.map((call) => call.slice(2))).toEqual([["page", { actions: false }]]);
 		expect(flat.after).not.toContain("tagged-sync:actions");
 	});
