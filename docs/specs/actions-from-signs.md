@@ -392,9 +392,19 @@ them. So the measurement runs in two steps.
    With the last one, 80 pages gave 215 of 216 boxes and 369 of 384 signs, no task from 72 plain lines, and
    157 of 172 tasks with the tag of their heading; the 15 others are one planner, where a word of its table
    stands between heading and line. 30 of the 80 pages were also those the geometry was chosen on.
-   24 invented pages with notes in both margins, read whole: 64 of 78 tasks, none from 66 plain notes. In
-   smaller writing: 55 of 64, and 2 of 80 plain notes taken for a task. Quiet space changed nothing there.
-   Read note by note, notes without words brought back the prompt's own examples.
+   The notes in the margins of a page are read in one picture; read note by note, notes without words
+   brought back the prompt's own examples. That picture is made in the same way, after a real page with one
+   short note was read with a wrong word:
+
+   | 60 pages with one note each | letters wrong | tasks | plain notes taken for one |
+   |---|---|---|---|
+   | cut close | 20.2 % | 13 of 24 | 0 of 36 |
+   | with 100 px of quiet space | 11.6 % | 20 of 24 | 0 of 36 |
+   | the same, 1.5 times as large | 7.3 % | 21 of 24 | 0 of 36 |
+
+   In smaller writing the last one gave 22 of 24 instead of 14. On 24 pages with notes in both margins the ink
+   fills the page, so it is hardly shown larger, and little changes: 65 of 78 tasks instead of 64, and 1 of 66
+   plain notes taken for one instead of none; in smaller writing 55 of 64 both ways, and 1 of 80 instead of 2.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per

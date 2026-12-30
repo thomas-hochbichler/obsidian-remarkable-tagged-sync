@@ -28,7 +28,7 @@ import { actionsOn, addedSigns, DEFAULT_SIGN_TABLE, type SignRow } from "./actio
 import type { Entitlement } from "./licence-state";
 import { NOTE_PADDING_PX, ocrImage } from "./ocr-backend";
 import type { RmPage, RmStroke } from "./rm-parser";
-import { inkBounds, rasterizeFormInk } from "./page-rasterizer";
+import { inkBounds, rasterizePdfInk } from "./page-rasterizer";
 import { encodeGrayscalePng } from "./png-encoder";
 import { layoutText } from "./text-layout";
 
@@ -423,7 +423,7 @@ describe("pageParts", () => {
 		const pdf: RmPage = { ...FORM_PAGE, background: { ...FORM, unshown: true } };
 		expect(transcriptionPrompt("page", ACTIONS, pdf)).toBe(ACTIONS_TRANSCRIPTION_PROMPT);
 		expect(ocrImage(pdf, "page", ACTIONS)).toEqual(ocrImage({ ...pdf, background: { ...FORM, unshown: true, shapes: [] } }, "page", ACTIONS));
-		expect(ocrImage(pdf, "page", ACTIONS)).toEqual(encodeGrayscalePng(rasterizeFormInk(WRITTEN)));
+		expect(ocrImage(pdf, "page", ACTIONS)).toEqual(encodeGrayscalePng(rasterizePdfInk(WRITTEN)));
 		expect(pageParts(pdf, "page", ACTIONS)).toMatchObject([{ boxes: [false] }]);
 	});
 

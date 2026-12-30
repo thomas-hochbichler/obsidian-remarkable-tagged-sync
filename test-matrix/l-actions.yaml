@@ -2338,6 +2338,13 @@
       file: src/pdf-actions.test.ts
       test: "pdfActionsReader > reads no page of a book until the user asks for books, and then only the handwriting on it"
 
+    - id: L15.35
+      scenario: "One short note in the margin of a book page is shown to the reader"
+      expect: "As large, and with as much quiet space, as the ink of a form; read in one piece"
+      layer: unit
+      file: src/pdf-actions.test.ts
+      test: "pdfActionsReader > shows the reader the notes of a book page as large as the ink of a form"
+
     - id: L15.5
       scenario: "An EPUB, a scanned page, a page whose print cannot be read, and a PDF that cannot be opened"
       expect: "Each counts as a book"

@@ -561,9 +561,9 @@ task above it, so leave a gap before a note that is not part of the task.
   prints. With *Your notes on PDFs* on too, that handwriting is read twice: once for the digest, once for the tasks.
 - **Measured** on the managed Qwen3-VL-8B model, with one person's invented handwriting. On 80 filled-in
   pages of ten planners, it found 215 of 216 tasks beside a printed box, read 369 of 384 lines with a drawn
-  sign right, and made no task of the 72 lines without either. Margins are harder: on 24 pages it found 64
-  of 78 tasks and made none of 66 plain notes; in smaller writing it found 55 of 64, and took 2 of 80 plain
-  notes for a task. So check the list there.
+  sign right, and made no task of the 72 lines without either. Margins are harder. With one note on
+  a page it found 21 of 24 tasks and made none of 36 plain notes. With six notes on a page it found 65 of 78,
+  and took 1 of 66 plain notes for a task. A word in a task can be wrong, so check the list there.
 
 ### Due dates
 

@@ -267,11 +267,12 @@ const FORM_INK_PADDING_PX = 100;
 const FORM_INK_AREA_PX = 2_000_000;
 
 /**
- * The ink of a PDF's form, or of one of its fields, as a reader is shown it. A planner's rows are low, so the
- * writing is small, and a field is a few lines cut close. Measured on 2026-12-30 with the managed 8B on 50
- * filled-in planner pages: 10.2 % of the letters wrong cut close, 7.1 % with the space, 5.5 % larger too.
+ * The ink of a PDF page read for Actions, or of one field of its form, as a reader is shown it. The writing is
+ * small there, and often a few words cut close. Measured on 2026-12-30 with the managed 8B on 50 filled-in
+ * planner pages: 10.2 % of the letters wrong cut close, 7.1 % with the space, 5.5 % larger too. On 60 pages
+ * with one note in the margin: 20.2 %, 11.6 % and 7.3 %.
  */
-export function rasterizeFormInk(page: RmPage): RasterImage {
+export function rasterizePdfInk(page: RmPage): RasterImage {
 	const ink = inkBounds(page);
 	const zoom = ink === null ? 1 : clamp(Math.sqrt(FORM_INK_AREA_PX / (ink.width * ink.height)), 1, FORM_INK_ZOOM);
 	const larger = ({ x, y, width, ...point }: RmPoint): RmPoint => ({ ...point, x: x * zoom, y: y * zoom, width: width * zoom });

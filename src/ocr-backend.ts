@@ -1,6 +1,6 @@
 import { withoutCrossedDots } from "./crossed-dots";
 import type { OcrBackend as OcrBackendId, OcrStatus } from "./note-builder";
-import { rasterizeFormInk, rasterizePage } from "./page-rasterizer";
+import { rasterizePdfInk, rasterizePage } from "./page-rasterizer";
 import { encodeGrayscalePng } from "./png-encoder";
 import type { RmPage } from "./rm-parser";
 import type { LayerLine } from "./text-layer";
@@ -164,13 +164,13 @@ export const NOTE_PADDING_PX = 40;
 /**
  * A scene as the PNG a backend sends: a page sized to its ink, a note with quiet space around it. A page
  * read for Actions goes without the dots its crosses were drawn over (`withoutCrossedDots`), and with what
- * its template prints, so a line beside a printed checkbox is read as one. A PDF's form is shown by its ink
- * alone, larger (`rasterizeFormInk`).
+ * its template prints, so a line beside a printed checkbox is read as one. A page of a PDF is shown by its
+ * ink alone, larger (`rasterizePdfInk`).
  */
 export function ocrImage(scene: RmPage, framing: OcrFraming = "page", options: RecognizeOptions = {}): Uint8Array {
 	if (framing === "page" && options.actions === true) {
 		const ink = withoutCrossedDots(scene);
-		return encodeGrayscalePng(ink.background?.unshown === true ? rasterizeFormInk(ink) : rasterizePage(ink, { background: true }));
+		return encodeGrayscalePng(ink.background?.unshown === true ? rasterizePdfInk(ink) : rasterizePage(ink, { background: true }));
 	}
 	return encodeGrayscalePng(rasterizePage(scene, framing === "note" ? { paddingPx: NOTE_PADDING_PX } : undefined));
 }

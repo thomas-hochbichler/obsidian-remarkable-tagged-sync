@@ -130,7 +130,8 @@ export function pdfActionsReader({ text, epub, books, device }: PdfActionsSource
 		}
 		if (!books) return "closed";
 		const written = handwritingOf(scene, page, device);
-		return hasStrokes(written) ? { scene: written, book: true } : "empty";
+		// Its print says nothing about a note in the margin, but the ink is shown larger as on a form (`rasterizePdfInk`).
+		return hasStrokes(written) ? { scene: { ...written, background: { widthPx: device.widthPx, shapes: [], unshown: true } }, book: true } : "empty";
 	};
 }
 

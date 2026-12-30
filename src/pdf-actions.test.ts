@@ -3,10 +3,14 @@ import { pageOf, stroke } from "../tests/support/crossed-dot-page";
 import { DEFAULT_SIGN_TABLE } from "./actions";
 import { printedHeadings } from "./form-fields";
 import { writtenBoxes } from "./form-boxes";
+import { pageParts } from "./llm-transcript";
+import { ocrImage } from "./ocr-backend";
+import { rasterizePdfInk } from "./page-rasterizer";
 import { joinRows, pdfActionsReader, printsRunningText } from "./pdf-actions";
 import type { PagePrint } from "./pdf-print";
 import { RM_1_2 } from "./pdf-renderer";
 import type { PdfPageText, PdfTextDocument } from "./pdf-text";
+import { encodeGrayscalePng } from "./png-encoder";
 import type { RmPage, RmStroke } from "./rm-parser";
 
 const line = (text: string, x: number, y: number, width = 400) => ({ text, x, y, width, height: 10 });
@@ -76,6 +80,14 @@ describe("pdfActionsReader", () => {
 		const answer = await ask(pdf([PARAGRAPH]), scene, { books: true });
 		expect(answer).toMatchObject({ book: true, scene: { layers: [{ strokes: [NOTE] }] } });
 		expect(await ask(pdf([PARAGRAPH]), pageOf(underline, highlighter), { books: true })).toBe("empty");
+	});
+
+	// Live check of 2026-12-30: one short note in a margin, cut close to its ink, was read with a wrong word.
+	it("shows the reader the notes of a book page as large as the ink of a form", async () => {
+		const answer = await ask(pdf([PARAGRAPH]), pageOf(NOTE), { books: true });
+		if (typeof answer === "string") throw new Error(answer);
+		expect(ocrImage(answer.scene, "page", { actions: true })).toEqual(encodeGrayscalePng(rasterizePdfInk(pageOf(NOTE))));
+		expect(pageParts(answer.scene, "page", { actions: true })).toEqual([{ kind: "ink", scene: answer.scene }]);
 	});
 
 	it("takes an EPUB, a scanned page and a page pdf.js cannot read for a book", async () => {
