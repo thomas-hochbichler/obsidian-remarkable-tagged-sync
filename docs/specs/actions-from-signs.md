@@ -380,13 +380,21 @@ them. So the measurement runs in two steps.
    the same with and without it, and a line without a printed box became no task. The measured pages
    have one line of ink for each task; a line the reader joins with the next one is not covered.
    A seventh run (2026-12-30) took PDFs, with the finished code. Real pages of ten planners, each filled in
-   three times with invented handwriting: 75 of 81 lines beside a printed box and 135 of 144 lines with a
-   drawn sign came out right, none of 27 plain lines became a task, and 55 of 61 tasks had the tag of their
-   heading. Four of the six missed boxes are one page, where the reader left out a line, so no box could be
-   given back. 24 invented pages with notes in both margins, read whole: 64 of 78 tasks, none from 66 plain
-   notes. Read note by note with the same prompt it was 67, but notes without words brought back the
-   prompt's own examples. Twelve pages in smaller writing: 28 of 34 tasks, and 2 of 38 plain notes taken for
-   one.
+   with invented handwriting, are read one field at a time. A field cut close to its ink was read worse than
+   the page as a whole, so three ways of showing it were compared on 50 pages:
+
+   | the field is shown | letters wrong | boxes | signs |
+   |---|---|---|---|
+   | cut close | 10.2 % | 131 of 135 | 227 of 240 |
+   | with 100 px of quiet space | 7.1 % | 131 of 135 | 230 of 240 |
+   | the same, 1.5 times as large | 5.5 % | 135 of 135 | 232 of 240 |
+
+   With the last one, 80 pages gave 215 of 216 boxes and 369 of 384 signs, no task from 72 plain lines, and
+   157 of 172 tasks with the tag of their heading; the 15 others are one planner, where a word of its table
+   stands between heading and line. 30 of the 80 pages were also those the geometry was chosen on.
+   24 invented pages with notes in both margins, read whole: 64 of 78 tasks, none from 66 plain notes. In
+   smaller writing: 55 of 64, and 2 of 80 plain notes taken for a task. Quiet space changed nothing there.
+   Read note by note, notes without words brought back the prompt's own examples.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per

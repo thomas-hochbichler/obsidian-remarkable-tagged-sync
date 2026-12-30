@@ -559,11 +559,11 @@ task above it, so leave a gap before a note that is not part of the task.
   when you run *Re-transcribe this note*.
 - **With a cloud backend**, your handwriting on these pages goes to your provider, without what the PDF
   prints. With *Your notes on PDFs* on too, that handwriting is read twice: once for the digest, once for the tasks.
-- **Measured** on the managed Qwen3-VL-8B model, with one person's invented handwriting. On 30 filled-in
-  pages of ten planners, it found 75 of 81 tasks beside a printed box, read 135 of 144 lines with a drawn
-  sign right, and made no task of the 27 lines without either. In the margins of 24 pages it found 64 of 78
-  tasks and made none of 66 plain notes. In smaller writing it found 28 of 34, and took 2 of 38 plain
-  notes for a task. So check the list, above all where you write small.
+- **Measured** on the managed Qwen3-VL-8B model, with one person's invented handwriting. On 80 filled-in
+  pages of ten planners, it found 215 of 216 tasks beside a printed box, read 369 of 384 lines with a drawn
+  sign right, and made no task of the 72 lines without either. Margins are harder: on 24 pages it found 64
+  of 78 tasks and made none of 66 plain notes; in smaller writing it found 55 of 64, and took 2 of 80 plain
+  notes for a task. So check the list there.
 
 ### Due dates
 

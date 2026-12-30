@@ -2324,6 +2324,13 @@
       file: src/pdf-actions.test.ts
       test: "pdfActionsReader > reads a page for writing with the headings and boxes it prints, unseen by the reader"
 
+    - id: L15.34
+      scenario: "The ink of a PDF's form is drawn for the reader: a small field, a large one, one larger than any measured, and none"
+      expect: "Half as large again with 100 px of quiet space around it; the large ones less so, never smaller than drawn; the last an empty page"
+      layer: unit
+      file: src/page-rasterizer.test.ts
+      test: "inkBounds > shows the ink of a PDF's form larger and with quiet space around it, a large page less so, and none as an empty page"
+
     - id: L15.4
       scenario: "A book page with an underline, a highlight and a note in the margin, with the option for books off and on"
       expect: "Off: not read. On: the note alone is read; a page with marks alone holds nothing to read"
