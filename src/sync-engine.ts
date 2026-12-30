@@ -5,6 +5,7 @@ import { md5Hex } from "./file-md5";
 import { pushUnique } from "./push-unique";
 import { buildDigest, type DigestPageInput, worstOcrStatus } from "./digest-pipeline";
 import { type DigestPage, digestId, NOT_TRANSCRIBED, renderDigest } from "./digest-builder";
+import { withoutTasks } from "./digest-tasks";
 import type { AddedPagesScope } from "./zotero-notes";
 import type { ZoteroNoteParts, ZoteroPass } from "./zotero-sync";
 import type { ReadwiseRecorder, ReadwiseUnit } from "./readwise-push";
@@ -1193,6 +1194,8 @@ interface UnitParams {
 	transcriptHighlights: HighlightGroup[];
 	/** The `## Digest` body of a unit with document text; "" for every other unit, and for a digest that failed to build. */
 	digest: string;
+	/** The entries `digest` was rendered from. The note shows them without the ones that are tasks (`withoutTasks`). */
+	digestPages: readonly DigestPage[];
 	/**
 	 * The digest's own OCR outcome: `undefined` when no digest was attempted for this unit, `null`
 	 * when the build threw. Read by the empty-note check, which must not fire for a unit whose
@@ -1373,6 +1376,8 @@ async function emptyBlockReport(
 	nothingReported: boolean,
 ): Promise<{ line: string; refuse: boolean } | null> {
 	if (!isEmptyManagedBlock(fields)) return null;
+	// The digest has entries, and all of them stand under Actions.
+	if (params.digest !== "") return null;
 	if (params.digestOcr === null || ocrStatus === "unavailable" || ocrStatus === "failed") return null;
 	if (nothingReported) return null;
 
@@ -1914,6 +1919,10 @@ async function writeUnit(
 		today,
 		pdfBacked: params.pdfBacked,
 	});
+	// A margin note that is a task stands under Actions, not in the digest too. Zotero and Readwise below
+	// get every note, as they have no Actions.
+	const digestPages = withoutTasks(params.digestPages, actionsRow.actionsPageLines ?? actionsRow.actionsLines ?? []);
+	const digest = digestPages === null ? params.digest : renderDigest(embedPath, digestPages);
 	const fields: NoteFields = {
 		docId: params.docId,
 		pageId: params.pageId,
@@ -1923,7 +1932,7 @@ async function writeUnit(
 		embedPath,
 		highlights: params.highlights,
 		transcript: renderTranscript(embedPath, pdf === null ? pages : ocr.pages, ocr.text, { highlights: transcriptHighlights, unitPages: params.unitPages }),
-		digest: params.digest,
+		digest,
 		// The Obsidian half completes first, always (spec §3.4): write-back runs after this note is
 		// written, so its line and its per-quote links can only be in the note the second write makes.
 		zoteroLine: null,
@@ -1970,7 +1979,7 @@ async function writeUnit(
 		if (zotero.line !== null || Object.keys(zotero.links).length > 0) {
 			// The digest is re-rendered from the same entries and the same embed path the first render
 			// used, so the only difference between the two writes is the `in Zotero` link per quote.
-			withZotero = { ...fields, zoteroLine: zotero.line, digest: renderDigest(embedPath, [...params.zotero.pages], zotero.links) };
+			withZotero = { ...fields, zoteroLine: zotero.line, digest: renderDigest(embedPath, digestPages ?? [...params.zotero.pages], zotero.links) };
 			await writeNote(deps.noteStore, "", withZotero, notePath);
 		}
 	}
@@ -3267,7 +3276,8 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 			if (rename !== null || row.entryHash !== entry.hash || isRetargeted(row, tagRouter)) return false;
 			if (digest.failed !== true && digest.ocr !== "failed" && digest.ocr !== "unavailable") return false;
 			const block = extractManagedBlock((await deps.noteStore.read(row.notePath)) ?? "");
-			if (block?.includes("\n## Digest\n") !== true) return false;
+			// A note whose margin notes are all tasks has them under Actions, and no digest.
+			if (block === null || !(block.includes("\n## Digest\n") || (pdfBacked && readActions(block) !== ""))) return false;
 			return digest.failed === true || digest.markdown.split(NOT_TRANSCRIBED).length > block.split(NOT_TRANSCRIBED).length;
 		};
 		/**
@@ -3398,6 +3408,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					highlights,
 					transcriptHighlights: split.highlights(highlights),
 					digest: digest.markdown,
+					digestPages: digest.pages,
 					digestOcr: digestPages === null ? undefined : digest.ocr,
 					unit: unitName,
 					docId: entry.id,
@@ -3539,6 +3550,7 @@ export async function runSync(deps: SyncDeps, previousIndex: SyncIndex): Promise
 					highlights,
 					transcriptHighlights: split.highlights(highlights),
 					digest: digest.markdown,
+					digestPages: digest.pages,
 					digestOcr: digestPages === null ? undefined : digest.ocr,
 					unit: unitName,
 					docId: entry.id,

@@ -96,8 +96,18 @@ template is. No keyword and no rule stands for a single template.
 
 ### PDFs, books and articles
 
-A PDF keeps its digest, and Zotero and Readwise get what they got before. Actions only adds a block
-below the digest, read in a pass of its own, also when *Your notes on PDFs* is off.
+A PDF keeps its digest, and Zotero and Readwise get what they got before. Actions adds a block below the
+digest, read in a pass of its own, also when *Your notes on PDFs* is off.
+
+- **A handwritten note that is a task stands under Actions alone.** The digest holds what the reader marked
+  and thought; a task there would be the same line twice, in two readings, one of which no tick reaches. A
+  notebook's transcript keeps its lines, as it is the whole page. So does a page added on the tablet.
+- The digest and Actions are read separately, so a note is matched to the tasks of its page by its words:
+  at most a third of the letters apart, no number the task lacks, and no words where the task has none.
+  One note may be several tasks, and up to three notes below each other the rows of one. Each task goes
+  to the closest. In every doubt the note stays: a line shown twice is a flaw, a thought gone is a loss.
+- What the block holds decides, by the words the page gave: ticked and reworded tasks keep their note away,
+  a deleted one lets it back at the next write. Zotero and Readwise get every note, as they have no Actions.
 
 - **A page to write on** -- a planner, a form, a lined page -- is read like a page of a notebook. All its
   handwriting counts, its printed boxes give lines their box back, and its printed headings become tags.
@@ -405,6 +415,11 @@ them. So the measurement runs in two steps.
    In smaller writing the last one gave 22 of 24 instead of 14. On 24 pages with notes in both margins the ink
    fills the page, so it is hardly shown larger, and little changes: 65 of 78 tasks instead of 64, and 1 of 66
    plain notes taken for one instead of none; in smaller writing 55 of 64 both ways, and 1 of 80 instead of 2.
+
+   On the same pages, in both sizes of writing, the digest was built too. Of the tasks found, 33 of 43 on
+   pages with one note stood under Actions alone, and 78 of 120 on pages with six; the others stood in the
+   digest too, as the two readings differed too much or the digest had joined them to another note. No
+   thought was lost: of 254 entries that were none, two were left out, and both stood in a task's text.
 2. **Real notebooks, local only, after the build.** The user names two or three real notebooks,
    re-reads them with the built feature in their own vault, and judges the Actions against a short
    checklist from the agent. It passes with at most one wrong kind in 20 marked lines per
@@ -460,6 +475,8 @@ field as a tag, not as a heading inside the Actions section.
 On 2026-12-30, after a to-do list in PDF form gave no task, the user decided: Actions works on PDFs too.
 A switch for each tag was rejected as too cumbersome. One option for books and articles takes its place,
 and planners and forms need none.
+Later that day, after the first task from an article stood in the digest too, the user decided: a margin
+note that is a task stands under Actions alone.
 
 Decided by the agent: Tasks emoji format; `#event` with the date, time kept in the text; moved
 tasks give no item (changed during writing from a `[>]` status, because Tasks counts unknown

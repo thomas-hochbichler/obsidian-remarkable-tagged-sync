@@ -7736,6 +7736,65 @@ describe("Actions on PDFs (Pro, issue #317)", () => {
 		expect(digests[0].trimEnd()).toBe(digests[1].trimEnd());
 	});
 
+	/** The reader above, with margin notes read as `note`. */
+	const readerOf = (note: string, answers: (string | null)[]): OcrBackend => {
+		const [forDigest, tasks] = [fakeOcrBackend({ status: "ok", text: note, confidence: 90 }), reader(answers)];
+		return { ...tasks, recognize: vi.fn(async (...args: Parameters<OcrBackend["recognize"]>) => (args[3]?.actions === true ? tasks : forDigest).recognize(...args)) };
+	};
+
+	it("lists a margin note that is a task under Actions alone, and hands it to Readwise as before", async () => {
+		const record = vi.fn<ReadwiseRecorder["record"]>(async () => {});
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]), readwise: { record } });
+
+		const { index, skipErrors } = await runSync(deps, EMPTY_SYNC_INDEX);
+
+		const note = (await deps.noteStore.read(NOTE))!;
+		expect(note).not.toContain("## Digest");
+		expect(note.match(/Milch kaufen/gu)).toHaveLength(1);
+		expect(await taskLines(deps.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`]);
+		expect(skipErrors).toEqual([]);
+		expect(record.mock.calls[0][0].pages[0].notes).toMatchObject([{ text: "• Milch kaufen" }]);
+
+		// Ticked, reworded and synced again with the page unchanged: the note does not come back.
+		await deps.noteStore.write(NOTE, note.replace("- [ ] Milch kaufen", "- [x] Hafermilch kaufen"));
+		await runSync({ ...deps, api: await planner("h2", { p0: "a" }), ocrBackend: readerOf("• Milch kaufen", []) }, index);
+		expect(await deps.noteStore.read(NOTE)).not.toContain("## Digest");
+		expect(await taskLines(deps.noteStore)).toEqual([`- [x] Hafermilch kaufen ${link(1)} #work`]);
+	});
+
+	it("moves the task out of the digest of a note written before", async () => {
+		const before = depsOf(await planner("h1", { p0: "a" }), [], { ocrBackend: readerOf("• Milch kaufen", []), actions: actionsWith(false) });
+		const { index } = await runSync(before, EMPTY_SYNC_INDEX);
+		expect(await before.noteStore.read(NOTE)).toContain("## Digest");
+
+		const { skipErrors } = await runSync({ ...before, api: await planner("h2", { p0: "a" }), ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]), actions: actionsWith(true) }, index);
+
+		expect(skipErrors).toEqual([]);
+		expect(await before.noteStore.read(NOTE)).not.toContain("## Digest");
+		expect(await taskLines(before.noteStore)).toEqual([`- [ ] Milch kaufen ${link(1)} #work`]);
+	});
+
+	it("shows a margin note in the digest again once its task was deleted", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]) });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		await deps.noteStore.write(NOTE, (await deps.noteStore.read(NOTE))!.replace(/- \[ \] Milch.*\n/u, ""));
+
+		await runSync({ ...deps, api: await planner("h2", { p0: "a2" }), ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]) }, index);
+
+		expect(await taskLines(deps.noteStore)).toBeNull();
+		expect(await deps.noteStore.read(NOTE)).toMatch(/## Digest[\s\S]*• Milch kaufen/u);
+	});
+
+	it("leaves the note as it was when a re-read fails and its margin notes were all tasks", async () => {
+		const deps = depsOf(await planner("h1", { p0: "a" }), [], { ocrBackend: readerOf("• Milch kaufen", ["• Milch kaufen"]) });
+		const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+		const before = await deps.noteStore.read(NOTE);
+
+		await runSync({ ...deps, ocrBackend: fakeOcrBackend({ status: "failed", text: "", confidence: null }) }, invalidateRows(index, [KEY]));
+
+		expect(await deps.noteStore.read(NOTE)).toBe(before);
+	});
+
 	it("lists tasks with Your notes on PDFs off too, and does not call the note empty", async () => {
 		const deps = depsOf(await planner("h1", { p0: "a" }), ["• Milch kaufen"], { marginNotes: false });
 

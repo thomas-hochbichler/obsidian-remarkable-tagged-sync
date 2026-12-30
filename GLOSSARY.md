@@ -70,7 +70,7 @@ the person using it lives in [README.md](README.md).
   found on the note's pages: one task line per item, open or done, each linked to its page, in the format
   the Tasks plugin reads. In a notebook the plugin makes it from the transcript, without a second model
   call, and it does not replace the transcript: the signed lines stay there as written. On a PDF the
-  pages are read for it alone, and the digest stays as it is. Beside the task lines
+  pages are read for it alone, and a margin note that is only a task leaves the digest. Beside the task lines
   the block can hold two lines of its own: the line saying since when Actions stopped updating for
   the note, and the line naming the pages read while Actions was off or with an earlier sign table.
   Not *tasks section* or *to-dos*.

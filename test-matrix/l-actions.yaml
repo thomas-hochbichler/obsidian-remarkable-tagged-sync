@@ -2415,6 +2415,104 @@
       file: src/sync-engine.test.ts
       test: "Actions on PDFs (Pro, issue #317) > gives the digest and the Zotero notes the same words as with Actions off"
 
+    - id: L15.36
+      scenario: "A margin note is a task: read alike, a few letters off, without its sign, with the sign read as a zero"
+      expect: "It leaves the digest"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > leaves out a note that is a task, with or without its sign and read a few letters off"
+
+    - id: L15.37
+      scenario: "One word of the note is read quite differently in its task"
+      expect: "It leaves the digest"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > leaves out a note with one word read quite differently in its task"
+
+    - id: L15.38
+      scenario: "The digest has the two rows of one task as two notes: below each other, in two margins, and one without a place"
+      expect: "Both leave it only where they stand below each other; the thought between them stays"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > leaves out the rows of one task that the digest took for notes of their own, and only where they stand below each other"
+
+    - id: L15.39
+      scenario: "A thought, a task with a thought in the same note, and a note with fewer words than the task"
+      expect: "Each stays in the digest whole"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > keeps a thought, a note with a thought beside its task, and one that says less than the task"
+
+    - id: L15.40
+      scenario: "A note with another number than the task, one that could not be read, and one that is a sign alone"
+      expect: "Each stays in the digest"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > keeps a note with another number than the task, and one that could not be read"
+
+    - id: L15.41
+      scenario: "One note holds several tasks written below each other, once with a line between them that is none"
+      expect: "The first leaves the digest, the second stays whole"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > leaves out one note for several tasks written below each other, and keeps it when one line is no task"
+
+    - id: L15.42
+      scenario: "Two notes are like one task, and two equal notes are two tasks"
+      expect: "Only the closer one leaves the digest; both equal ones do"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > takes each task for one note, the closest"
+
+    - id: L15.43
+      scenario: "The same words stand on two pages, and are a task on one; a task line has lost its page link"
+      expect: "Only the note of that page leaves the digest; without a link none does"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > looks for a task on the note's own page alone, and at no task without a page"
+
+    - id: L15.44
+      scenario: "A task and a thought are written beside the same highlight"
+      expect: "The task leaves the digest; the highlight and the thought stay"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > leaves out a note beside a highlight and keeps the highlight"
+
+    - id: L15.45
+      scenario: "A page added on the tablet holds a task"
+      expect: "The digest keeps the page's whole text"
+      layer: unit
+      file: src/digest-tasks.test.ts
+      test: "withoutTasks > keeps a page added on the tablet whole"
+
+    - id: L15.46
+      scenario: "A PDF whose one margin note is a task is synced, then ticked and reworded in the note, and synced again"
+      expect: "The note has the task under Actions and no digest, both times; Readwise gets the margin note"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > lists a margin note that is a task under Actions alone, and hands it to Readwise as before"
+
+    - id: L15.47
+      scenario: "A PDF synced with Actions off, its digest one margin note that is a task, syncs again with Actions on"
+      expect: "The task moves under Actions; the note is not held back for losing its digest"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > moves the task out of the digest of a note written before"
+
+    - id: L15.48
+      scenario: "The user deletes such a task from the note, and the page changes on the tablet"
+      expect: "The task stays away, and its margin note is in the digest again"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > shows a margin note in the digest again once its task was deleted"
+
+    - id: L15.49
+      scenario: "A note without a digest, its margin notes all tasks, is read again while the reader fails"
+      expect: "The note stays as it was"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > leaves the note as it was when a re-read fails and its margin notes were all tasks"
+
     - id: L15.14
       scenario: "Your notes on PDFs is off"
       expect: "The tasks are listed all the same, and the diagnostics do not call the note empty"

@@ -541,14 +541,18 @@ place on the page, and the transcript shows it over your lines.
 
 **A planner, a form or a lined page in PDF form gives its tasks by itself** once Actions is on. Your signs
 count, a line beside a printed checkbox becomes a task, and the printed heading above it becomes its tag.
-The tasks stand below the [digest](#annotated-pdfs), which stays as it is, and so does what
-[Zotero](#zotero) and [Readwise](#readwise) get. *Your notes on PDFs* can be off.
+The tasks stand below the [digest](#annotated-pdfs). *Your notes on PDFs* can be off.
 
 **For books and articles, switch on *Actions in books and articles*.** It is off at first. Then a sign in
 the margin makes a task: write "• check the source" beside a paragraph, and the note lists it. A margin
 note without a sign stays a note. A task may run over several rows: a row without a sign belongs to the
 task above it, so leave a gap before a note that is not part of the task.
 
+- **A handwritten note that is only a task stands under Actions, not in the digest too.** A note that says more
+  than its tasks stays in the digest whole. The two are read separately, so a task can still stand in
+  both when the readings differ too much. Delete the task, and the note comes back into the digest the next
+  time the document changes. [Zotero](#zotero) and [Readwise](#readwise) have no Actions, so they get
+  every note as before.
 - **How the plugin tells them apart:** a page with four long printed lines closely below each other is one
   to read, and so is every page of a PDF where at least half of the pages looked at are like that. An EPUB is a
   book. If it guesses wrong on a page, delete the task in the note; it does not come back.
