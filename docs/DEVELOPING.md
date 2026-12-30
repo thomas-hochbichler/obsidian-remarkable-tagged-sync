@@ -156,7 +156,7 @@ clear it and no release could pass the gate. With the override ESLint reported t
 the same files as without it. Drop the entry once the tree asks for 11 on its own. The pin is exact,
 so Dependabot cannot move it ("latest resolvable version" stays at the pin and the security update
 fails): when a new minimatch advisory lands, raise the pin by hand. It went from 11.0.1 to 11.0.10
-for GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4.
+for GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4, and to 11.0.25 for GHSA-p9q2-3w37-w9wr.
 
 Locally, the same two commands run on demand. There is no pre-push hook for them on purpose.
 
