@@ -28,7 +28,7 @@
 					"page-one": "2026-01-01",
 					"page-two": "2026-01-01"
 				},
-				"noteId": "53a9c2a2-04ce-4d6e-8954-a08a9d3d232a",
+				"noteId": "1b2dabcf-ec62-4913-9564-78b2c0f7cc8f",
 				"folder": "Inbox"
 			},
 			"doc-notes:work": {
@@ -50,7 +50,7 @@
 					"page-one": "2026-01-01",
 					"page-two": "2026-01-01"
 				},
-				"noteId": "2076472f-4a32-44ed-9ac2-5007823581ea",
+				"noteId": "0ed26ab4-4e90-4373-9ed1-f6aa4015e52d",
 				"folder": "Work/Notes"
 			},
 			"doc-paper:read": {
@@ -69,7 +69,7 @@
 				"firstSeen": {
 					"page-list": "2026-01-01"
 				},
-				"noteId": "a8e85e65-0e0c-4e38-b840-79d164560c10",
+				"noteId": "dbb82ee8-48c6-4cf6-8c73-244cb5618338",
 				"folder": "Reading"
 			}
 		}
