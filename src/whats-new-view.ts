@@ -33,9 +33,9 @@ const PICTURE_CAPTION =
 const BOXES_TITLE = "New: the checkboxes of your template count too";
 const BOXES_INTRO =
 	"Write beside a checkbox that your template prints, and the line becomes a task. Tick or cross the box, and the task is done. The box has to stand in front of the line. A task under a printed heading gets it as a tag, such as #urgent. With a cloud model, what the template prints goes to your provider together with the page.";
-const TASK_APP_TITLE = "New: your tasks in Todoist, and back";
-const TASK_APP_INTRO =
-	"Together with the plugin Another Simple Todoist Sync, your tasks go to Todoist, and a tick or a moved date comes back into the note. You can also reword and reschedule a task in the note now, and it keeps updating.";
+const CHANGE_TITLE = "New: change a task in the note";
+const CHANGE_INTRO =
+	"You can reword and reschedule a task under Actions now, and the note keeps updating. Your words stay until you change the line on the tablet, and your due date until the page names another day.";
 const ACTIONS_HERE_TITLE = "Will Actions work here?";
 const BACKGROUND_TITLE = "New: your template in the PDF ";
 const BACKGROUND_INTRO =
@@ -207,8 +207,8 @@ export class WhatsNewView extends ReleaseView {
 		page.createEl("h2", { text: BOXES_TITLE });
 		page.createEl("p", { text: BOXES_INTRO });
 
-		page.createEl("h2", { text: TASK_APP_TITLE });
-		page.createEl("p", { text: TASK_APP_INTRO });
+		page.createEl("h2", { text: CHANGE_TITLE });
+		page.createEl("p", { text: CHANGE_INTRO });
 
 		page.createEl("h2", { text: ACTIONS_HERE_TITLE });
 		this.worksHereEl = page.createDiv();

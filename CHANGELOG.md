@@ -28,10 +28,9 @@ workflow publishes the section as the GitHub release body. See
   "Deadline" field counts too. The page is read field by field, so it takes longer, and a cloud backend gets
   one request for each field you wrote in. See
   [Template headings as tags](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#template-headings-as-tags).
-- **Tasks work with Todoist, both ways (Pro).** Together with the plugin Another Simple Todoist Sync, the
-  tasks you write on the tablet go to Todoist, and a tick, a moved due date, a new title or a comment
-  comes back into the note. Set the tag that plugin looks for in the new field *Tag for every task*. See
-  [Todoist](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#todoist).
+- **A tag for every task (Pro).** Write one in the new field *Tag for every task*, such as `#task` if that is
+  your global filter in Tasks, and every task under Actions gets it. A note takes it the next time its
+  notebook changes.
 - **You can reword and reschedule a task under Actions (Pro).** The note used to stop updating. Now your
   words stay until you change the line on the tablet, and your due date until the page names another day.
   A tag, a link, a block id or a note beneath the task stays too. A task line of your own is still an

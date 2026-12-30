@@ -3313,7 +3313,7 @@ describe("the sign table and the Actions heading", () => {
 	it("takes a tag for every task with or without its #, says why one is not taken, and is shut to a free vault", async () => {
 		const { plugin, tab } = await tabWith(TRIAL);
 		const tag = row(draw(tab), "Tag for every task");
-		const usual = "For a plugin that looks for tasks by a tag, such as #todoist. Empty for none. A note takes a new tag the next time its notebook changes.";
+		const usual = "For a plugin that looks for tasks by a tag, such as #task. Empty for none. A note takes a new tag the next time its notebook changes.";
 		const now = () => [tag.setting.desc, plugin.data.actionsTag];
 		expect(tag.setting.texts[0]).toMatchObject({ value: "", disabled: false, placeholder: "None" });
 		expect(now()).toEqual([usual, null]);

@@ -144,7 +144,8 @@ keeps what that plugin, Tasks or the user puts there. Until then an id on a line
 
 - **Everything added to a line stays on it**: an id in any form, a tag, a link, a priority, a block id,
   words behind the page link. So do the lines indented beneath a task, such as Todoist's comments. The
-  id matters most: a task app takes a task whose id is gone for deleted.
+  id matters most: a task app takes a task whose id is gone for deleted. A comment that holds a due date
+  is no id, as every task due that day has the same one.
 - **Words changed in the note win until the line changes on the page** (decided by the user), so a
   misreading can be corrected for good. A line read a letter or two off has not changed.
 - **A due date moved, added or taken off in the note wins until the page names another day** (decided by
@@ -162,7 +163,10 @@ keeps what that plugin, Tasks or the user puts there. Until then an id on a line
   is, the note is left alone.
 - **A tag for every task** can be set, for the app that looks for one. It comes after the tag of the sign
   and of the heading. Default: none.
-- **A new note with tasks is written twice**, as the Todoist plugin only looks at notes that change.
+- **A new note with tasks is written twice**, as a task app's plugin may only look at notes that change.
+- **The README names no plugin for Todoist** (decided by the user, 2026-12-30). Two were tested: Another
+  Simple Todoist Sync 0.8.8 created and deleted the same tasks in a loop while the note was open in Reading
+  view, and Sync Todoist 1.2.0 fills the lines with technical text.
 
 ### Readers
 

@@ -862,7 +862,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 	 */
 	private actionsTagItem(unlocked: boolean): SettingDefinition {
 		const name = unlocked ? "Tag for every task" : "Tag for every task (Pro)";
-		const desc = "For a plugin that looks for tasks by a tag, such as #todoist. Empty for none. A note takes a new tag the next time its notebook changes.";
+		const desc = "For a plugin that looks for tasks by a tag, such as #task. Empty for none. A note takes a new tag the next time its notebook changes.";
 		return {
 			name,
 			desc,

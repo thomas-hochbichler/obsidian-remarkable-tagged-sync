@@ -485,6 +485,8 @@ list that opens under its field. The default:
   sentences. Moved tasks (`>`, `<`) and notes (`—`) give none, unless you add them to the table.
 - **Your own meaning is a tag.** Add a row such as `!` → open task → `#important`, or `@` → open
   task → `#followup`, and query the tag in Tasks.
+- **One tag for all tasks** goes in the field *Tag for every task*, such as `#task` if that is your global
+  filter in Tasks. A note takes it the next time its notebook changes.
 - **Checkboxes count, drawn or printed.** An empty box is an open task, a ticked or crossed one is
   done. The transcript shows them as `☐` and `☑`, so Tasks lists each task once. If you changed the
   table in version 1.13.0, it has no box rows: add them and pick the two boxes from the list.
@@ -636,34 +638,6 @@ overdue tasks and the day's own.
 - **Any other change is an edit**, and the note stops updating, as every synced note does: a task line of
   your own, a line of text between the tasks, or a change outside the Actions section. Tasks also adds a
   line when you complete a task you made recurring, so do not add `🔁` here.
-
-### Todoist
-
-Your handwritten tasks can go to Todoist and come back ticked. A second plugin does the transfer; Tagged
-Sync writes the tasks so that it finds them, and keeps what it adds to their lines.
-
-1. Install [Another Simple Todoist Sync](https://community.obsidian.md/plugins/another-simple-todoist-sync),
-   enter your Todoist token in its settings, and choose a default project. Without a project, no task
-   arrives.
-2. In its settings, look up the tag it looks for: `#tdsync`, unless you change it.
-3. Write the same tag in Tagged Sync's settings, in the field **Tag for every task**. A note takes it the
-   next time its notebook changes. To send the tasks of a note you have already, open it and run
-   *Re-transcribe this note*.
-
-What was checked on 29 December 2026, with version 0.8.8 and pages made up for the test:
-
-- **From the page to Todoist**: new tasks with their due dates and tags, a task done on the tablet, a line
-  you wrote on, and a line you erased.
-- **From Todoist to the note**: a task ticked off, a due date moved or added, a new title, and a comment.
-  All of it stayed when the page changed afterwards, and each task was in Todoist once.
-- **A change made in Todoist takes a few minutes**: Todoist reports it after about one, and the other
-  plugin looks at intervals you can set.
-- **The title in Todoist holds the link to the page**, as text, and Todoist gets a label `page` from it.
-- **The task's text goes to Todoist's servers**, as with any task you make there, and with it the names of
-  the note and the PDF. The page itself does not.
-- Leave that plugin's *full vault sync* off: it would tag every task in your vault.
-
-Other plugins should work the same way if they mark a task on its own line, but they are not tested.
 
 ### Switching it on, and off
 
