@@ -64,6 +64,9 @@ workflow publishes the section as the GitHub release body. See
 
 ### Fixed
 
+- **A page keeps the text below a small heading of its own.** When you changed one page of a notebook, the
+  other pages kept their text only up to the first third-level heading (`###`) on them, and the rest left
+  the note. If text is missing in a note, open it and run *Re-transcribe this note*.
 - **"Deadline 30.12." at the top of a page was taken for the day the page was written**, so "tomorrow" in
   a task counted from the deadline. It now counts from the page's own date, or from the day the plugin
   first saw the page.

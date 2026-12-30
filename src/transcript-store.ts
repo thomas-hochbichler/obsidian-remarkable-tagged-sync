@@ -98,7 +98,8 @@ export function transcriptSections(body: string): Map<number, string> {
 	}
 
 	const sections = new Map<number, string>();
-	for (const chunk of region.split(/\n(?=### )/)) {
+	// Only at a page's own heading: any other `###` is a heading the writer wrote on the page.
+	for (const chunk of region.split(/\n(?=### \[\[[^\]\n]*\|Page \d+\]\]\n)/)) {
 		const match = chunk.match(/^### \[\[[^\]\n]*\|Page (\d+)\]\]\n\n([\s\S]*)$/);
 		if (match === null) continue;
 		sections.set(Number(match[1]), match[2].trimEnd());
