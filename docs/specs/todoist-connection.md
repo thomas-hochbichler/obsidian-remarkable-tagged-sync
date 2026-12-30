@@ -102,8 +102,8 @@ is said while all is well.
   task is looked up by its id before it counts as done or deleted.
 - **Every change to send has an id of its own, stored before it is sent.** After a lost answer the same id goes
   again, and Todoist takes it once. The id of a new task follows from the note, the page and the words, so
-  two computers that share the vault do not make it twice. (That Todoist holds ids of two computers together
-  is to be checked live.)
+  two computers that share the vault do not make it twice. (Checked live on 2026-12-30 with two clients and
+  one token.)
 - **Changes in a note go through the vault's own read-and-write step**, on the lines as they stand at that
   moment, never from a text read earlier or from an open editor. That was the fault of the plugin that deleted
   tasks. A line that is no longer there is not written.

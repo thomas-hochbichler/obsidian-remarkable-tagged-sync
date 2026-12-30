@@ -1,0 +1,95 @@
+# Todoist connection (spec `docs/specs/todoist-connection.md`), starting with the client that talks to
+# Todoist's API v1.
+#
+# The load-bearing rows are O1.3 (a change without an answer is not taken for done), O1.6 (an answer that
+# cannot be read is no answer without tasks, which would close or remove every task) and O1.9 (the same
+# change goes again with the same id, or a task is made twice).
+
+- feature: O1
+  name: Todoist's API
+  code: src/todoist-client.ts
+  tier: pro
+  scenarios:
+    - id: O1.1
+      scenario: An exchange with nothing to send
+      expect: One request with the stored token, for the tasks alone, and no commands in it
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > asks what changed since the token, and sends no commands when there is nothing to send"
+
+    - id: O1.2
+      scenario: New tasks with and without a day and a project, a new title, a day taken off, new labels, a done and a reopened task
+      expect: Each goes in Todoist's form, and a field that is to stay is not in it, so a time or a recurrence survives
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > sends each change in Todoist's form, and leaves out what is to stay"
+
+    - id: O1.3
+      scenario: Of six changes Todoist takes two, refuses two, leaves one out and gives one new task no id
+      expect: Two taken with their tasks, two refused with the reason, and two that go again
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > tells the changes taken, with the id of a new task, from those refused and those not answered"
+
+    - id: O1.4
+      scenario: Todoist lists an open, a completed, a deleted and a recurring task, in the form seen live
+      expect: Each is told from the others, with the title as text and the day it was completed
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > reads open, completed, deleted and recurring tasks as Todoist sent them on 2026-12-29"
+
+    - id: O1.5
+      scenario: A due date with a time, in UTC around midnight, or unreadable; a completed task without its day
+      expect: The day it is here, none for the unreadable, and a completed task is never read as open
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > takes the day here of a time, and never reads a completed task without its day as open"
+
+    - id: O1.6
+      scenario: The answer is no JSON, has no token or no list of tasks, or holds a task without an id or a title
+      expect: The exchange fails; it is never taken for an answer without tasks
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > fails on an answer it cannot read, rather than take it for one without tasks"
+
+    - id: O1.7
+      scenario: Todoist answers 401, 403, 400, 404, 429, 500 or 503, or the computer is offline
+      expect: The token, the request or the network is named as the cause
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > says whether the token, the network or the request is at fault"
+
+    - id: O1.8
+      scenario: Todoist never answers
+      expect: The exchange ends after the timeout
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > stops waiting for a server that never answers"
+
+    - id: O1.9
+      scenario: Todoist answers 429 and asks for three seconds
+      expect: It waits once, and sends the same changes with the same ids
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > waits once as long as Todoist asks, and sends the same changes with the same ids"
+
+    - id: O1.10
+      scenario: 101 changes in one request
+      expect: Refused before anything is sent
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "an exchange with Todoist > refuses more changes than Todoist takes, before asking"
+
+    - id: O1.11
+      scenario: The account has an Inbox, a project, an archived and a deleted one
+      expect: The settings can offer the Inbox, marked as such, and the project
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "the projects > are listed with the Inbox marked, without archived and deleted ones"
+
+    - id: O1.12
+      scenario: The list of projects is missing or unreadable, or the token is refused
+      expect: It fails with the cause, and offers no empty list
+      layer: unit
+      file: src/todoist-client.test.ts
+      test: "the projects > fail on an answer without them, and on a refused token"
