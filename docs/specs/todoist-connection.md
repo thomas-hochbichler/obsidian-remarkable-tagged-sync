@@ -1,7 +1,9 @@
 # Todoist connection
 
-Status: agreed with the user on 2026-12-29 and 2026-12-30. Being built on a branch of its own. It does not
-reach main before Todoist has answered whether a paid plugin may do this.
+Status: agreed with the user on 2026-12-29 and 2026-12-30, built, and part of 1.14.0 (decided by the user on
+2027-01-01). Todoist answered on 2026-12-31 that a paid plugin may do this, without an approval or a fee. It
+asks for the sentence under "What the texts have to say", in the plugin and on the website, and for a word on
+its data in the plugin's own privacy policy.
 
 ## Problem
 
@@ -74,8 +76,8 @@ is said while all is well.
 - **Sign-in is an API token** the user copies from Todoist's settings, as with Readwise (decided by the user on
   2026-12-30, instead of a sign-in in the browser). It is kept in this computer's Keychain, never in the
   plugin's data, and each computer needs it once.
-- **Switching on asks** whether the open tasks already in the vault go too, and names their number. On no, only
-  new ones go. Switched off and on again, it asks again about those left out, which is the way to change one's
+- **Switching on asks** whether the open tasks already in the vault go too, and names their number. Without a
+  filter it also says how to send only some. On no, only new ones go. Switched off and on again, it asks again about those left out, which is the way to change one's
   mind. A filter changed so that tasks already there would go asks the same question.
 - **When another plugin's Todoist id stands on the lines**, the question says so first, as the tasks would be
   in Todoist twice.
@@ -94,7 +96,8 @@ is said while all is well.
 ### What the texts have to say
 
 - The connection is "not created by, affiliated with, or supported by Todoist".
-- The words of the tasks and the names of the vault and the notes go to Todoist's servers in the U.S.
+- The words of the tasks and the names of the vault, its folders and the notes go to Todoist's servers in the
+  U.S.
 - Todoist can change or end the access. No text promises that it lasts.
 
 ## Implementation decisions
@@ -146,4 +149,6 @@ is said while all is well.
 - Tasks outside the Actions section, and tasks made in Todoist.
 - Comments, sub-tasks, priorities, sections and a time of day.
 - Ticking on the tablet from Todoist: a sync never writes to the tablet.
-- A sign-in in the browser. If Todoist asks for it in its answer, it replaces the token before the release.
+- A sign-in in the browser. Todoist's answer allows it and says nothing about the token; its developer docs name
+  it for the accounts of other users. The user keeps the token, as other Obsidian plugins use it too
+  (2027-01-01).

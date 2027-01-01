@@ -6,9 +6,9 @@
 [![branches](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/badges/.coverage-badge-branches.json)](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/.coverage-baseline.json)
 
 > **Disclaimer:** Tagged Sync for reMarkable is an unofficial, community-built plugin. It is not
-> affiliated with, endorsed by, or supported by reMarkable AS or Readwise, Inc. "reMarkable" is a
-> trademark of reMarkable AS and "Readwise" a trademark of Readwise, Inc.; both are used only to
-> describe compatibility.
+> created by, affiliated with, endorsed by, or supported by reMarkable AS, Readwise, Inc. or Todoist.
+> "reMarkable" is a trademark of reMarkable AS and "Readwise" a trademark of Readwise, Inc.; "Todoist"
+> belongs to its owner. All three are used only to describe compatibility.
 
 Tag a notebook or a PDF on your reMarkable, and it lands in the vault folder you mapped — your
 handwriting transcribed, your highlights quoted.
@@ -37,7 +37,8 @@ it does on a Mac.
 <sub>PDF shown: Kang et al., <a href="https://arxiv.org/abs/2510.00615">ACON: Optimizing Context
 Compression for Long-horizon LLM Agents</a>, CC BY 4.0.</sub>
 
-**Desktop only** · **one-way** (reMarkable → Obsidian, and → Zotero and Readwise) · **Sync never
+**Desktop only** · **one-way** (reMarkable → Obsidian, and → Zotero and Readwise; only your tasks go
+[both ways between the note and Todoist](#todoist), if you connect it) · **Sync never
 writes to your tablet.** Send puts a PDF on it only when you run it, and never changes, deletes or
 moves anything you put there yourself. The one thing it clears away is its own earlier copy of a
 vault file, into the tablet's trash: without asking while nobody has touched that copy, and only on
@@ -92,6 +93,8 @@ Every feature at a glance, Free against Pro. Most rows link to the section that 
 | [The render as a Zotero attachment — opt-in](#zotero) | — | ✓ |
 | **Readwise** | | |
 | [Your highlights and margin notes pushed to Readwise, one entry per document](#readwise) | — | ✓ |
+| **Todoist** | | |
+| [Your handwritten tasks in Todoist, kept the same on both sides](#todoist) | — | ✓ |
 | **Organization** | | |
 | [Tag → folder routing](#how-it-works) | 1 tag | unlimited |
 | [Selective sync — only what you tag](#how-it-works) | ✓ | ✓ |
@@ -131,6 +134,7 @@ Obsidian itself must be the **desktop** app — see [Limitations](#limitations).
 - [Send from the vault](#send-from-the-vault)
 - [Zotero](#zotero)
 - [Readwise](#readwise)
+- [Todoist](#todoist)
 - [Syncing without the cloud](#syncing-without-the-cloud)
 - [Annotated PDFs](#annotated-pdfs)
 - [What gets synced](#what-gets-synced)
@@ -437,7 +441,8 @@ planner or a form in PDF form [gives its tasks too](#actions-on-pdfs).
 ```
 
 (The file name in the link is shortened here.) The lines are in the format of the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks)
-plugin, so Tasks can list, sort and tick them across your whole vault.
+plugin, so Tasks can list, sort and tick them across your whole vault. They can go to
+[Todoist](#todoist) as well.
 
 ![A handwritten meeting page and its note in Obsidian: on the left the page with dots, a crossed dot, dashes and a circle in front of its lines; on the right the transcript and, below it, the Actions section with six tasks, one of them ticked, four with a due date and one tagged #event](docs/screenshot-actions.png)
 
@@ -749,6 +754,8 @@ Everything not listed here is free and stays free. These are paid:
   in a PDF planner with a sign, listed in its note after the transcript for the Tasks plugin, with due dates and your own
   tags.
   Measured only on the managed Qwen3-VL-8B model.
+- **[The Todoist connection](#todoist)** — those tasks in your own Todoist account, and what you tick
+  or change there back in the note.
 
 **€24, once.** No subscription, no renewal, no expiry. The licence is for one person, on up to 50
 devices, at home and at work.
@@ -784,7 +791,8 @@ If it happens again:
   so in public and stop selling licences.** I will not take money for something that cannot work.
 
 The same applies to the transcription providers (Anthropic, OpenAI, Google, OpenRouter, Ollama, LM
-Studio). They set their own models, prices and rules. I do not control those either.
+Studio) and to Zotero, Readwise and Todoist. They set their own models, prices and rules, and can change
+or end the access. I do not control those either.
 
 Updates come through the Obsidian plugin store, to everyone, for as long as the plugin is sold. What
 I promise is effort, not dates.
@@ -1128,6 +1136,69 @@ highlight — a one-line margin note, say — from the review; the highlight its
 **Open in Readwise** opens the Readwise book of the note you are in. **Push to Readwise again**
 appears only in a note whose book you deleted in Readwise.
 
+## Todoist
+
+*[Tagged Sync Pro](#tagged-sync-pro). Not created by, affiliated with, or supported by Todoist.*
+
+The tasks you mark by hand land in Todoist. Tick one there, and it is ticked in your note too.
+
+**What you need:** [Actions](#actions-tasks-from-your-signs-pro), which lists the tasks in your notes, and
+a Todoist account. Todoist is a separate service with its own plans and limits; nothing of it is sold
+through this plugin.
+
+**What goes to Todoist.** Every open task under Actions, from notebooks and [PDFs](#actions-on-pdfs):
+
+- its words as the title, its due date as the day, and its tags as labels;
+- a link in the description that opens the note in Obsidian. It works on a computer that has the vault.
+  On a phone it is not checked.
+
+Events (`#event`) and tasks that are already done stay in Obsidian, and so does every task you type into
+another note. The page itself is never sent.
+
+**What comes back into the note:** a tick, new words, another due date, and a task you reopen. A
+recurring task moves to its next day. Comments, sub-tasks, priorities, a time of day and labels of your
+own stay in Todoist, and the plugin leaves them alone. Nothing reaches the tablet.
+
+### Connecting Todoist
+
+1. In Todoist, open Settings → Integrations → Developer and copy your API token.
+2. In Obsidian, open Settings → Tagged Sync → *Todoist*. Under **Todoist API token**, pick or create an
+   entry in Obsidian's keychain and paste the token. It opens your whole Todoist account, so treat it like
+   a password. It stays in the keychain of this computer and is not synced with your vault, so add it on
+   each computer that should connect.
+3. To send only some of your tasks, name their tag under **Only tasks with this tag**, such as `#work`.
+   Left empty, every open task under Actions goes.
+4. Choose the project for new tasks, if it is not to be the Inbox.
+5. Switch on **Connect tasks to Todoist**. If open tasks are in your notes already, the plugin names their
+   number and asks whether they go too. With *Only later ones*, just the tasks added from then on go.
+
+The plugin then exchanges changes by itself while Obsidian is open: every five minutes, shortly after you
+change a note, and after each sync. It needs no tablet for that. *Connection*, at the top of the *Todoist*
+page, says how many tasks are in Todoist and whether anything is wrong.
+
+### When a task changes
+
+- **Only one side changed:** that change counts.
+- **Both sides changed the words or the date:** the note wins. **Done wins over open**, from either side.
+- **A task that leaves the note is completed in Todoist, never deleted**, also when you erase it on the
+  tablet. If its line comes back, the task is open again.
+- **A task you delete in Todoist leaves the Actions list** and does not come back. The transcript still
+  has its line.
+- **A task you move to another project** in Todoist stays there and stays connected.
+- **A task you crossed on the tablet and reopen in Todoist** is done again the next time its page is read.
+
+### Switching the connection off
+
+Without the switch or the token, or when Pro ends, all tasks stay as they are on both sides. Switched
+on again, the plugin goes on with the tasks it knows, and makes none twice. If you paste the token of another
+account, the plugin stops before it sends anything, and the settings offer to start over there.
+
+- **Use one connection only.** If another Todoist plugin sends the same tasks, each is in Todoist twice.
+  The plugin warns you when it finds such an id on a task, before you switch it on.
+- **If Todoist cannot be reached**, your changes wait for the next exchange. A task Todoist refuses is
+  sent again once it changes, and *Connection* counts it.
+- **Checked** with invented notes and one Todoist account, in every direction described here.
+
 ## Syncing without the cloud
 
 *[Tagged Sync Pro](#tagged-sync-pro).*
@@ -1442,7 +1513,8 @@ stays where it is and is still preserved on every sync — new notes just no lon
 ## Limitations
 
 - Desktop only. Obsidian on mobile is unsupported.
-- One-way sync: reMarkable → Obsidian, and → Zotero and Readwise. Sync never changes, deletes,
+- One-way sync: reMarkable → Obsidian, and → Zotero and Readwise. Only the tasks go both ways, between
+  the note and [Todoist](#todoist). Sync never changes, deletes,
   moves, renames or re-tags anything on your tablet; [Send](#send-from-the-vault) adds a document to it,
   and clears away nothing but its own earlier copy of a vault file. A [Zotero send](#zotero) only
   ever adds.
@@ -1569,6 +1641,21 @@ request of its own.
   sent. Readwise's own terms apply — among them, a passage you highlight may count, without your
   name or notes, toward the popular highlights Readwise shows other readers of the same book.
 
+**Your Todoist account — only if you set it up** ([Todoist](#todoist),
+[Tagged Sync Pro](#tagged-sync-pro)):
+
+- **`api.todoist.com`** — with your own API token, every five minutes while Obsidian is open, shortly after
+  you change a synced note, and after each sync. The plugin sends the open tasks listed under Actions: their
+  words, due date and tags, and a link to the note that carries **the names of your vault, its folders and
+  the note**. Later it sends what changed on them. Todoist answers with the changes in your account, the
+  first time with all your open tasks, and with your list of projects. The plugin keeps only what belongs to
+  the tasks it sent, the id of your account and the project you chose. Your handwriting, page images and
+  the rest of the transcript are never sent there.
+
+  Off unless you switch on *Connect tasks to Todoist* and add a token; without Pro nothing is sent.
+  Todoist stores the tasks on servers in the U.S. under its own terms and
+  [privacy policy](https://www.todoist.com/privacy).
+
 **A transcription backend you choose yourself.** Which of these is contacted, if any, depends
 entirely on the backend selected in settings:
 
@@ -1639,8 +1726,8 @@ Four behaviours show up in Obsidian's automated plugin review, so they are spell
 
 - **Clipboard — write only.** The *Copy diagnostics* button in settings writes your plugin
   version, Obsidian version, platform, whether Apple Vision is available, the selected transcription
-  backend, a few transcription and text-layer counters, the number of mapped tags, how Zotero and Readwise are
-  set up and how much they hold (counts only, never a key, a token or a title), whether
+  backend, a few transcription and text-layer counters, the number of mapped tags, how Zotero, Readwise and Todoist are
+  set up and how much they hold (counts only, never a key, a token, a title or a task), whether
   [Actions](#actions-tasks-from-your-signs-pro) is on, how many signs its table has and whether your backend is
   measured for it, the last sync time and the last error to the clipboard, so you can paste them into a
   bug report. The last error can name a notebook or document — look before you paste it anywhere public. The plugin **never reads** your

@@ -37,6 +37,14 @@ workflow publishes the section as the GitHub release body. See
   already in your vault gives its tasks the next time it changes, or when you run *Re-transcribe this note*
   in its note. See
   [Actions on PDFs](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#actions-on-pdfs).
+- **Your handwritten tasks in Todoist (Pro).** Connect your Todoist account under *Todoist* in the settings,
+  with your own API token, and the open tasks under Actions go there with their due date, their tags as
+  labels and a link to the note. Tick, reword or reschedule a task on either side, and the other follows. A
+  task that leaves the note is completed in Todoist, never deleted. The plugin asks before it sends tasks
+  you already have, and a tag can narrow which ones go. The words of the tasks and the names of your vault, folders
+  and notes go to Todoist's servers in the U.S. Off by default. Not created by, affiliated with, or
+  supported by Todoist. See
+  [Todoist](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#todoist).
 - **A tag for every task (Pro).** Write one in the new field *Tag for every task*, such as `#task` if that is
   your global filter in Tasks, and every task under Actions gets it. A note takes it the next time its
   notebook changes.

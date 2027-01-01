@@ -190,7 +190,8 @@ note is written again, its tasks are listed again.
 ### Changes made in Obsidian or a task app
 
 Asked for by the user on 2026-12-29 (#316): the tasks have to work with a task app such as Todoist, both
-ways. The plugin has no connection of its own to any. It lets another plugin work on the lines, and
+ways. The plugin's own connection to Todoist is a spec of its own ([Todoist connection](todoist-connection.md)).
+For every other app it lets another plugin work on the lines, and
 keeps what that plugin, Tasks or the user puts there. Until then an id on a line stopped the note.
 
 - **Everything added to a line stays on it**: an id in any form, a tag, a link, a priority, a block id,
@@ -439,7 +440,8 @@ them. So the measurement runs in two steps.
 ## Out of scope
 
 - Guessing tasks from lines without a sign.
-- Calendars or task apps outside the vault (Apple Calendar, Reminders, Outlook, Todoist) and email.
+- Calendars or task apps outside the vault (Apple Calendar, Reminders, Outlook) and email. Todoist has a
+  [spec of its own](todoist-connection.md).
 - Kinds beyond open task and done: items that are not tasks (ideas, decisions), a cancelled status,
   a priority drawn before the sign. Own meanings are tags on tasks.
 - Follow-ups as a built-in meaning (a user adds them as a tag).
