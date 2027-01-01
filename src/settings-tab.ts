@@ -1673,7 +1673,7 @@ export class TaggedSyncSettingTab extends PluginSettingTab {
 				desc:
 					"The open tasks listed under Actions in your notes go to Todoist, with their due date, their tags as labels and a link to the note. " +
 					"A tick, new words, another date or a deletion in Todoist comes back into the note. A task that leaves the note is completed in Todoist, never deleted. " +
-					"The words of the tasks and the names of your vault and notes go to Todoist's servers in the U.S.; your handwriting and page images never leave this machine. " +
+					"The words of the tasks and the names of your vault, folders and notes go to Todoist's servers in the U.S.; your handwriting and page images never go there. " +
 					"Not created by, affiliated with, or supported by Todoist.",
 				control: { type: "toggle", key: "todoist.on", disabled: !pro },
 			},

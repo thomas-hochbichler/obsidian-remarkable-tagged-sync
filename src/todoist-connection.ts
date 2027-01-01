@@ -94,11 +94,15 @@ type TodoistChoice = Partial<Pick<TodoistSettings, "on" | "tag">>;
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
+/** The button that says no to the question. */
+const LATER_ONES = "Only later ones";
+
 /** The question before tasks that are in the notes already go to Todoist. */
 export function newTasksQuestion({ count, elsewhere }: NewTasks, tag: string | null): string {
 	const listed = `${plural(count, "open task", "open tasks")}${tag === null ? "" : ` with ${tag}`} ${count === 1 ? "is" : "are"} listed under Actions in your notes and not in Todoist yet.`;
 	const twice = elsewhere ? " Another Todoist plugin has left its id on some of them, so these would be in Todoist twice." : "";
-	return `${listed}${twice} Send ${count === 1 ? "it" : "them"} to Todoist? If not, only tasks that are added later go.`;
+	const fewer = tag === null && count > 1 ? ` To send only some of them, choose “${LATER_ONES}” and then name their tag under “Only tasks with this tag”.` : "";
+	return `${listed}${twice} Send ${count === 1 ? "it" : "them"} to Todoist? If not, only tasks that are added later go.${fewer}`;
 }
 
 export class TodoistConnection {
@@ -230,7 +234,7 @@ export class TodoistConnection {
 				const input = { state: data.todoistTasks, rows: Object.values(data.syncIndex.rows), vault, tag };
 				const found = await newTasks(input);
 				if (found.count > 0) {
-					const send = await this.host.ask("Send your open tasks to Todoist?", newTasksQuestion(found, tag), "Send", "Only later ones");
+					const send = await this.host.ask("Send your open tasks to Todoist?", newTasksQuestion(found, tag), "Send", LATER_ONES);
 					await newTasks({ ...input, rows: Object.values(data.syncIndex.rows) }, send ? "send" : "leave-out");
 				}
 			}

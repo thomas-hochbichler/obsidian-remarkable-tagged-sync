@@ -314,6 +314,10 @@ describe("what the connection remembers and says", () => {
 describe("the question before tasks go", () => {
 	it("names the number, the filter and another plugin's ids", () => {
 		expect(newTasksQuestion({ count: 1, elsewhere: false }, null)).toBe("1 open task is listed under Actions in your notes and not in Todoist yet. Send it to Todoist? If not, only tasks that are added later go.");
+		// Without a filter it says how to send fewer, as a whole vault can go with one click.
+		expect(newTasksQuestion({ count: 77, elsewhere: false }, null)).toBe(
+			"77 open tasks are listed under Actions in your notes and not in Todoist yet. Send them to Todoist? If not, only tasks that are added later go. To send only some of them, choose “Only later ones” and then name their tag under “Only tasks with this tag”.",
+		);
 		expect(newTasksQuestion({ count: 3, elsewhere: true }, "#work")).toBe(
 			"3 open tasks with #work are listed under Actions in your notes and not in Todoist yet. Another Todoist plugin has left its id on some of them, so these would be in Todoist twice. Send them to Todoist? If not, only tasks that are added later go.",
 		);

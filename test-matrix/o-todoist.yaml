@@ -235,6 +235,13 @@
       file: src/todoist-exchange.test.ts
       test: "a note that changes its place or loses its list > completes nothing when the user takes the whole list off, and all of it when the pages have no task any more"
 
+    - id: O2.18
+      scenario: A planner in PDF form and the margins of a book have an open and a done task each
+      expect: The open one of each would go to Todoist, as from a notebook
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Actions on PDFs (Pro, issue #317) > gives the Todoist connection the tasks of a planner and of a book's margin"
+
 - feature: O3
   name: Changes in Todoist reach the note
   code: src/todoist-tasks.ts
@@ -538,8 +545,8 @@
       test: "what the connection remembers and says > says what Todoist refused, in the singular too"
 
     - id: O5.15
-      scenario: The question comes for one task, and for three with a filter and another plugin's id
-      expect: It names number and filter, and warns that tasks would be there twice
+      scenario: The question comes for one task, for 77 without a filter, and for three with a filter and another plugin's id
+      expect: It names number and filter, says how to send fewer, and warns that tasks would be there twice
       layer: engine
       file: src/todoist-connection.test.ts
       test: "the question before tasks go > names the number, the filter and another plugin's ids"
