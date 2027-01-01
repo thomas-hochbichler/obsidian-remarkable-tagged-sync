@@ -53,7 +53,9 @@ vi.mock("./todoist-client", async (importOriginal) => ({
 				const refused = changes.filter((change) => todoist.refuseProject && change.kind === "add" && change.project !== null);
 				const taken = changes.filter((change) => !refused.includes(change));
 				todoist.added.push(...taken.flatMap((change) => (change.kind === "add" ? [change.title] : [])));
-				return { token: "1", full: false, tasks: [], taken: new Map(taken.map(({ id }) => [id, `t-${id}`])), refused: new Map(refused.map(({ id }) => [id, "NO"])) };
+				// A new task is in the answer that takes it, as with the real one.
+				const tasks = taken.flatMap((change) => (change.kind === "add" ? [{ id: `t-${change.id}`, title: change.title, due: change.due, rule: null, labels: change.labels, done: null, deleted: false }] : []));
+				return { token: "1", full: false, tasks, taken: new Map(taken.map(({ id }) => [id, `t-${id}`])), refused: new Map(refused.map(({ id }) => [id, "NO"])) };
 			},
 			task: async () => null,
 			account: async () => "me",

@@ -271,16 +271,16 @@ function refusal(changes: readonly { readonly change: TodoistChange }[]): string
 	return JSON.stringify(changes.map(({ change }) => ({ ...change, id: "" })));
 }
 
-/** A record once Todoist has taken a change: `task` is the id it named, `now` the task as its answer gives it, if it does. */
-export function landed(record: TaskRecord, { change, agreed }: Outgoing, task: string, now: TodoistTask | undefined): TaskRecord {
+/** A record once Todoist has taken a change: `now` is the task as its answer gives it, if it does. A new one always comes with it. */
+export function landed(record: TaskRecord, { change, agreed }: Outgoing, now: TodoistTask | undefined): TaskRecord {
 	if (change.kind === "add") {
 		const says: TaskSays = { title: change.title, due: change.due, done: false };
-		const made: TodoistTask = now ?? { id: task, title: change.title, due: change.due, rule: null, labels: change.labels, done: null, deleted: false };
+		const made = now!; // looked up when the answer leaves it out
 		return {
 			kind: "sent",
 			line: record.line,
 			...(record.gone ? { gone: true } : {}),
-			task,
+			task: made.id,
 			note: says,
 			todoist: { ...says, title: made.title },
 			labels: change.labels,

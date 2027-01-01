@@ -182,6 +182,15 @@ async function goOver(input: ExchangeInput): Promise<{ queued: Queued[]; changed
 	return { queued, changed };
 }
 
+/**
+ * A new task whose id Todoist gave to one that was deleted since: sent once more under an id of its own, the
+ * same on every computer. Null for any other, and for one whose line is gone, which nobody misses.
+ */
+function addedAgain(record: TaskRecord, now: TodoistTask | undefined): TaskRecord | null {
+	if (record.kind !== "adding" || record.gone || now?.deleted !== true) return null;
+	return { ...record, add: { ...record.add, id: `${record.add.id} ${now.id}` } };
+}
+
 /** Sends changes and notes in the records what became of each. True when the project for new tasks was refused. */
 async function sendAll(input: ExchangeInput, queued: readonly Queued[]): Promise<boolean> {
 	const { client, state } = input;
@@ -201,8 +210,11 @@ async function sendAll(input: ExchangeInput, queued: readonly Queued[]): Promise
 		};
 		for (const { queued: item, id } of batch) {
 			const task = answer.taken.get(id);
-			if (task !== undefined) update(item, (record) => landed(record, item, task, byId.get(task)));
-			else if (answer.refused.has(id)) projectGone = (await turnedDown(input, item, queued, update)) || projectGone;
+			if (task !== undefined) {
+				// A new task the answer does not list is one Todoist knew already: it may be done or deleted by now.
+				const now = byId.get(task) ?? (item.change.kind === "add" ? await lookUp(client, task) : undefined);
+				update(item, (record) => addedAgain(record, now) ?? landed(record, item, now));
+			} else if (answer.refused.has(id)) projectGone = (await turnedDown(input, item, queued, update)) || projectGone;
 		}
 		await takeIn(input, answer);
 		await input.save();
