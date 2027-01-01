@@ -441,6 +441,27 @@
       file: src/todoist-exchange.test.ts
       test: "when something goes wrong > sends more changes than one request takes in several"
 
+    - id: O4.15
+      scenario: A task is deleted in Todoist, then the plugin is removed and installed again, twice over
+      expect: The task is made again in Todoist, and its line stays in the note
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > makes a task again that was deleted there before the records were lost, as often as that happens, and keeps its line"
+
+    - id: O4.16
+      scenario: One task is moved and another done in Todoist, then the plugin is removed and installed again
+      expect: No second task, and the new day and the tick come into the note
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > takes over what became of a task that is still there when the records were lost"
+
+    - id: O4.17
+      scenario: The answer to a new task is lost, then it is deleted in Todoist and its line goes from the note
+      expect: The task is not made again
+      layer: engine
+      file: src/todoist-exchange.test.ts
+      test: "when something goes wrong > does not make a task again that was deleted there when its line has gone too"
+
 - feature: O5
   name: When the plugin exchanges tasks with Todoist, and what it asks
   code: src/todoist-connection.ts
