@@ -198,6 +198,14 @@ describe("the What's new tab", () => {
 		expect(text.join(" ")).toContain("This is off too until you turn it on.");
 	});
 
+	it("says what goes to Todoist, and that Todoist has no part in it", async () => {
+		const { leaf } = await news();
+		const text = content(leaf).allText().join(" ");
+		expect(text).toContain("the names of your vault, folders and notes go to Todoist's servers in the U.S.");
+		// Todoist's condition for a paid plugin (docs/specs/todoist-connection.md).
+		expect(text).toContain("Not created by, affiliated with, or supported by Todoist.");
+	});
+
 	it("turns Notebook background on with the sync that draws it, and then leads to its settings", async () => {
 		const { made, leaf } = await news();
 		const synced: unknown[] = [];
@@ -322,8 +330,8 @@ describe("the What's new tab", () => {
 		const opened: string[] = [];
 		vi.stubGlobal("window", { open: (url: string) => opened.push(url) });
 		const { leaf } = await news();
-		for (const text of ["Read about templates", "Read about Actions"]) buttons(leaf).find((el) => el.text === text)!.dispatch("click");
-		expect(opened).toEqual([expect.stringMatching(/#notebook-background-pro$/), expect.stringMatching(/#actions-tasks-from-your-signs-pro$/)]);
+		for (const text of ["Read about templates", "Read about Actions", "Read about Todoist"]) buttons(leaf).find((el) => el.text === text)!.dispatch("click");
+		expect(opened).toEqual([expect.stringMatching(/#notebook-background-pro$/), expect.stringMatching(/#actions-tasks-from-your-signs-pro$/), expect.stringMatching(/#todoist$/)]);
 		expect(find(content(leaf), (el) => el.tag === "a").map((el) => el.attributes.href)).toEqual([expect.stringMatching(/CHANGELOG\.md$/)]);
 	});
 });

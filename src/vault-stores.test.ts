@@ -3,6 +3,7 @@ import { asApp, asVault, FakeApp, FakeVault } from "../tests/stubs/fake-obsidian
 import { type NoteFields, writeNote } from "./note-builder";
 import {
 	createAttachmentStore,
+	createExchangeVault,
 	createNoteStore,
 	ensureFolder,
 	resolveFolderCasing,
@@ -19,6 +20,28 @@ function vaultWith(paths: Record<string, string> = {}, platform: "macos" | "linu
 	for (const [path, content] of Object.entries(paths)) vault.seed(path, content);
 	return vault;
 }
+
+describe("the vault an exchange with Todoist works on", () => {
+	it("reads and changes a note in place, and leaves one that is not there alone", async () => {
+		const vault = vaultWith({ "Work/A.md": "old" });
+		const exchange = createExchangeVault(asVault(vault), () => true);
+		expect(exchange.name).toBe(vault.getName());
+		expect([await exchange.read("/Work//A.md"), await exchange.read("Work/B.md")]).toEqual(["old", null]);
+
+		await exchange.change("/Work//A.md", (content) => `${content} and new`);
+		const asked = vi.fn((content: string) => content);
+		await exchange.change("Work/B.md", asked);
+		expect(await exchange.read("Work/A.md")).toBe("old and new");
+		expect(asked).not.toHaveBeenCalled();
+	});
+
+	it("writes nothing once the plugin is turned off", async () => {
+		const vault = vaultWith({ "Work/A.md": "old" });
+		const exchange = createExchangeVault(asVault(vault), () => false);
+		await exchange.change("Work/A.md", () => "new");
+		expect(await exchange.read("Work/A.md")).toBe("old");
+	});
+});
 
 describe("ensureFolder", () => {
 	it("creates a folder that is not there yet", async () => {

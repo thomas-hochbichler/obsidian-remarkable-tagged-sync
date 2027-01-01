@@ -49,6 +49,7 @@ import {
 	type SyncProgress,
 } from "./sync-engine";
 import { mappingFingerprint, TagRouter } from "./tag-router";
+import { newTasks } from "./todoist-exchange";
 import { transcriptFingerprint } from "./transcript-store";
 import { OffOcrBackend } from "./off-ocr-backend";
 import { addTextLayer, type LayerReader } from "./text-layer";
@@ -7841,6 +7842,15 @@ describe("Actions on PDFs (Pro, issue #317)", () => {
 		await runSync({ ...deps, api: await planner("h2", { p1: "b" }), ocrBackend: reader([null]) }, index);
 		expect(record.mock.calls[1][0].pages).toMatchObject([{ embedPage: 2, notes: [{ key: "p1:page", text: "" }] }]);
 		expect(run.mock.calls[1][0].covered).toEqual([0, 2]);
+	});
+
+	it("gives the Todoist connection the tasks of a planner and of a book's margin", async () => {
+		for (const books of [{}, BOOKS]) {
+			const deps = depsOf(await planner("h1", { p0: "a", p2: "c" }), ["• Milch kaufen", "X Rechnung bezahlen"], books);
+			const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+			const vault = { name: "Vault", read: (path: string) => deps.noteStore.read(path), change: async () => {} };
+			expect(await newTasks({ state: { notes: {} }, rows: Object.values(index.rows), vault, tag: null })).toEqual({ count: 1, elsewhere: false });
+		}
 	});
 
 	/** The reader above, with margin notes read as `note`. */

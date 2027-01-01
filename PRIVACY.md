@@ -10,11 +10,11 @@ details: [IMPRESSUM.md](./IMPRESSUM.md).
 
 ## 1. What the plugin sends, and when
 
-### Your own accounts and devices: the reMarkable cloud, your tablet, a transcription backend, Zotero, Readwise
+### Your own accounts and devices: the reMarkable cloud, your tablet, a transcription backend, Zotero, Readwise, Todoist
 
 These are your own accounts, used on your instruction: the reMarkable cloud (or, with Pro, your
-tablet over your own network), any transcription backend you configure, and your Zotero library
-and your Readwise library if you connect them. They are described in detail in the README's
+tablet over your own network), any transcription backend you configure, and your Zotero library,
+your Readwise library and your Todoist account if you connect them. They are described in detail in the README's
 [Network use](./README.md#network-use) section, which is the authoritative list. Nothing there
 goes to me.
 
@@ -22,7 +22,24 @@ When you [send a file from your vault](./README.md#send-from-the-vault), the PDF
 a note, its text and the images it embeds — goes to your own reMarkable account, or, with Pro, to
 your tablet over your own network. Nothing of it goes to me.
 
-### The licence check — the only call added by Tagged Sync Pro
+### Todoist — only if you connect it
+
+With *Connect tasks to Todoist* switched on and your own API token added, the plugin exchanges tasks with
+**`api.todoist.com`**. It is off at first.
+
+| | |
+|---|---|
+| **What is sent** | the open tasks listed under Actions in your notes, or only those with the tag you name: their words, due date and tags, and a link to the note with the names of your vault, its folders and the note. Later, what changes on them |
+| **What is not sent** | your handwriting, page images, the rest of a transcript, and tasks you typed into other notes |
+| **What comes back** | the changes in your Todoist account, the first time all its open tasks, its list of projects, and your user record, to tell which account the token belongs to |
+| **What the plugin keeps** | in `data.json`: the task lines of your notes as last compared; for each task it sent, Todoist's id, its words, due date, labels and state; the id of your account, a fingerprint of the token (never the token) and how far it has read; the project and the tag you chose. Everything else in the answers is dropped |
+| **When** | every five minutes while Obsidian is open, shortly after you change a synced note, and after each sync |
+| **Where it goes** | to Todoist's servers in the United States, under [Todoist's own privacy policy](https://www.todoist.com/privacy). You hold that account yourself; nothing of it reaches me |
+| **How to end it** | switch it off, and nothing more is sent. The tasks already in Todoist stay there until you delete them, and you can revoke the token in Todoist |
+
+Tagged Sync is not created by, affiliated with, or supported by Todoist.
+
+### The licence check
 
 If, and only if, you use a paid feature, the plugin contacts **`polar.sh`** to check that your
 licence key is valid.
@@ -61,7 +78,7 @@ Your licence key, the activation id, the date of the last successful check, the 
 and its signature are stored in the plugin's `data.json`, inside your vault, next to the reMarkable device token that
 is already there — as is your Zotero API key, if you set one up, and the record of what you sent
 from the vault: the file's path in your vault, the document's id on the tablet, its name there and
-the date. Your Readwise access token is not in that file: it sits in Obsidian's Keychain on each computer, encrypted by your operating system, and is never synced. That file is yours. If your vault is synced, the file travels with it — which is
+the date. So is the record of the tasks you sent to Todoist, if you connect it. Your Readwise access token and your Todoist API token are not in that file: they sit in Obsidian's Keychain on each computer, encrypted by your operating system, and are never synced. That file is yours. If your vault is synced, the file travels with it — which is
 intended, because one vault is one activation.
 
 ## 3. What I store when you buy
@@ -123,7 +140,7 @@ system.
   leaves it only to that same backend, and — with Zotero write-back — into your own Zotero
   library, or a group library you switched on: margin notes as annotation comments, pages you
   added as notes; and — with *Push highlights to Readwise* — into your own Readwise library: the
-  highlighted sentences, margin notes and pages you added, as text, each with a link back to its page that names your vault. The render carries its text layer, so the transcript goes along with it. See the
+  highlighted sentences, margin notes and pages you added, as text, each with a link back to its page that names your vault; and — with *Connect tasks to Todoist* — into your own Todoist account: the words of your open tasks, each with a link that names your vault, its folders and the note. The render carries its text layer, so the transcript goes along with it. See the
   README.
 
-*Last updated: 2026-11-16.*
+*Last updated: 2027-01-01.*

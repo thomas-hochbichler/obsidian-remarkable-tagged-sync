@@ -19,6 +19,7 @@ export const RELEASE_VIEW_TYPES: Record<ReleaseTab, string> = {
 const REPOSITORY_URL = "https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync";
 const BACKGROUND_GUIDE_URL = `${REPOSITORY_URL}#notebook-background-pro`;
 const ACTIONS_GUIDE_URL = `${REPOSITORY_URL}#actions-tasks-from-your-signs-pro`;
+const TODOIST_GUIDE_URL = `${REPOSITORY_URL}#todoist`;
 const SETUP_GUIDE_URL = `${REPOSITORY_URL}#install-and-set-up`;
 const CHANGELOG_URL = `${REPOSITORY_URL}/blob/main/CHANGELOG.md`;
 
@@ -41,6 +42,11 @@ const CHANGE_TITLE = "New: change a task in the note";
 const CHANGE_INTRO =
 	"You can reword and reschedule a task under Actions now, and the note keeps updating. Your words stay until you change the line on the tablet, and your due date until the page names another day.";
 const DEADLINE_INTRO = 'Write "Deadline 30/12" above your tasks, and every task on the page without a date of its own is due that day.';
+const TODOIST_TITLE = "New: your handwritten tasks in Todoist";
+const TODOIST_INTRO =
+	"Connect your Todoist account under Todoist in the settings, and the open tasks under Actions go there, with their due date, their tags as labels and a link to the note. Tick, reword or reschedule a task on either side, and the other follows. A task that leaves the note is completed in Todoist, never deleted.";
+const TODOIST_TERMS =
+	"Part of Pro, and off until you turn it on. The words of the tasks and the names of your vault, folders and notes go to Todoist's servers in the U.S. Not created by, affiliated with, or supported by Todoist.";
 const ACTIONS_HERE_TITLE = "Will Actions work here?";
 const BACKGROUND_TITLE = "New: your template in the PDF ";
 const BACKGROUND_INTRO =
@@ -218,6 +224,11 @@ export class WhatsNewView extends ReleaseView {
 		page.createEl("h2", { text: CHANGE_TITLE });
 		page.createEl("p", { text: CHANGE_INTRO });
 		page.createEl("p", { text: DEADLINE_INTRO });
+
+		page.createEl("h2", { text: TODOIST_TITLE });
+		page.createEl("p", { text: TODOIST_INTRO });
+		page.createEl("p", { text: TODOIST_TERMS });
+		this.button(page.createDiv({ cls: "tagged-sync-release-bar" }), "Read about Todoist", () => window.open(TODOIST_GUIDE_URL));
 
 		page.createEl("h2", { text: ACTIONS_HERE_TITLE });
 		this.worksHereEl = page.createDiv();

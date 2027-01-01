@@ -11,6 +11,7 @@ import type { AttachmentStore } from "./attachment-writer";
 import type { NoteStore } from "./note-builder";
 import { readActions } from "./note-tasks";
 import type { TagFolderMap } from "./tag-router";
+import type { ExchangeVault } from "./todoist-exchange";
 
 export async function ensureFolder(vault: Vault, path: string): Promise<void> {
 	const p = normalizePath(path);
@@ -116,6 +117,23 @@ export function createNoteStore(app: App): NoteStore {
 			if (file) await app.fileManager.renameFile(file, normalizePath(toPath));
 		},
 		ensureFolder: (path) => ensureFolder(vault, path),
+	};
+}
+
+/** The vault as the Todoist exchange needs it. `mayWrite` is asked at every change: a plugin turned off writes nothing more. */
+export function createExchangeVault(vault: Vault, mayWrite: () => boolean): ExchangeVault {
+	return {
+		get name() {
+			return vault.getName();
+		},
+		read: async (path) => {
+			const file = vault.getFileByPath(normalizePath(path));
+			return file ? await vault.read(file) : null;
+		},
+		change: async (path, change) => {
+			const file = vault.getFileByPath(normalizePath(path));
+			if (file && mayWrite()) await vault.process(file, change);
+		},
 	};
 }
 

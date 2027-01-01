@@ -179,7 +179,7 @@
       test: "the What's new tab > carries its own off switch"
 
     - id: H12.25
-      scenario: Read about templates and Read about Actions are pressed, and the link to all changes read
+      scenario: Read about templates, Read about Actions and Read about Todoist are pressed, and the link to all changes read
       expect: Each README section opens in the browser; the link leads to the changelog
       layer: vault
       file: src/whats-new-view.test.ts
@@ -226,3 +226,10 @@
       layer: vault
       file: src/whats-new-view.test.ts
       test: "the What's new tab > leads a vault without Pro from Notebook background to Pro, and turns nothing on"
+
+    - id: H12.32
+      scenario: The user reads the section on the Todoist connection
+      expect: It names what goes to Todoist and carries the sentence Todoist asks for
+      layer: vault
+      file: src/whats-new-view.test.ts
+      test: "the What's new tab > says what goes to Todoist, and that Todoist has no part in it"
