@@ -118,7 +118,9 @@ is said while all is well.
   which would move a recurring one on by two days. After a lost answer it goes again, and Todoist takes it
   once. The id of a new task follows from the note, the page and the words, so
   two computers that share the vault do not make it twice. (Checked live on 2026-12-30 with two clients and
-  one token.)
+  one token.) Todoist also says "ok" when the task it made for that id is done or deleted by now, and does not
+  list it. (Seen live on 2027-01-01.) So a new task missing from the answer is looked up, and a deleted one is
+  sent again under another id. That happens when the plugin's data was lost, as after a new install.
 - **Changes in a note go through the vault's own read-and-write step**, on the lines as they stand at that
   moment, never from a text read earlier or from an open editor. That was the fault of the plugin that deleted
   tasks. A line that is no longer there is not written.

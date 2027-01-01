@@ -559,6 +559,42 @@ describe("when something goes wrong", () => {
 		expect(todoist.held.size).toBe(2);
 	});
 
+	it("makes a task again that was deleted there before the records were lost, as often as that happens, and keeps its line", async () => {
+		const before = lines();
+		await exchange();
+		for (const id of ["t1", "t3"]) {
+			Object.assign(todoist.held.get(id)!, { deleted: true });
+			// The plugin was removed and installed again.
+			state = { notes: {} };
+			await exchange();
+			expect(todoist.open().sort()).toEqual(["call Ben", "order wood"]);
+			expect(lines()).toEqual(before);
+		}
+		todoist.sent.length = 0;
+		await exchange();
+		expect(todoist.sent).toEqual([]);
+	});
+
+	it("takes over what became of a task that is still there when the records were lost", async () => {
+		await exchange();
+		todoist.touch("call Ben", { due: "2027-01-12" });
+		todoist.close(todoist.named("order wood"));
+		state = { notes: {} };
+		await exchange();
+
+		expect(todoist.held.size).toBe(2);
+		expect(lines().slice(0, 2)).toEqual([task("call Ben", " #urgent 📅 2027-01-12"), `${done(task("order wood"))} ✅ 2027-01-07`]);
+	});
+
+	it("does not make a task again that was deleted there when its line has gone too", async () => {
+		todoist.loseAnswer = true;
+		await exchange();
+		Object.assign(todoist.held.get("t2")!, { deleted: true });
+		synced(...lines().filter((line) => !line.includes("order wood")));
+		await exchange();
+		expect(todoist.held.size).toBe(2);
+	});
+
 	it("does not take its own change for one made in Todoist when the answer leaves the task out", async () => {
 		await exchange();
 		todoist.silent = true;

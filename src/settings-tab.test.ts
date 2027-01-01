@@ -2079,7 +2079,8 @@ describe("the Todoist page", () => {
 				JSON.stringify({
 					sync_token: "1",
 					full_sync: false,
-					items: [],
+					// A new task is in the answer that takes it, as with the real one.
+					items: commands.filter(({ type }) => type === "item_add").map(({ uuid, args }) => ({ ...args, id: `t-${uuid}` })),
 					user: { id: answer.account ?? "me" },
 					projects: [
 						{ id: "p0", name: "Inbox", inbox_project: true },
