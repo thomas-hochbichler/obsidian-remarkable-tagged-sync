@@ -358,9 +358,9 @@
 	justify-content: flex-start;
 }
 
+/* No box of its own, so the note is an item of the row itself and can go without leaving a gap. */
 .setting-item.tagged-sync-sign-row .setting-item-info {
-	flex: 1 1 100%;
-	margin-inline-end: 0;
+	display: contents;
 }
 
 .setting-item.tagged-sync-sign-row .setting-item-name {
@@ -368,11 +368,12 @@
 }
 
 .setting-item.tagged-sync-sign-row .setting-item-description {
+	flex: 1 1 100%;
 	padding-top: 0;
 }
 
 /* A row with nothing to say has no second line at all. */
-.setting-item.tagged-sync-sign-row .setting-item-info:not(:has(.setting-item-description:not(:empty))) {
+.setting-item.tagged-sync-sign-row .setting-item-description:empty {
 	display: none;
 }
 
@@ -657,7 +658,7 @@
 .tagged-sync-release-steps li {
 	display: grid;
 	grid-template-columns: 28px 1fr;
-	column-gap: var(--size-4-3);
+	gap: 0 var(--size-4-3);
 	padding: var(--size-4-3) 0;
 	border-top: 1px solid var(--background-modifier-border);
 	counter-increment: tagged-sync-step;
