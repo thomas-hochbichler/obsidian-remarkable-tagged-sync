@@ -495,8 +495,9 @@ list that opens under its field. The default:
 - **One tag for all tasks** goes in the field *Tag for every task*, such as `#task` if that is your global
   filter in Tasks. A note takes it the next time its notebook changes.
 - **Checkboxes count, drawn or printed.** An empty box is an open task, a ticked or crossed one is
-  done. The transcript shows them as `☐` and `☑`, so Tasks lists each task once. If you changed the
-  table in version 1.13.0, it has no box rows: add them and pick the two boxes from the list.
+  done. The transcript shows them as `☐` and `☑`, so Tasks lists each task once. A table
+  from version 1.13 gets the two box rows once, your own table too. If your boxes are no tasks, remove the
+  rows, and they stay out.
 - A sign the list marks *Not measured*, or one it does not offer, may not survive the reading as
   reliably as the defaults.
 

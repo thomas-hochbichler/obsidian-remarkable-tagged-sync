@@ -48,8 +48,9 @@ because a follow-up and a task are not clearly apart for every user: "• @Ben �
 and `@Ben` stays in its text.
 
 The two boxes joined the default on 2026-12-29, for drawn and printed checkboxes alike. A table
-saved before that gets them once if it was never changed; a user's own table is left alone, and its
-owner can pick the boxes from the palette. With a box in the
+saved before that gets them once, the user's own too (decided by the user on 2027-01-02, after tasks
+beside boxes were missing in a vault whose table had been changed; before, such a table was left
+alone). A box row the user has keeps its meaning, and an emptied table stays empty. With a box in the
 table, the transcript shows such lines as `☐ text` and `☑ text` rather than Markdown checkboxes, so
 Tasks lists each task once, from the Actions section, where ticking is safe. Without a box in the
 table, drawn boxes stay Markdown checkboxes, exactly as today.

@@ -72,26 +72,26 @@ const BOXES: readonly string[] = [EMPTY_BOX, TICKED_BOX];
 /** The tag of an event. A page's deadline is not the day an event happens on. */
 export const EVENT_TAG = "#event";
 
-/** The default sign table of 1.13.0: bullet-journal notation, with the event circle as an open task tagged `#event`. */
-const JOURNAL_SIGNS: readonly SignRow[] = [
-	{ sign: "•", kind: "open", tag: null },
-	{ sign: "X", kind: "done", tag: null },
-	{ sign: "○", kind: "open", tag: EVENT_TAG },
-];
-
-/**
- * The sign table a vault has until the user writes their own (`TaggedSyncData.signTable`): the user's
- * bullet-journal notation, and the two boxes, so the printed checkboxes of a template count as they are.
- */
-export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
-	...JOURNAL_SIGNS,
+const BOX_ROWS: readonly SignRow[] = [
 	{ sign: EMPTY_BOX, kind: "open", tag: null },
 	{ sign: TICKED_BOX, kind: "done", tag: null },
 ];
 
-/** Whether a table is the default from before the boxes were in it, so its user never wrote their own. */
-export function isDefaultWithoutBoxes(table: readonly SignRow[]): boolean {
-	return table.length === JOURNAL_SIGNS.length && JOURNAL_SIGNS.every(({ sign, kind, tag }, at) => table[at].sign === sign && table[at].kind === kind && table[at].tag === tag);
+/**
+ * The sign table a vault has until the user writes their own (`TaggedSyncData.signTable`): the user's
+ * bullet-journal notation, with the event circle as an open task tagged `#event`, and the two boxes, so the
+ * printed checkboxes of a template count as they are.
+ */
+export const DEFAULT_SIGN_TABLE: readonly SignRow[] = [
+	{ sign: "•", kind: "open", tag: null },
+	{ sign: "X", kind: "done", tag: null },
+	{ sign: "○", kind: "open", tag: EVENT_TAG },
+	...BOX_ROWS,
+];
+
+/** A table from before the boxes were in the default, with the box rows it lacks. One emptied on purpose stays empty. */
+export function withBoxRows(table: readonly SignRow[]): readonly SignRow[] {
+	return table.length === 0 ? table : [...table, ...BOX_ROWS.filter(({ sign }) => !table.some((row) => row.sign === sign))];
 }
 
 /**

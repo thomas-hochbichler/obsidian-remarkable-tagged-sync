@@ -1118,7 +1118,7 @@ const askActionsReRead = (plugin: Plugin): Promise<void> => (plugin as unknown a
 describe("what both re-transcribe commands write the Actions block with", () => {
 	it("hands both commands the Actions settings and the clock a sync gets", async () => {
 		const table = [{ sign: "!", kind: "open", tag: "#wichtig" }];
-		const plugin = await pluginWith({ actions: true, signTable: table, actionsHeading: "Aufgaben", actionsTag: "#todoist", actionsInBooks: true, dateOrder: "month-first" });
+		const plugin = await pluginWith({ actions: true, signTable: table, boxSignsAdded: true, actionsHeading: "Aufgaben", actionsTag: "#todoist", actionsInBooks: true, dateOrder: "month-first" });
 		const expected = { on: false, dateOrder: "month-first", signTable: table, heading: "Aufgaben", tag: "#todoist", books: true };
 
 		await reTranscribeNote(plugin, await openNote(plugin, "n0.md"));
