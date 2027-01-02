@@ -9191,6 +9191,16 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] pack boxes en ROOM1C ${LINK} ✅ 2027-01-08\n- [ ] order paint ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
 
+	it("replaces the closest of two done tasks with the one read anew", async () => {
+		const first = await syncedOnce("root-twin-f", "• pack boxes for ROOMIC\n• pack bags for ROOMIC");
+		await edit(first.deps.noteStore, ...tick("pack boxes for ROOMIC"));
+		await edit(first.deps.noteStore, ...tick("pack bags for ROOMIC"));
+
+		await inkedAgain(first, "root-twin-f2", "X pack bags on ROOM10");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] pack bags on ROOM10 ${LINK} ✅ 2027-01-08\n- [x] pack boxes for ROOMIC ${LINK} ✅ 2027-01-08\n`);
+	});
+
 	it("keeps both done tasks when the number between them is another", async () => {
 		const first = await syncedOnce("root-twin-b", "X call Ann 14:00");
 

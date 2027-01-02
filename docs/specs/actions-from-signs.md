@@ -298,6 +298,14 @@ too, until it is read for Actions again.
 - A ticked item that matches nothing stays in the section as done, until an item close to it on its
   page is done too (from the tablet or ticked in Obsidian); then it goes. Nothing open hides. When its
   page is deleted, it loses its link and stands last: the number in the link becomes another page's.
+- Two done lines need less proof than a tick on its way to an open line (agreed with the user on
+  2027-01-02, after one task had left four done lines): a wrong pair hides nothing open. A new item the
+  tablet marks done, which matched nothing, takes the closest ticked item of its page that matched
+  nothing, when at most two fifths of the longer text differ, the numbers and the due date are the same,
+  and both stand in the same place among the matched lines. The place protects a line the reading
+  skipped. A digit inside a word ("ROOM10") counts as a letter, as readers swap the two; a word that
+  starts with a digit ("14:00") is a number. The close item that settles a ticked one left behind is
+  judged by numbers in that way too, and may still be only a letter or two off.
 - The edit check hashes the managed block without the task lines inside the Actions markers and what is
   indented beneath them, and matches those lines one by one with the ones written (stored on the row),
   each without its checkbox state and the done date Tasks adds: one too many is an edit, a line

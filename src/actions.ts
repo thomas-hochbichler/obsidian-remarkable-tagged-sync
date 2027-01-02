@@ -555,17 +555,55 @@ const NO_PAGE = Number.MAX_SAFE_INTEGER;
 
 const digitRuns = (text: string): string => (text.match(/\d+/gu) ?? []).join(" ");
 
+/** The numbers of a text: its words that start with a digit ("14:00", "3pm"). A digit inside a word ("ROOM10") may be a letter misread. */
+const numbers = (text: string): string => digitRuns(text.split(" ").filter((word) => /^[^\p{L}\p{N}]*\d/u.test(word)).join(" "));
+
+/** A line's words and due date, as two readings of it are compared. */
+interface Reading {
+	readonly text: string;
+	readonly due: string | null;
+}
+
+const otherDay = (a: Reading, b: Reading): boolean => a.due !== null && b.due !== null && a.due !== b.due;
+
 /**
  * Whether two readings of a page may be one line read twice: the same words, or a letter or two off --
- * at most two edits and at most a fifth of the longer text -- with the same digits and no two different
+ * at most two edits and at most a fifth of the longer text -- with the same `digits` and no two different
  * due dates. A re-reading after new ink elsewhere on the page can misread a letter; a changed number or
  * day is another task.
  */
-function near(a: { text: string; due: string | null }, b: { text: string; due: string | null }): boolean {
-	if (a.due !== null && b.due !== null && a.due !== b.due) return false;
-	if (digitRuns(a.text) !== digitRuns(b.text)) return false;
+function near(a: Reading, b: Reading, digits: (text: string) => string = digitRuns): boolean {
+	if (otherDay(a, b) || digits(a.text) !== digits(b.text)) return false;
 	const distance = levenshtein(a.text, b.text);
 	return distance <= 2 && distance <= 0.2 * Math.max(a.text.length, b.text.length);
+}
+
+/** How much of the longer text two readings of one done line may differ by. */
+const DONE_SHARE = 0.4;
+
+/**
+ * Pairs the lines the tablet marks done, of those no task took, with the ticked tasks no line took: the
+ * closest one of the page with the same numbers and day, up to {@link DONE_SHARE} off. That much is safe
+ * only between two done lines, as nothing open hides. The two must stand in the same place among the lines
+ * already `paired`: a line the reading skipped keeps its own tick for when it is read again.
+ */
+function donePairs(lines: readonly BlockLine[], previous: readonly MatchableLine[], paired: ReadonlyMap<BlockLine, MatchableLine>): Map<BlockLine, MatchableLine> {
+	const samePlace = (line: BlockLine, task: MatchableLine): boolean =>
+		[...paired].every(([other, its]) => other.page !== line.page || lines.indexOf(other) < lines.indexOf(line) === previous.indexOf(its) < previous.indexOf(task));
+	const taken = new Set<MatchableLine>(paired.values());
+	const found = new Map<BlockLine, MatchableLine>();
+	for (const line of lines) {
+		if (!line.done || paired.has(line)) continue;
+		const off = (task: MatchableLine): number => levenshtein(line.text, task.text) / Math.max(line.text.length, task.text.length);
+		const [closest] = previous
+			.filter((task) => task.tick !== null && !taken.has(task) && task.page === line.page && !otherDay(line, task) && numbers(line.text) === numbers(task.text))
+			.filter((task) => off(task) <= DONE_SHARE && samePlace(line, task))
+			.sort((a, b) => off(a) - off(b));
+		if (closest === undefined) continue;
+		found.set(line, closest);
+		taken.add(closest);
+	}
+	return found;
 }
 
 /**
@@ -683,7 +721,8 @@ export function movedActions(previous: string, tasks: readonly NoteTask[], moves
  * or two off. A tick turns the new line done and carries its done date to the end of the line; done wins,
  * so a line the tablet marks done stays done whatever the previous line said. A ticked line kept after its
  * words left its page (not `fresh`) gives its tick to no line, though it still stands in the way of one
- * read a letter off. A line rewritten on the tablet takes over the open task it was (`rewrittenPairs`).
+ * read a letter off. A line rewritten on the tablet takes over the open task it was (`rewrittenPairs`), and
+ * one the tablet marks done the ticked task it was, read with quite other words (`donePairs`).
  *
  * A ticked line that no new line takes stays as it was, after the new lines of its page: a tick is never
  * lost while Actions runs for the note -- until a line close to it on its page is done too, which says
@@ -709,14 +748,15 @@ function withPrevious(
 		lines.filter((line) => !paired.has(line)),
 		matchable.filter((line) => line.tick === null && !matched.has(line)),
 	);
+	const again = donePairs(lines, matchable, new Map([...paired, ...rewritten]));
 	const kept = lines.map((line) => {
-		const pair = paired.get(line) ?? rewritten.get(line);
+		const pair = paired.get(line) ?? rewritten.get(line) ?? again.get(line);
 		const own = pair === undefined ? line.line : withChanges(pair.task, line.line, rewritten.has(line));
 		const tick = pair?.tick ?? (line.done ? "" : null);
 		return { ...line, done: tick !== null, task: { line: tick === null ? own : ticked(own, tick), page: line.line, below: pair?.task.below ?? [] } };
 	});
-	const taken = new Set<PreviousLine>([...matched, ...rewritten.values()]);
-	const settled = (line: MatchableLine): boolean => reread(line.page) && kept.some((done) => done.done && done.page === line.page && near(done, line));
+	const taken = new Set<PreviousLine>([...matched, ...rewritten.values(), ...again.values()]);
+	const settled = (line: MatchableLine): boolean => reread(line.page) && kept.some((done) => done.done && done.page === line.page && near(done, line, numbers));
 	const stays = (line: PreviousLine): boolean => {
 		if (line.task.below.length > 0) return true;
 		if (line.text === null) return line.tick !== null;

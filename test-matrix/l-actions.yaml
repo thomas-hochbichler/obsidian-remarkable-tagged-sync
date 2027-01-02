@@ -655,6 +655,13 @@
       file: src/sync-engine.test.ts
       test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > drops a left-behind ticked line once its line, read with other digits, is done"
 
+    - id: L6.41
+      scenario: Two ticked tasks are both like one new done line, and the reading has no line for the other
+      expect: The new line replaces the closest of the two; the other one stays
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > replaces the closest of two done tasks with the one read anew"
+
 - feature: L7
   name: Due dates of the Actions block
   code: src/due-dates.ts
