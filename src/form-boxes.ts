@@ -4,6 +4,7 @@
 // all of them or only the open ones, however the page is shown (2026-12-29). The template says where the
 // boxes are and the scene where the ink is, so the lines get their boxes back by geometry.
 
+import { hashString } from "./note-builder";
 import type { RmPage, RmPoint, RmStroke } from "./rm-parser";
 
 interface Box {
@@ -20,6 +21,8 @@ const MAX_BOX_PX = 90;
 const SQUARE = 1.25;
 /** A stroke smaller than this share of the ink's height is a dot, and says nothing about its line. */
 const DOT = 0.5;
+/** A stroke smaller than this, in device pixels, is no part of a line's ink: the dot of an i may lie nearer the line above. */
+const INK_MIN_PX = 10;
 /** How far ink may lie outside a box and still be the mark in it, in box sizes. */
 const MARK_REACH = 0.25;
 /** How far above or below a box its writing may stand when no other box is near, in box sizes. */
@@ -69,15 +72,32 @@ function checkboxes({ shapes }: NonNullable<RmPage["background"]>): Box[] {
 	return boxes;
 }
 
+/** A handwritten line of a form. */
+export interface WrittenRow {
+	/** Whether the printed checkbox before the line holds ink; null for a line without one. */
+	readonly ticked: boolean | null;
+	/**
+	 * A hash of the pen strokes of the line, without the mark in its box: the same as long as nobody
+	 * writes on the line or erases from it, whatever a reader makes of it. Null for a line without a box,
+	 * as nothing says which strokes are its own.
+	 */
+	readonly ink: string | null;
+}
+
+/** {@link writtenRows}, as far as the boxes go. */
+export function writtenBoxes(page: RmPage, whole: RmPage = page): (boolean | null)[] | null {
+	return writtenRows(page, whole)?.map(({ ticked }) => ticked) ?? null;
+}
+
 /**
- * For each handwritten line of a page, from the top, whether the printed checkbox before it holds ink; null
- * for a line without one. Null for the page when that cannot be told: no box with writing beside it, lines
- * side by side, or squares that are written in.
+ * The handwritten lines of a page, from the top, each with the printed checkbox before it. Null for the
+ * page when that cannot be told: no box with writing beside it, lines side by side, or squares that are
+ * written in.
  *
  * `page` may hold one field of a form. Its boxes may stand in a narrow column of their own, which is then
  * another field, so both the boxes and the marks in them are looked for on the `whole` page.
  */
-export function writtenBoxes(page: RmPage, whole: RmPage = page): (boolean | null)[] | null {
+export function writtenRows(page: RmPage, whole: RmPage = page): WrittenRow[] | null {
 	const background = page.background;
 	if (background === undefined || background.pattern === true) return null;
 	const boxes = checkboxes(background);
@@ -104,11 +124,15 @@ export function writtenBoxes(page: RmPage, whole: RmPage = page): (boolean | nul
 	const lines = new Map<Box, Box>();
 	const loose: Box[] = [];
 	const add = (line: Box | undefined, box: Box): Box => (line === undefined ? { ...box } : around([line, box].flatMap(({ left, right, top, bottom }) => [{ x: left, y: top }, { x: right, y: bottom }])));
-	for (const { box, x, y } of writing) {
-		if (Math.max(box.right - box.left, heightOf(box)) < DOT * height) continue;
+	const sizeOf = (box: Box): number => Math.max(box.right - box.left, heightOf(box));
+	const inks = new Map<Box, string[]>();
+	for (const { stroke, box, x, y } of writing) {
 		const near = boxes
 			.filter((other) => reachable(other) && other.right <= x && Math.abs(middleOf(other) - y) <= reachOf(other, boxes))
 			.sort((a, b) => Math.abs(middleOf(a) - y) - Math.abs(middleOf(b) - y) || b.right - a.right)[0];
+		// By a size of its own, as the height of the ink moves with every line that is added to the page.
+		if (near !== undefined && sizeOf(box) >= INK_MIN_PX) inks.set(near, [...(inks.get(near) ?? []), stroke.points.map((point) => `${point.x},${point.y}`).join(" ")]);
+		if (sizeOf(box) < DOT * height) continue;
 		if (near === undefined) loose.push(box);
 		else lines.set(near, add(lines.get(near), box));
 	}
@@ -116,16 +140,20 @@ export function writtenBoxes(page: RmPage, whole: RmPage = page): (boolean | nul
 	// Writing over a box that is not its own, as over the squares of a grid.
 	if ([...lines].some(([own, line]) => boxes.some((box) => box.left > own.right && overlap(line, box)))) return null;
 
-	const rows: { top: number; bottom: number; ticked: boolean | null }[] = [...lines.keys()].map((box) => ({ top: box.top, bottom: box.bottom, ticked: holdsInk.has(box) }));
+	const inkOf = (box: Box): string | null => {
+		const strokes = inks.get(box);
+		return strokes === undefined ? null : hashString(strokes.sort().join("\n"));
+	};
+	const rows: (WrittenRow & { top: number; bottom: number })[] = [...lines.keys()].map((box) => ({ top: box.top, bottom: box.bottom, ticked: holdsInk.has(box), ink: inkOf(box) }));
 	for (const box of loose.sort((a, b) => middleOf(a) - middleOf(b))) {
 		const y = middleOf(box);
 		const same = rows.find((row) => y > row.top && y < row.bottom);
-		if (same === undefined) rows.push({ top: box.top, bottom: box.bottom, ticked: null });
+		if (same === undefined) rows.push({ top: box.top, bottom: box.bottom, ticked: null, ink: null });
 		else if (same.ticked !== null) return null;
 	}
 	rows.sort((a, b) => a.top - b.top);
 	const sideBySide = rows.some((row, i) => i > 0 && (row.top + row.bottom) / 2 < rows[i - 1].bottom);
-	return sideBySide ? null : rows.map(({ ticked }) => ticked);
+	return sideBySide ? null : rows.map(({ ticked, ink }) => ({ ticked, ink }));
 }
 
 function markedBox(stroke: RmStroke, boxes: readonly Box[]): Box | undefined {
@@ -149,7 +177,9 @@ function reachOf(box: Box, boxes: readonly Box[]): number {
 	return Math.min(Math.max(LINE_REACH * size, LINE_REACH_PX), ...steps.map((step) => step / 2));
 }
 
-const EMPTY = /^\s*(?:- \[ ?\]\s*)?$/u;
+const EMPTY = /^\s*(?:(?:- \[ ?\]|☐)\s*)?$/u;
+/** Whether a transcript's line holds nothing that was written: a blank one, or an empty box alone. */
+export const isEmptyLine = (line: string): boolean => EMPTY.test(line);
 /** A line that starts with a box or a sign: it is left as the reader wrote it. */
 const SIGNED = /^\s*(?:- \[|[Xx×]\s|[^\p{L}\p{N}\s-]+\s|[•○@#!?*><—✓✔☐☑])/u;
 

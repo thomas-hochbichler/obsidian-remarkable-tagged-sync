@@ -94,6 +94,9 @@ workflow publishes the section as the GitHub release body. See
 - **One done task no longer stands under Actions several times (Pro).** When a page is read again, the model
   can read a line with other words, or take the I in a name for a 1, and each reading left one more done
   line. The new line now replaces the old one. Another time or another number is still another task.
+- **A task you ticked in Obsidian or a task app no longer comes back open beside a printed checkbox (Pro)**
+  when the page is read again and the model reads the line differently. The plugin knows the line by your
+  pen strokes. This starts with the first sync that writes the note after the update.
 
 ## [1.13.2] - 2026-12-30
 

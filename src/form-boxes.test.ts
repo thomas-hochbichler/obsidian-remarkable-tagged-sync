@@ -1,7 +1,7 @@
 // The forms here are written for these tests. reMarkable's own files stay out of this public repo.
 
 import { describe, expect, it } from "vitest";
-import { withPrintedBoxes, writtenBoxes } from "./form-boxes";
+import { withPrintedBoxes, writtenBoxes, writtenRows } from "./form-boxes";
 import type { TemplateShape } from "./page-template";
 import type { RmPage, RmStroke } from "./rm-parser";
 
@@ -90,6 +90,31 @@ describe("writtenBoxes", () => {
 		expect(writtenBoxes(page(LIST, [word(-450, 100)], { pattern: true }))).toBeNull();
 		expect(writtenBoxes(page(LIST, []))).toBeNull();
 		expect(writtenBoxes(page(LIST, cross(-600, 100)))).toBeNull();
+	});
+});
+
+describe("writtenRows", () => {
+	const inks = (...strokes: RmStroke[]) => writtenRows(page(LIST, strokes))?.map(({ ink }) => ink);
+	const [first, second] = [[word(-450, 100), word(-200, 98)], [word(-450, 200)]];
+
+	it("gives a line the same ink when its box is ticked, its strokes come in another order, or larger writing is added below", () => {
+		const before = inks(...first, ...second)!;
+		expect(new Set(before).size).toBe(2);
+		expect(inks(...second, ...[...first].reverse(), ...cross(-600, 100))).toEqual(before);
+		const large = [stroke([-450, 250], [-300, 340]), stroke([-280, 250], [-100, 340]), stroke([-90, 250], [40, 340]), stroke([60, 250], [200, 340])];
+		expect(inks(...first, ...second, ...large)!.slice(0, 2)).toEqual(before);
+		// The dot of an i on the line below, nearer to this one.
+		expect(inks(...first, ...second, stroke([-300, 120], [-298, 122]))).toEqual(before);
+	});
+
+	it("gives a line another ink when a stroke is added to it, erased from it or changed", () => {
+		const [ink] = inks(...first)!;
+		for (const strokes of [[...first, word(100, 100)], [first[0]], [first[0], word(-200, 99)]]) expect(inks(...strokes)![0]).not.toBe(ink);
+	});
+
+	it("gives no ink to a line without a box, nor to one of dots alone", () => {
+		expect(inks(stroke([-450, 75], [-448, 77]))).toEqual([null]);
+		expect(writtenRows(page(LIST.slice(2), [word(-450, 60), word(-450, 200)]))).toEqual([{ ticked: null, ink: null }, { ticked: false, ink: expect.stringMatching(/^[0-9a-f]{8}$/) }]);
 	});
 });
 

@@ -1,4 +1,4 @@
-import { boxMarks, withPrintedBoxes, writtenBoxes } from "./form-boxes";
+import { boxMarks, isEmptyLine, withPrintedBoxes, writtenBoxes, writtenRows } from "./form-boxes";
 import { formFields,headingOf, printedHeadings } from "./form-fields";
 import { type OcrFraming, type OcrPageResult, type OcrResult, type RecognizeOptions, unitStatus } from "./ocr-backend";
 import { inkBounds, readableBackground } from "./page-rasterizer";
@@ -216,6 +216,40 @@ export function partText({ heading, beside, printed = [], boxes }: FieldPart, an
 	}
 	if (own !== "" && boxes !== undefined) own = withPrintedBoxes(own, boxes);
 	return own === "" || heading === undefined ? own : `## ${heading}\n${own}`;
+}
+
+/**
+ * For each line of a form's transcript, the ink it was read from (`WrittenRow.ink`); null where that
+ * cannot be told. Field by field, as {@link pageParts} reads the page: only where a field has as many lines
+ * as were written in it, and its heading stands on the page once.
+ */
+export function lineInks(page: RmPage | null, text: string): (string | null)[] {
+	const lines = text.split("\n");
+	const inks = lines.map((): string | null => null);
+	if (page === null) return inks;
+	const written = new Map<string, (string | null)[] | null>();
+	let field = "";
+	for (const part of pageParts(page, "page", { actions: true })) {
+		if (part.kind === "typed") return inks;
+		const twice = part.heading !== undefined && written.has(part.heading);
+		field = part.heading ?? field;
+		const before = twice ? null : written.get(field);
+		const rows = writtenRows(part.scene, page);
+		written.set(field, before === null || rows === null ? null : [...(before ?? []), ...rows.map(({ ink }) => ink)]);
+	}
+	const printed = printedHeadings(page);
+	const read = new Map<string, number[]>();
+	field = "";
+	for (const [at, line] of lines.entries()) {
+		const heading = headingOf(line, printed);
+		if (heading !== undefined) field = heading;
+		else if (!isEmptyLine(line)) read.set(field, [...(read.get(field) ?? []), at]);
+	}
+	for (const [heading, places] of read) {
+		const rows = written.get(heading);
+		if (rows?.length === places.length) places.forEach((at, row) => (inks[at] = rows[row]));
+	}
+	return inks;
 }
 
 /**
