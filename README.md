@@ -1170,7 +1170,7 @@ own stay in Todoist, and the plugin leaves them alone. Nothing reaches the table
    Left empty, every open task under Actions goes.
 4. Choose the project for new tasks, if it is not to be the Inbox.
 5. Switch on **Connect tasks to Todoist**. If open tasks are in your notes already, the plugin names their
-   number and asks whether they go too. With *Only later ones*, just the tasks added from then on go.
+   number and asks whether they go too. With *Only new tasks from now on*, just the tasks added later go.
 
 The plugin then exchanges changes by itself while Obsidian is open: every five minutes, shortly after you
 change a note, and after each sync. It needs no tablet for that. *Connection*, at the top of the *Todoist*

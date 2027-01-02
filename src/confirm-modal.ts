@@ -28,12 +28,15 @@ class ConfirmModal extends Modal {
 		this.titleEl.setText(this.titleText);
 		this.contentEl.createEl("p", { text: this.bodyText });
 		new Setting(this.contentEl)
-			.addButton((button) => button.setButtonText(this.options.cancelText ?? "Cancel").onClick(() => this.close()))
+			.addButton((button) => {
+				if (this.options.highlightCancel === true) button.setCta();
+				button.setButtonText(this.options.cancelText ?? "Cancel").onClick(() => this.close());
+			})
 			.addButton((button) => {
 				// A destructive button is never the call to action as well: where confirming is the risky
 				// answer, the highlighted button must not be the one a hurried click lands on.
 				if (this.options.destructive === true) button.setDestructive();
-				else button.setCta();
+				else if (this.options.highlightCancel !== true) button.setCta();
 				button.setButtonText(this.confirmText).onClick(() => {
 					this.confirmed = true;
 					this.close();
@@ -53,6 +56,8 @@ export interface ConfirmOptions {
 	readonly cancelText?: string;
 	/** Draws the confirming button as destructive instead of as the call to action. */
 	readonly destructive?: boolean;
+	/** Makes the other button the call to action: for a yes that deletes nothing, but that a hurried click must not give. */
+	readonly highlightCancel?: boolean;
 }
 
 /** Opens a {@link ConfirmModal} and resolves to the user's choice. */

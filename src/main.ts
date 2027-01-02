@@ -467,7 +467,7 @@ export default class TaggedSyncPlugin extends Plugin {
 			save: () => this.saveData(this.data),
 			busy: () => this.syncing,
 			unloaded: () => this.handOver.unloaded,
-			ask: (title, body, confirm, cancelText) => confirmDialog(this.app, title, body, confirm, { cancelText }),
+			ask: (title, body, confirm, cancelText) => confirmDialog(this.app, title, body, confirm, { cancelText, highlightCancel: true }),
 		});
 		this.settingTab = new TaggedSyncSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);

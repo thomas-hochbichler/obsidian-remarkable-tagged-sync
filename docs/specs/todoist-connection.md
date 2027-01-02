@@ -76,9 +76,11 @@ is said while all is well.
 - **Sign-in is an API token** the user copies from Todoist's settings, as with Readwise (decided by the user on
   2026-12-30, instead of a sign-in in the browser). It is kept in this computer's Keychain, never in the
   plugin's data, and each computer needs it once.
-- **Switching on asks** whether the open tasks already in the vault go too, and names their number. Without a
-  filter it also says how to send only some. On no, only new ones go. Switched off and on again, it asks again about those left out, which is the way to change one's
-  mind. A filter changed so that tasks already there would go asks the same question.
+- **Switching on asks** whether the open tasks already in the vault go too, and names their number, also on
+  the button that sends them. The highlighted button is the other one, as a hurried click put a whole vault
+  into the Inbox twice (decided by the user on 2027-01-02). Without a filter it also says how to send only
+  some. On no, only new ones go. Switched off and on again, it asks again about those left out, which is the
+  way to change one's mind. A filter changed so that tasks already there would go asks the same question.
 - **When another plugin's Todoist id stands on the lines**, the question says so first, as the tasks would be
   in Todoist twice.
 - **Switched off, without a token, or after Pro ended**: all tasks stay as they are on both sides. Connecting
