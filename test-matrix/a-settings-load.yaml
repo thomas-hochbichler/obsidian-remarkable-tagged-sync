@@ -247,11 +247,11 @@
       test: "migrateSettings > reads no record of the Actions question as not asked, and keeps one that it was"
 
     - id: A8.51
-      scenario: "data.json holds the default sign table 1.13.0 wrote out on every save; the same table again after its user took the boxes out; or a table with a row more, or with another tag"
-      expect: "The first gets the two box rows at its end; the second is kept without them, as they are offered once; the user's own tables are kept as they are"
+      scenario: "data.json holds the default sign table 1.13.0 wrote out on every save; the same table again after its user took the boxes out; a table with a row more, or with the empty box already in it; or an emptied table"
+      expect: "Each table gets the box rows it lacks at its end, once, and keeps the user's rows as they are; one whose user took the boxes out, and an emptied one, get none"
       layer: unit
       file: src/settings-store.test.ts
-      test: "migrateSettings > adds the two boxes to the untouched table of 1.13.0 once, and never to a table of the user's own"
+      test: "migrateSettings > adds the two boxes to a table of 1.13.0 once, the user's own too, and not to an emptied one"
 
     - id: A8.52
       scenario: "data.json holds no tag for every task, null, a number, an empty text, a word without its #, a tag with a space, one of digits only, or \"#todoist\""
