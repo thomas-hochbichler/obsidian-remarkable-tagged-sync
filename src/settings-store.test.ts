@@ -221,7 +221,7 @@ describe("migrateSettings", () => {
 			{ sign: "•", kind: "open", tag: null },
 			{ sign: "*", kind: "open", tag: null },
 		];
-		expect(migrateSettings({ signTable: twoOpen }, ENV).signTable).toEqual(twoOpen);
+		expect(migrateSettings({ signTable: twoOpen, boxSignsAdded: true }, ENV).signTable).toEqual(twoOpen);
 		expect(migrateSettings({ signTable: [] }, ENV).signTable).toEqual([]);
 
 		expect(migrateSettings({}, ENV).actionsHeading).toBe("Actions");
@@ -238,9 +238,10 @@ describe("migrateSettings", () => {
 		expect(migrateSettings({ actionsTag: "#todoist" }, ENV).actionsTag).toBe("#todoist");
 	});
 
-	// #319. 1.13.0 wrote its default table out on every save, so an untouched one gets the two boxes, once: a
-	// user who then takes them out again keeps them out. A table the user wrote is never added to.
-	it("adds the two boxes to the untouched table of 1.13.0 once, and never to a table of the user's own", () => {
+	// #319. A table from before the boxes were in the default gets them, once: a user who then takes them out
+	// again keeps them out. The user's own table too: on 2027-01-02 a tester with a row for "!" wrote tasks
+	// beside boxes, and none was listed.
+	it("adds the two boxes to a table of 1.13.0 once, the user's own too, and not to an emptied one", () => {
 		const old = [
 			{ sign: "•", kind: "open", tag: null },
 			{ sign: "X", kind: "done", tag: null },
@@ -250,10 +251,17 @@ describe("migrateSettings", () => {
 		expect(upgraded.signTable.map((row) => row.sign)).toEqual(["•", "X", "○", "☐", "☑"]);
 		expect(migrateSettings({ ...upgraded, signTable: old }, ENV).signTable).toEqual(old);
 
+		const empty = { sign: "☐", kind: "open", tag: null };
+		const ticked = { sign: "☑", kind: "done", tag: null };
 		const own = [...old, { sign: "@", kind: "open", tag: "#followup" }];
-		expect(migrateSettings({ signTable: own }, ENV).signTable).toEqual(own);
-		const retagged = old.map((row) => ({ ...row, tag: null }));
-		expect(migrateSettings({ signTable: retagged }, ENV).signTable).toEqual(retagged);
+		const added = migrateSettings({ signTable: own }, ENV);
+		expect(added.signTable).toEqual([...own, empty, ticked]);
+		expect(migrateSettings({ ...added, signTable: own }, ENV).signTable).toEqual(own);
+		// A box the user picked from the list keeps its meaning.
+		const shopping = { sign: "☐", kind: "open", tag: "#shopping" };
+		expect(migrateSettings({ signTable: [shopping, ...old] }, ENV).signTable).toEqual([shopping, ...old, ticked]);
+		// Emptied, it says that no sign makes a task.
+		expect(migrateSettings({ signTable: [] }, ENV).signTable).toEqual([]);
 	});
 
 	// Ticket 11: the question switching Actions on asks is asked once. A data.json without the record,

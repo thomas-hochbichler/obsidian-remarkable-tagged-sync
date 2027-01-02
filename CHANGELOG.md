@@ -73,9 +73,10 @@ workflow publishes the section as the GitHub release body. See
   and short handouts often count as pages to write on too. A planner already in your vault changes at its
   next change on the tablet; a link to one of its single handwritten notes then points at nothing. See
   [Planners and forms](https://github.com/thomas-hochbichler/obsidian-remarkable-tagged-sync/blob/main/README.md#planners-and-forms).
-- **The sign table starts with an empty and a ticked box too**, as an open and a done task. If you never
-  changed the table, the two rows are added once. A table of your own stays as it is; add the boxes from
-  the list under a sign's field.
+- **The sign table starts with an empty and a ticked box too**, as an open and a done task. The two
+  rows are added once to the table you have, also if you changed it; your own rows stay as they are. A
+  checkbox you drew becomes a task the next time its page is read. If you do not want that, remove the
+  two rows, and they stay out.
 
 ### Fixed
 

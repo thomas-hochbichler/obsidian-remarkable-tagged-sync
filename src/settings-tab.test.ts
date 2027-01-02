@@ -3176,7 +3176,7 @@ describe("help at the bottom", () => {
 			{ sign: "○", kind: "open", tag: "#event" },
 			{ sign: "!", kind: "open", tag: "#wichtig" },
 		];
-		expect(await copy({ actions: true, ocrBackend: "ollama", signTable: four })).toContain("Sign rows: 4");
+		expect(await copy({ actions: true, ocrBackend: "ollama", signTable: four, boxSignsAdded: true })).toContain("Sign rows: 4");
 		takeNotices();
 	});
 });
@@ -3362,7 +3362,7 @@ describe("the sign table and the Actions heading", () => {
 		expect(plugin.data.signTable).toEqual([{ sign: "•", kind: "open", tag: "#heute" }, { sign: "*", kind: "done", tag: null }, JOURNAL[2]]);
 
 		// Every palette sign in the table: the list has nothing to offer, and a sign of your own is typed.
-		const full = await tabWith({ ...TRIAL, signTable: ["•", "X", "○", "*", "!", "?", "@", "☐", "-"].map((sign) => ({ sign, kind: "open", tag: null })) });
+		const full = await tabWith({ ...TRIAL, signTable: ["•", "X", "○", "*", "!", "?", "@", "☐", "-"].map((sign) => ({ sign, kind: "open", tag: null })), boxSignsAdded: true });
 		const before = draw(full.tab);
 		signRow(before, 9).sign.type("☑");
 		await buttons(before, "Sign table")[0].click();
@@ -3494,6 +3494,7 @@ describe("the sign table and the Actions heading", () => {
 		const { plugin, tab } = await tabWith({
 			...TRIAL,
 			signTable: [...JOURNAL, { sign: "!", kind: "open", tag: null }, { sign: "☐", kind: "open", tag: null }, { sign: "->", kind: "done", tag: null }],
+			boxSignsAdded: true,
 		});
 		const drawn = draw(tab);
 		// A typed sign outside the palette stands in its field, and its list still offers the free signs.
