@@ -688,3 +688,17 @@
       layer: unit
       file: src/settings-tab.test.ts
       test: "the Todoist page > offers to start over only with the token of another account, and asks again then"
+
+    - id: O6.10
+      scenario: The question comes for two open tasks, and the highlighted button is clicked
+      expect: No old task goes, and the other button names how many it would send
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > highlights the answer that sends no old task, and names the number on the other (filter null)"
+
+    - id: O6.11
+      scenario: The question comes for the one open task the filter lets through, and the highlighted button is clicked
+      expect: It does not go, and the other button names one task
+      layer: unit
+      file: src/settings-tab.test.ts
+      test: "the Todoist page > highlights the answer that sends no old task, and names the number on the other (filter #work)"

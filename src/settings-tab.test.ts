@@ -2142,7 +2142,7 @@ describe("the Todoist page", () => {
 		toggle(drawn, "Connect tasks to Todoist").toggle(true);
 		await vi.waitFor(() => expect(modalLog).toHaveLength(1));
 		expect(stored().on).toBe(false);
-		expect(await press("Send")).toContain("2 open tasks are listed under Actions in your notes and not in Todoist yet.");
+		expect(await press("Send all 2 tasks")).toContain("2 open tasks are listed under Actions in your notes and not in Todoist yet.");
 
 		await vi.waitFor(() => expect(added).toEqual(["call Ben", "order wood"]));
 		await vi.waitFor(() => expect(entry(tab)).toEqual([expect.objectContaining({ value: "On", status: null })]));
@@ -2150,6 +2150,27 @@ describe("the Todoist page", () => {
 		// A toggle can report the value it has: no second question.
 		await tab.setControlValue("todoist.on", true);
 		expect(takeModals()).toEqual([]);
+	});
+
+	// On 2027-01-02 a hurried click on the highlighted "Send" put 76 old tasks into the Inbox.
+	it.each([
+		[null, "Send all 2 tasks"],
+		["#work", "Send 1 task"],
+	])("highlights the answer that sends no old task, and names the number on the other (filter %s)", async (tag, send) => {
+		const { drawn, added, stored } = await pageWith(set({ tag }));
+		takeSettings();
+		toggle(drawn, "Connect tasks to Todoist").toggle(true);
+		await vi.waitFor(() => expect(modalLog).toHaveLength(1));
+
+		const shown = takeSettings().flatMap((setting: Setting) => setting.buttons);
+		expect(shown.map((button: ButtonComponent) => [button.text, button.cta])).toEqual([
+			["Only new tasks from now on", true],
+			[send, false],
+		]);
+		await shown[0].click();
+		await vi.waitFor(() => expect(stored().on).toBe(true));
+		await settle();
+		expect(added).toEqual([]);
 	});
 
 	it("counts the tasks in Todoist on its line", async () => {
@@ -2233,7 +2254,7 @@ describe("the Todoist page", () => {
 		expect(added).toEqual([]);
 
 		void buttons(again, "Start over with this account")[0].click();
-		await press("Send");
+		await press("Send all 2 tasks");
 		await vi.waitFor(() => expect(added).toEqual(["call Ben", "order wood"]));
 		expect((plugin.data.todoistTasks as { account: string }).account).toBe("me");
 	});
