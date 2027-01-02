@@ -94,8 +94,8 @@ type TodoistChoice = Partial<Pick<TodoistSettings, "on" | "tag">>;
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
-/** The button that says no to the question. */
-const LATER_ONES = "Only later ones";
+/** The button that says no to the question, and the highlighted one: a whole vault must not go with a hurried click. */
+const LATER_ONES = "Only new tasks from now on";
 
 /** The question before tasks that are in the notes already go to Todoist. */
 export function newTasksQuestion({ count, elsewhere }: NewTasks, tag: string | null): string {
@@ -234,7 +234,8 @@ export class TodoistConnection {
 				const input = { state: data.todoistTasks, rows: Object.values(data.syncIndex.rows), vault, tag };
 				const found = await newTasks(input);
 				if (found.count > 0) {
-					const send = await this.host.ask("Send your open tasks to Todoist?", newTasksQuestion(found, tag), "Send", LATER_ONES);
+					const sendAll = found.count === 1 ? "Send 1 task" : `Send all ${found.count} tasks`;
+					const send = await this.host.ask("Send your open tasks to Todoist?", newTasksQuestion(found, tag), sendAll, LATER_ONES);
 					await newTasks({ ...input, rows: Object.values(data.syncIndex.rows) }, send ? "send" : "leave-out");
 				}
 			}
