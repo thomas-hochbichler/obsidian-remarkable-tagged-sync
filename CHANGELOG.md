@@ -12,6 +12,8 @@ workflow publishes the section as the GitHub release body. See
 
 ## [Unreleased]
 
+## [1.14.0] - 2027-01-02
+
 ### Added
 
 - **Actions reads the printed checkboxes of your templates (Pro).** Write beside a checkbox that a
