@@ -9178,6 +9178,68 @@ describe("Ticking in Obsidian (Pro, Actions spec ticket 05)", () => {
 		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] Mami anrufen bitte ${LINK}\n- [ ] Mamu anrufen bitte ${LINK}\n<!-- tagged-sync:actions-end -->`);
 	});
 
+	// A line crossed on the tablet is done whichever task it was, so the old line may be further off than for
+	// a tick that turns a line done, and a digit inside a word counts as a letter read off.
+	it("keeps one line for a done task read with other words and digits each time", async () => {
+		const first = await syncedOnce("root-twin-a", "• pack boxes for ROOMIC");
+		await edit(first.deps.noteStore, ...tick("pack boxes for ROOMIC"));
+		const second = await inkedAgain(first, "root-twin-a2", "X pack boxes on ROOM10");
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] pack boxes on ROOM10 ${LINK} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`);
+
+		await inkedThird(first, second.index, "root-twin-a3", "X pack boxes en ROOM1C\n• order paint");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] pack boxes en ROOM1C ${LINK} ✅ 2027-01-08\n- [ ] order paint ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	it("replaces the closest of two done tasks with the one read anew", async () => {
+		const first = await syncedOnce("root-twin-f", "• pack boxes for ROOMIC\n• pack bags for ROOMIC");
+		await edit(first.deps.noteStore, ...tick("pack boxes for ROOMIC"));
+		await edit(first.deps.noteStore, ...tick("pack bags for ROOMIC"));
+
+		await inkedAgain(first, "root-twin-f2", "X pack bags on ROOM10");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] pack bags on ROOM10 ${LINK} ✅ 2027-01-08\n- [x] pack boxes for ROOMIC ${LINK} ✅ 2027-01-08\n`);
+	});
+
+	it("keeps both done tasks when the number between them is another", async () => {
+		const first = await syncedOnce("root-twin-b", "X call Ann 14:00");
+
+		await inkedAgain(first, "root-twin-b2", "X call Ann 15:00");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] call Ann 15:00 ${LINK}\n- [x] call Ann 14:00 ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
+	it("leaves a line open that is open on the tablet and read with other digits", async () => {
+		const first = await syncedOnce("root-twin-c", "• pack boxes for ROOMIC");
+		await edit(first.deps.noteStore, ...tick("pack boxes for ROOMIC"));
+
+		await inkedAgain(first, "root-twin-c2", "• pack boxes for ROOM1C");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [ ] pack boxes for ROOM1C ${LINK}\n- [x] pack boxes for ROOMIC ${LINK} ✅ 2027-01-08\n`);
+	});
+
+	// A reading can skip a line once. Its tick, set in Obsidian only, must still be there when it comes back.
+	it("keeps the tick of a skipped line beside a done line like it", async () => {
+		const first = await syncedOnce("root-twin-d", "• call Anna back\n• order paint\nX call Ben back");
+		await edit(first.deps.noteStore, ...tick("call Anna back"));
+
+		await inkedAgain(first, "root-twin-d2", "• order paint\nX call Ben back\nX call Jan back");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(
+			`## Actions\n- [ ] order paint ${LINK}\n- [x] call Ben back ${LINK}\n- [x] call Jan back ${LINK}\n- [x] call Anna back ${LINK} ✅ 2027-01-08\n<!-- tagged-sync:actions-end -->`,
+		);
+	});
+
+	it("drops a left-behind ticked line once its line, read with other digits, is done", async () => {
+		const first = await syncedOnce("root-twin-e", "• pack boxes for ROOMIC");
+		await edit(first.deps.noteStore, ...tick("pack boxes for ROOMIC"));
+		const twice = await inkedAgain(first, "root-twin-e2", "• pack boxes for ROOM1C");
+
+		await inkedThird(first, twice.index, "root-twin-e3", "X pack boxes for ROOM1C");
+
+		expect(await first.deps.noteStore.read(NOTE)).toContain(`## Actions\n- [x] pack boxes for ROOM1C ${LINK}\n<!-- tagged-sync:actions-end -->`);
+	});
+
 	// Deleting a task line in the block says "this one is done for me": no edit, and it does not come
 	// back while its page shows the same words, or words a letter off.
 	it("does not count a deleted task line as an edit, and does not bring it back", async () => {

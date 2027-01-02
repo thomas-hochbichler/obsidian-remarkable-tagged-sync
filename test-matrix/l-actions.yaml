@@ -620,6 +620,48 @@
       file: src/sync-engine.test.ts
       test: "Faults the review of the Actions pull request found (#305) > keeps drawn boxes in the text of a page never read for Actions as they are"
 
+    - id: L6.36
+      scenario: A task ticked in Obsidian is then crossed on the tablet, and each new reading gives it other words and other digits inside a word
+      expect: One done line, with the newest words and the done date it had
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps one line for a done task read with other words and digits each time"
+
+    - id: L6.37
+      scenario: "A done line \"call Ann 14:00\" is followed by a reading with a done line \"call Ann 15:00\""
+      expect: Both done lines stay, as a number that stands alone is another task
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps both done tasks when the number between them is another"
+
+    - id: L6.38
+      scenario: A task ticked in Obsidian and open on the tablet is read with another digit inside a word
+      expect: The new line is open and the old one stays ticked; a tick goes to no open line on such a match
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > leaves a line open that is open on the tablet and read with other digits"
+
+    - id: L6.39
+      scenario: A reading skips a line ticked in Obsidian, while done lines like it stand further down the page, one of them new
+      expect: The skipped line keeps its tick and its done date
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > keeps the tick of a skipped line beside a done line like it"
+
+    - id: L6.40
+      scenario: A ticked line was left behind as its line was read with another digit inside a word; then the tablet marks that line done
+      expect: The left-behind line goes
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > drops a left-behind ticked line once its line, read with other digits, is done"
+
+    - id: L6.41
+      scenario: Two ticked tasks are both like one new done line, and the reading has no line for the other
+      expect: The new line replaces the closest of the two; the other one stays
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "Ticking in Obsidian (Pro, Actions spec ticket 05) > replaces the closest of two done tasks with the one read anew"
+
 - feature: L7
   name: Due dates of the Actions block
   code: src/due-dates.ts

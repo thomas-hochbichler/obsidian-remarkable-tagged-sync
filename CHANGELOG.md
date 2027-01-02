@@ -91,6 +91,9 @@ workflow publishes the section as the GitHub release body. See
   now read a second time too. Write a name after @ with a capital letter: "@anna" can lose its @.
 - **A line that starts with a tick (✓) is a done task now**, as one with a ticked box, while the ticked box is
   in your sign table. The model sometimes leaves out the box around a tick, and the task was missing.
+- **One done task no longer stands under Actions several times (Pro).** When a page is read again, the model
+  can read a line with other words, or take the I in a name for a 1, and each reading left one more done
+  line. The new line now replaces the old one. Another time or another number is still another task.
 
 ## [1.13.2] - 2026-12-30
 

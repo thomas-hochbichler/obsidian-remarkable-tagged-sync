@@ -664,6 +664,9 @@ overdue tasks and the day's own.
   when nothing else on the page is that close, the digits match and no other due date is named.
   Otherwise the ticked line stays as it was and the new line shows as open beside it; once you tick
   that one too, the old line goes.
+- **A task done on the tablet stays one line.** When the done sign or the ticked box is on the page, a new
+  reading may be further off, also in a digit inside a word, and still replaces the old line. Another time
+  or another number is another task.
 - **Deleting a task line is safe.** It does not count as an edit, and the task does not come back
   while its words stay on the page. Use it for a task that is done for you but still open on the
   tablet.
