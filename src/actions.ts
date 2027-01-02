@@ -7,7 +7,7 @@ import { dateField, type DateOrder, dayOf, deadlineField, dueDate, pageDeadline,
 import { dayLabel, headingOf, headingTag, printedHeadings } from "./form-fields";
 import { levenshtein } from "./levenshtein";
 import type { Entitlement } from "./licence-state";
-import { MEASURED_SIGNS } from "./llm-transcript";
+import { lineInks, MEASURED_SIGNS } from "./llm-transcript";
 import type { TranscriptPage } from "./note-builder";
 import { ACTIONS_BEGIN, ACTIONS_END, alike, dueOf, normal, type NoteTask, pageLink, relinked, replaceTasks, taskParts, ticked, tickOf, withChanges } from "./note-tasks";
 import type { RmPage } from "./rm-parser";
@@ -298,6 +298,8 @@ export interface ActionItem {
 	readonly embedPage: number;
 	/** The day the line's date words name, else the page's deadline, as `YYYY-MM-DD`; absent without either. */
 	readonly due?: string;
+	/** The ink the line was read from (`lineInks`); null where that cannot be told. */
+	readonly ink: string | null;
 }
 
 /** What the due dates of a run's items count from. */
@@ -355,7 +357,9 @@ export function actionItems(
 	const signed = (line: string): boolean => startsWithSign(table, line);
 	const items: ActionItem[] = [];
 	for (const page of pages) {
-		const written = underHeadings(page.text, scenes.filter(({ pageLabel }) => pageLabel === page.pageLabel).flatMap(({ scene }) => printedHeadings(scene)));
+		const scene = scenes.find(({ pageLabel }) => pageLabel === page.pageLabel)?.scene ?? null;
+		const inks = lineInks(scene, page.text);
+		const written = underHeadings(page.text, printedHeadings(scene));
 		// What stands in the field printed for a day is that day, and no line of the page beside it.
 		const inField = (label: "date" | "deadline") => written.find(({ line, heading }) => heading !== null && dayLabel(heading) === label && line.trim() !== "" && !signed(line));
 		const [dateLine, deadlineLine] = [inField("date"), inField("deadline")];
@@ -366,26 +370,26 @@ export function actionItems(
 		const year = seen ?? dayOf(dates.yearAnchor);
 		const anchor = (dateLine && dateField(dateLine.line, year, dates.order)) ?? writtenDate(lines, signed, year, dates.order) ?? seen;
 		const deadline = (deadlineLine && deadlineField(deadlineLine.line, anchor, year, dates.order)) ?? pageDeadline(lines, signed, anchor, year, dates.order);
-		for (const { line, heading } of written) {
+		for (const { line, heading, at } of written) {
 			const match = signedBy(table, line);
 			if (match === null || match.text === "" || STRUCK.test(match.text)) continue;
 			const { row, text } = match;
 			const named = dueDate(text, anchor, year, dates.order);
 			const due = named === undefined && row.tag !== EVENT_TAG ? deadline : (named ?? null);
 			const all = [row.tag, heading === null ? null : headingTag(heading), every].filter((tag) => tag !== null);
-			const tags = all.filter((tag, at) => all.findIndex((other) => other.toLowerCase() === tag.toLowerCase()) === at);
-			items.push({ kind: row.kind, text, tags, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }) });
+			const tags = all.filter((tag, i) => all.findIndex((other) => other.toLowerCase() === tag.toLowerCase()) === i);
+			items.push({ kind: row.kind, text, tags, pageLabel: page.pageLabel, embedPage: page.embedPage, ...(due === null ? {} : { due }), ink: inks[at] });
 		}
 	}
 	return items;
 }
 
-/** The lines of a page, each with the printed heading it stands under; the printed headings themselves are none. */
-function underHeadings(text: string, printed: readonly string[]): { line: string; heading: string | null }[] {
+/** The lines of a page, each with its place in the text and the printed heading it stands under; the printed headings themselves are none. */
+function underHeadings(text: string, printed: readonly string[]): { line: string; heading: string | null; at: number }[] {
 	let heading: string | null = null;
-	return text.split("\n").flatMap((line) => {
+	return text.split("\n").flatMap((line, at) => {
 		const own = headingOf(line, printed);
-		if (own === undefined) return [{ line, heading }];
+		if (own === undefined) return [{ line, heading, at }];
 		heading = own;
 		return [];
 	});
@@ -472,6 +476,8 @@ export interface RenderedActions {
 	readonly block: string;
 	/** The line its page alone gives for each task line of the block, in its order (`WrittenTasks.page`). */
 	readonly pageLines: string[];
+	/** The ink each task line was read from (`WrittenTasks.ink`), in the same order. */
+	readonly inks: string[];
 	readonly deleted: DeletedTask[];
 }
 
@@ -496,7 +502,7 @@ export function renderActions({ embedPath, items, previous, moves, reread, other
 		const tags = item.tags.map((tag) => ` ${tag}`).join("");
 		const due = item.due === undefined ? "" : ` 📅 ${item.due}`;
 		const line = `- [ ] ${item.text} ${pageLink(embedPath, item.embedPage, item.pageLabel)}${tags}${due}`;
-		return { page: item.embedPage, text: normal(item.text), due: item.due ?? null, line, done: item.kind === "done" };
+		return { page: item.embedPage, text: normal(item.text), due: item.due ?? null, line, done: item.kind === "done", ink: item.ink ?? "" };
 	});
 	// A deleted task is remembered while its page shows it, by the words read now, and while its page is
 	// not read again; once a reading of its page lacks it, it is forgotten.
@@ -510,12 +516,13 @@ export function renderActions({ embedPath, items, previous, moves, reread, other
 		reread,
 		fresh,
 	);
-	if (tasks.length === 0) return { block: "", pageLines: [], deleted: remembered };
+	if (tasks.length === 0) return { block: "", pageLines: [], inks: [], deleted: remembered };
 	// The line naming the pages the block does not cover (`otherPagesLine`) goes after the tasks, a blank
 	// line between: right under a task line, Markdown would read it as part of that task.
 	return {
 		block: [ACTIONS_BEGIN, `## ${heading}`, ...tasks.flatMap(({ line, below }) => [line, ...below]), ...(others === "" ? [] : ["", others]), ACTIONS_END].join("\n"),
 		pageLines: tasks.map(({ page }) => page),
+		inks: tasks.map(({ ink }) => ink ?? ""),
 		deleted: remembered,
 	};
 }
@@ -607,15 +614,22 @@ function donePairs(lines: readonly BlockLine[], previous: readonly MatchableLine
 }
 
 /**
- * Pairs new lines with earlier ones of the same page, each at most once. First the same words, the n-th
- * new line of a text with the n-th earlier one, in order. Then a line read a letter or two off (`near`),
- * only where the pair is each other's one close line among all still unpaired on the page (`rivals`,
- * the earlier lines that compete without being paired themselves): a wrong pair hides an open task.
+ * How much of the longer text two readings of the same ink may differ by. Past that they are two lines: the
+ * reader ran two lines into one and cut another in two, so the count was right and the places were not.
  */
-function pairs<E extends { readonly page: number; readonly text: string; readonly due?: string | null }>(
+const INK_SHARE = 0.6;
+
+/**
+ * Pairs new lines with earlier ones of the same page, each at most once. First the same words, the n-th
+ * new line of a text with the n-th earlier one, in order. Then the same ink, whatever it was read as. Then
+ * a line read a letter or two off (`near`), only where the pair is each other's one close line among all
+ * still unpaired on the page: a wrong pair hides an open task. `rivals` are earlier lines that stand in the
+ * way there, and are paired themselves by their ink alone.
+ */
+function pairs<E extends { readonly page: number; readonly text: string; readonly due?: string | null; readonly ink?: string }>(
 	lines: readonly BlockLine[],
 	earlier: readonly E[],
-	rivals: readonly { readonly page: number; readonly text: string; readonly due?: string | null }[] = [],
+	rivals: readonly E[] = [],
 ): Map<BlockLine, E> {
 	const paired = new Map<BlockLine, E>();
 	const taken = new Set<E>();
@@ -625,18 +639,27 @@ function pairs<E extends { readonly page: number; readonly text: string; readonl
 		paired.set(line, pair);
 		taken.add(pair);
 	}
+	const sameInk = (line: BlockLine, entry: E): boolean =>
+		entry.page === line.page && entry.ink === line.ink && levenshtein(entry.text, line.text) <= INK_SHARE * Math.max(entry.text.length, line.text.length);
+	for (const line of lines) {
+		if (line.ink === "" || paired.has(line)) continue;
+		const pair = [...earlier, ...rivals].find((candidate) => !taken.has(candidate) && sameInk(line, candidate));
+		if (pair === undefined) continue;
+		paired.set(line, pair);
+		taken.add(pair);
+	}
 	const view = (entry: { readonly text: string; readonly due?: string | null }) => ({ text: entry.text, due: entry.due ?? null });
 	const open = lines.filter((line) => !paired.has(line));
-	const others = [...earlier.filter((entry) => !taken.has(entry)), ...rivals];
-	// Judged on the lines as the first pass left them: two mutual pairs never share a line or an entry.
+	const others = [...earlier, ...rivals].filter((entry) => !taken.has(entry));
+	// Judged on the lines as the passes before left them: two mutual pairs never share a line or an entry.
 	for (const entry of others) {
-		if (!earlier.includes(entry as E)) continue;
+		if (!earlier.includes(entry)) continue;
 		const close = open.filter((line) => line.page === entry.page && near(view(line), view(entry)));
 		if (close.length !== 1) continue;
 		const [line] = close;
 		const competing = others.filter((other) => other.page === line.page && near(view(line), view(other)));
 		if (competing.length !== 1 || competing[0] !== entry) continue;
-		paired.set(line, entry as E);
+		paired.set(line, entry);
 	}
 	return paired;
 }
@@ -657,13 +680,17 @@ function rewrittenPairs(lines: readonly BlockLine[], earlier: readonly Matchable
 	return mutual;
 }
 
-/** A task line a page gives, without a tick: the page it links into, its words (`normal`), its due date, the line itself, and whether the tablet says it is done. */
+/**
+ * A task line a page gives, without a tick: the page it links into, its words (`normal`), its due date, the
+ * line itself, whether the tablet says it is done, and the ink it was read from ("" when not known).
+ */
 interface BlockLine {
 	readonly page: number;
 	readonly text: string;
 	readonly due: string | null;
 	readonly line: string;
 	readonly done: boolean;
+	readonly ink: string;
 }
 
 /**
@@ -678,6 +705,7 @@ interface PreviousLine {
 	readonly label: number;
 	readonly text: string | null;
 	readonly due: string | null;
+	readonly ink: string;
 	readonly task: NoteTask;
 	readonly tick: string | null;
 }
@@ -689,12 +717,13 @@ type MatchableLine = PreviousLine & { readonly text: string };
 function previousLine(task: NoteTask, moves: PageMoves): PreviousLine {
 	const tick = tickOf(task.line);
 	const { text, link, rest } = taskParts(task.page);
+	const ink = task.ink ?? "";
 	// Without a link, an earlier write found its page gone.
-	if (link === null) return { page: NO_PAGE, label: 0, text: null, due: null, task, tick };
+	if (link === null) return { page: NO_PAGE, label: 0, text: null, due: null, ink, task, tick };
 	const page = moves(link.page);
 	const moved = { ...task, line: relinked(task.line, link, page), page: relinked(task.page, link, page) };
-	if (page === null) return { page: NO_PAGE, label: 0, text: null, due: null, task: moved, tick };
-	return { page, label: link.label, text: normal(text), due: dueOf(rest), task: moved, tick };
+	if (page === null) return { page: NO_PAGE, label: 0, text: null, due: null, ink, task: moved, tick };
+	return { page, label: link.label, text: normal(text), due: dueOf(rest), ink, task: moved, tick };
 }
 
 /**
@@ -703,13 +732,13 @@ function previousLine(task: NoteTask, moves: PageMoves): PreviousLine {
  * stores names the pages by their new places, so a link left behind would be read against another page
  * once Actions runs again. `tasks` are the block's own (`noteTasks`).
  */
-export function movedActions(previous: string, tasks: readonly NoteTask[], moves: PageMoves): { block: string; pageLines: string[] } {
+export function movedActions(previous: string, tasks: readonly NoteTask[], moves: PageMoves): Pick<RenderedActions, "block" | "pageLines" | "inks"> {
 	const moved = tasks.map((task) => previousLine(task, moves).task);
 	const block = replaceTasks(
 		previous,
 		moved.map(({ line }) => line),
 	);
-	return { block, pageLines: moved.map(({ page }) => page) };
+	return { block, pageLines: moved.map(({ page }) => page), inks: moved.map(({ ink }) => ink ?? "") };
 }
 
 /**
@@ -717,11 +746,11 @@ export function movedActions(previous: string, tasks: readonly NoteTask[], moves
  * changed on it in the previous block, and the previous tasks that stay.
  *
  * A new line pairs with a previous task of its page (`pairs`): the same words first, equal lines in page
- * order, so the tick of the second of two equal lines goes to the second; then the same line read a letter
- * or two off. A tick turns the new line done and carries its done date to the end of the line; done wins,
- * so a line the tablet marks done stays done whatever the previous line said. A ticked line kept after its
- * words left its page (not `fresh`) gives its tick to no line, though it still stands in the way of one
- * read a letter off. A line rewritten on the tablet takes over the open task it was (`rewrittenPairs`), and
+ * order, so the tick of the second of two equal lines goes to the second; then the same ink; then the same
+ * line read a letter or two off. A tick turns the new line done and carries its done date to the end of the
+ * line; done wins, so a line the tablet marks done stays done whatever the previous line said. A ticked line
+ * kept after its words left its page (not `fresh`) gives its tick to no line but one of the same ink, though
+ * it still stands in the way of one read a letter off. A line rewritten on the tablet takes over the open task it was (`rewrittenPairs`), and
  * one the tablet marks done the ticked task it was, read with quite other words (`donePairs`).
  *
  * A ticked line that no new line takes stays as it was, after the new lines of its page: a tick is never
@@ -753,7 +782,7 @@ function withPrevious(
 		const pair = paired.get(line) ?? rewritten.get(line) ?? again.get(line);
 		const own = pair === undefined ? line.line : withChanges(pair.task, line.line, rewritten.has(line));
 		const tick = pair?.tick ?? (line.done ? "" : null);
-		return { ...line, done: tick !== null, task: { line: tick === null ? own : ticked(own, tick), page: line.line, below: pair?.task.below ?? [] } };
+		return { ...line, done: tick !== null, task: { line: tick === null ? own : ticked(own, tick), page: line.line, below: pair?.task.below ?? [], ink: line.ink || (pair?.ink ?? "") } };
 	});
 	const taken = new Set<PreviousLine>([...matched, ...rewritten.values(), ...again.values()]);
 	const settled = (line: MatchableLine): boolean => reread(line.page) && kept.some((done) => done.done && done.page === line.page && near(done, line, numbers));

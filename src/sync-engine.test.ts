@@ -10357,6 +10357,71 @@ describe("What a page's template prints is read for Actions (Pro)", () => {
 		expect(own).toContain(`- [x] Brot ${LINK}\n`);
 	});
 
+	describe("a task beside a printed box, known by its ink", () => {
+		const square = (x: number, y: number) => ({ type: "path", strokeWidth: 2, data: ["M", x, y, "L", x + 40, y, "L", x + 40, y + 40, "L", x, y + 40, "Z"] });
+		/** Boxes beside the lines of two pages, each page with ink of its own. */
+		const FORM = JSON.stringify({ items: [...[670, 1110, 1700, 1795].map((y) => square(150, y)), ...[450, 750, 885, 1010].map((y) => square(652, y))] });
+		const SIX_LINES = new Uint8Array(readFileSync("./test-fixtures/rmv6/weather-station-page1.rm"));
+		const FOUR_LINES = UNANCHORED_PAGE_BYTES;
+
+		/** The form, written on with `ink`; its second page is blank paper. */
+		function written(rootHash: string, ink: Uint8Array) {
+			const api = onTemplate(rootHash, "Blank", FORM, `hash-${rootHash}`, { ...FIRST, "page-a": `h-${rootHash}` });
+			api.raw.getHash.mockImplementation(async ({ id }: ItemRef) => (id === `${TEMPLATE}.template` ? new TextEncoder().encode(FORM) : ink));
+			return api;
+		}
+		/** The six lines as read, the first one as `first`. */
+		const six = (first: string, second = "- [ ] order paint") => [first, second, "- [ ] water plants", "- [ ] sweep floor", "Lager", "Hof"].join("\n");
+
+		/** Syncs the form, read as `page`, and ticks its first task in the note. */
+		async function ticked(rootHash: string, page: string, task: string) {
+			const deps = { ...baseDeps(written(rootHash, SIX_LINES), { sync: "Target" }), ocrBackend: scriptedPageBackend([page, "Text"]), actions: ON };
+			const { index } = await runSync(deps, EMPTY_SYNC_INDEX);
+			const note = (await deps.noteStore.read(NOTE))!;
+			expect(note).toContain(`- [ ] ${task} ${LINK}`);
+			await deps.noteStore.write(NOTE, note.replace(`- [ ] ${task} ${LINK}`, `- [x] ${task} ${LINK} ✅ 2026-01-02`));
+			const again = async (from: SyncIndex, root: string, page1: string, ink = SIX_LINES) => (await runSync({ ...deps, api: written(root, ink), ocrBackend: scriptedPageBackend([page1]) }, from)).index;
+			return { deps, index, again };
+		}
+
+		// The case of 2027-01-02: ticked in Todoist, still an empty box on the tablet, and read anew when a
+		// line was added below. It came back open, in the note and as a new task in Todoist.
+		it("keeps its tick though the box is empty on the tablet and the words and digits are read differently", async () => {
+			const { deps, index, again } = await ticked("root-ink-a", six("- [ ] pack boxes for ROOMIC"), "pack boxes for ROOMIC");
+
+			await again(index, "root-ink-a2", six("- [ ] pack boxes on ROOM10"));
+
+			expect(await tasksOf(deps)).toEqual(["- [x] pack boxes on ROOM10 ✅ 2026-01-02", "- [ ] order paint", "- [ ] water plants", "- [ ] sweep floor"]);
+		});
+
+		it("is open and a task of its own when its ink is another", async () => {
+			const { deps, index, again } = await ticked("root-ink-b", six("- [ ] pack boxes for ROOMIC"), "pack boxes for ROOMIC");
+
+			await again(index, "root-ink-b2", "- [ ] pack boxes on ROOM10\n- [ ] order paint\n- [ ] water plants\n- [ ] sweep floor", FOUR_LINES);
+
+			expect(await tasksOf(deps)).toEqual(["- [ ] pack boxes on ROOM10", "- [ ] order paint", "- [ ] water plants", "- [ ] sweep floor", "- [x] pack boxes for ROOMIC ✅ 2026-01-02"]);
+		});
+
+		it("gets its tick back when a reading skipped its line and the next one reads it differently", async () => {
+			const { deps, index, again } = await ticked("root-ink-c", six("- [ ] pack boxes for ROOMIC"), "pack boxes for ROOMIC");
+			const skipped = await again(index, "root-ink-c2", "- [ ] order paint\n- [ ] water plants\n- [ ] sweep floor\nLager\nHof");
+			expect(await tasksOf(deps)).toEqual(["- [ ] order paint", "- [ ] water plants", "- [ ] sweep floor", "- [x] pack boxes for ROOMIC ✅ 2026-01-02"]);
+
+			await again(skipped, "root-ink-c3", six("- [ ] pack boxes on ROOM10"));
+
+			expect(await tasksOf(deps)).toEqual(["- [x] pack boxes on ROOM10 ✅ 2026-01-02", "- [ ] order paint", "- [ ] water plants", "- [ ] sweep floor"]);
+		});
+
+		// The reader ran two lines into one and cut another in two: as many lines as written, each a place off.
+		it("gives its tick to no line with quite other words", async () => {
+			const { deps, index, again } = await ticked("root-ink-d", six("- [ ] pack boxes for ROOMIC"), "pack boxes for ROOMIC");
+
+			await again(index, "root-ink-d2", six("- [ ] call Anna", "- [ ] order paint"));
+
+			expect(await tasksOf(deps)).toEqual(["- [ ] call Anna", "- [ ] order paint", "- [ ] water plants", "- [ ] sweep floor", "- [x] pack boxes for ROOMIC ✅ 2026-01-02"]);
+		});
+	});
+
 	// The sentences about forms are no part of what a sync records, or every vault would be told that its
 	// pages were read with an earlier sign table.
 	it("names no page as read with an earlier sign table, neither for the template nor for the two box rows", async () => {

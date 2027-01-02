@@ -9,6 +9,7 @@ import { FIELDS_PAGE, FORM, FORM_PAGE, WRITTEN } from "../tests/support/form-pag
 import {
 	ACTIONS_TRANSCRIPTION_PROMPT,
 	isUnreachable,
+	lineInks,
 	LLM_MAX_PARALLELISM,
 	NOTE_TRANSCRIPTION_PROMPT,
 	pageCount,
@@ -398,6 +399,35 @@ describe("transcribePages over a page in parts", () => {
 
 		expect(onPage).toHaveBeenCalledTimes(1);
 		expect(result.pages?.[0].text).toBe("ink\n\ntyped line\n\nink");
+	});
+});
+
+describe("lineInks", () => {
+	const text = (words: string, y: number) => ({ kind: "text" as const, text: words, x: -600, y, size: 24, bold: true });
+	const box = (y: number) => ({ kind: "path" as const, lines: [[[-600, y], [-560, y], [-560, y + 40], [-600, y + 40], [-600, y]].map(([x, top]) => ({ x, y: top }))], width: 1, stroke: 0, fill: null });
+	const line = (y: number) => stroke([-500, y + 5], [-400, y + 35], [-200, y + 5]);
+	/** Two fields, one box in the first and two in the second, all with a line beside them. */
+	const fields = (...headings: [string, string]): RmPage => ({
+		...pageOf(line(100), line(400), line(500)),
+		background: { widthPx: 1404, shapes: [text(headings[0], 60), box(100), text(headings[1], 360), box(400), box(500)] },
+	});
+	const known = (page: RmPage | null, transcript: string) => lineInks(page, transcript).map((ink) => ink !== null);
+
+	it("gives each line of a field the ink beside its box, passing over headings, blank lines and empty boxes", () => {
+		const inks = lineInks(fields("Urgent", "Later"), "## Urgent\n- [ ] one\n\n## Later\n- [x] two\n- [ ]\n☐\nthree");
+		expect(inks.map((ink) => ink !== null)).toEqual([false, true, false, false, true, false, false, true]);
+		expect(new Set(inks).size).toBe(4);
+	});
+
+	it("gives a field none when it was read as more or fewer lines than are written in it, and the other fields theirs", () => {
+		expect(known(fields("Urgent", "Later"), "## Urgent\none\n## Later\ntwo three")).toEqual([false, true, false, false]);
+		expect(known(fields("Urgent", "Later"), "## Urgent\none\ntoo\n## Later\ntwo\nthree")).toEqual([false, false, false, false, true, true]);
+	});
+
+	it("gives none to fields of the same heading, to a page with typed text, and without a page or a template", () => {
+		expect(known(fields("Later", "Later"), "## Later\none\n## Later\ntwo\nthree")).not.toContain(true);
+		const typed = { ...fields("Urgent", "Later"), text: pageWithInkAndText("typed", [100, 200]).text };
+		for (const page of [typed, null, WRITTEN]) expect(known(page, "## Urgent\none")).toEqual([false, false]);
 	});
 });
 

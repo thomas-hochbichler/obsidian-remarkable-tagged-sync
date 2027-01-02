@@ -262,6 +262,13 @@ export interface SyncIndexRow {
 	 * when no line differs, as in every row written before the plugin kept such changes.
 	 */
 	actionsPageLines?: string[];
+	/**
+	 * The ink each of `actionsLines` was read from, in the same order: a hash of its pen strokes
+	 * (`lineInks`), so a task is known again whatever the next reading makes of it. "" for a line whose
+	 * strokes cannot be told, which is every line not written beside a printed checkbox. Absent when that
+	 * is all of them, and on rows written before it existed.
+	 */
+	actionsInks?: string[];
 	/** The tasks the user deleted from the block, kept out of every later write (`deletedTasks`). Absent for none. */
 	deletedTasks?: DeletedTask[];
 	/**
@@ -1786,13 +1793,13 @@ interface ActionsWriteInput {
 interface ActionsWrite {
 	readonly pages: TranscriptPage[] | null;
 	readonly actions: string;
-	readonly row: Pick<SyncIndexRow, "firstSeen" | "pagePrompts" | "yearAnchor" | "actionsLines" | "actionsPageLines" | "deletedTasks">;
+	readonly row: Pick<SyncIndexRow, "firstSeen" | "pagePrompts" | "yearAnchor" | "actionsLines" | "actionsPageLines" | "actionsInks" | "deletedTasks">;
 }
 
 /** The task lines the last write left in a row's note; none for a note without a row. */
 function writtenTasks(row: SyncIndexRow | undefined): WrittenTasks {
 	const note = row?.actionsLines ?? [];
-	return { note, page: row?.actionsPageLines ?? note };
+	return { note, page: row?.actionsPageLines ?? note, ink: row?.actionsInks };
 }
 
 /**
@@ -1860,7 +1867,7 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 	const kept = movedActions(previousBlock, previous.tasks, moves);
 	const actions = rendered !== null ? rendered.block : settings !== null || reading.readerDown ? kept.block : stoppedActions(kept.block, input.today);
 	const lines = taskLines(actions);
-	const { pageLines } = rendered ?? kept;
+	const { pageLines, inks } = rendered ?? kept;
 	const remembered = rendered?.deleted ?? deleted;
 	return {
 		// After the tasks are taken from them, on every page ever read for Actions: one kept with an earlier
@@ -1873,6 +1880,7 @@ function actionsWrite(reading: ActionsReading, input: ActionsWriteInput): Action
 			yearAnchor: tracked ? (seen.some((page) => page.day === null) ? yearAnchor : undefined) : input.previous?.yearAnchor,
 			actionsLines: lines.length === 0 ? undefined : lines,
 			actionsPageLines: pageLines.every((line, at) => line === lines[at]) ? undefined : pageLines,
+			actionsInks: inks.every((ink) => ink === "") ? undefined : inks,
 			deletedTasks: remembered.length === 0 ? undefined : remembered,
 		},
 	};

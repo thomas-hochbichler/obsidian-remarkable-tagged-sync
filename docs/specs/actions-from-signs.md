@@ -306,6 +306,15 @@ too, until it is read for Actions again.
   skipped. A digit inside a word ("ROOM10") counts as a letter, as readers swap the two; a word that
   starts with a digit ("14:00") is a number. The close item that settles a ticked one left behind is
   judged by numbers in that way too, and may still be only a letter or two off.
+- A line beside a printed checkbox is known by its ink (agreed with the user on 2027-01-02, for the task
+  ticked in Todoist that came back open). The row keeps a hash of the pen strokes of each such item,
+  without the mark in the box. An item with the same hash on the same page is the same item, after equal
+  words and before close ones: it keeps its tick and what was added to it, and shows the new words. It
+  counts only where the field has as many lines as were written in it, and where at most three fifths of
+  the longer text differ, which catches lines counted right and placed wrong. A line written on, moved or
+  written anew has another hash, and the rules by words apply. So do they on a page without printed
+  boxes, as no reader says which strokes a line is. A likeness of pictures (a perceptual hash) was looked
+  at and left: it cannot tell "14:00" from "15:00".
 - The edit check hashes the managed block without the task lines inside the Actions markers and what is
   indented beneath them, and matches those lines one by one with the ones written (stored on the row),
   each without its checkbox state and the done date Tasks adds: one too many is an edit, a line

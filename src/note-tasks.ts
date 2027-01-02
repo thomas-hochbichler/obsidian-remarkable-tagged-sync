@@ -182,15 +182,21 @@ export function alike(a: string, b: string, share: number): boolean {
 /**
  * The task lines a write left in a note, each without its tick: `note` as they stand there, and `page` as
  * the page alone gives them, in the same order. The two differ where the user or a task app changed a line.
+ * `ink` is the ink each was read from (`lineInks`), "" where that is not known; absent when it is for none.
  */
 export interface WrittenTasks {
 	readonly note: readonly string[];
 	readonly page: readonly string[];
+	readonly ink?: readonly string[];
 }
 
-/** A task line of the note as it stands now, the lines beneath it, and the line its page gave at the last write. */
+/**
+ * A task line of the note as it stands now, the lines beneath it, the line its page gave at the last write,
+ * and the ink that one was read from, where that is known.
+ */
 export interface NoteTask extends TaskGroup {
 	readonly page: string;
+	readonly ink?: string;
 }
 
 /** The tasks of a note's block against those last written into it. */
@@ -209,7 +215,10 @@ export function noteTasks(content: string, written: WrittenTasks): NoteTasks {
 	const found = counterparts(lines, written.note);
 	return {
 		// A line that was not written, or not by a version that recorded it, stands for itself.
-		tasks: groups.map((group, at) => ({ ...group, page: written.page[found[at] ?? -1] ?? lines[at] })),
+		tasks: groups.map((group, at) => {
+			const index = found[at] ?? -1;
+			return { ...group, page: written.page[index] ?? lines[at], ink: written.ink?.[index] };
+		}),
 		missing: written.page.filter((_, index) => !found.includes(index)),
 		added: found.includes(undefined),
 	};

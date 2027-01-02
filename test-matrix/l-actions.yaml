@@ -1828,6 +1828,76 @@
       file: src/form-boxes.test.ts
       test: "writtenBoxes > takes writing for the line of a small box it stands a little above or below"
 
+    - id: L11.54
+      scenario: "A task beside a printed box is ticked in the note and its box stays empty on the tablet; the page is read again and gives the line other words and digits"
+      expect: "One line, still ticked, with the new words and its done date"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > a task beside a printed box, known by its ink > keeps its tick though the box is empty on the tablet and the words and digits are read differently"
+
+    - id: L11.55
+      scenario: "The same, but the line was erased and another one is written in its place"
+      expect: "The new line is open; the old one stays ticked"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > a task beside a printed box, known by its ink > is open and a task of its own when its ink is another"
+
+    - id: L11.56
+      scenario: "A reading skips a ticked line beside a printed box; the next one reads it with other words and digits"
+      expect: "The line stays ticked through both, and stands there once"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > a task beside a printed box, known by its ink > gets its tick back when a reading skipped its line and the next one reads it differently"
+
+    - id: L11.57
+      scenario: "The reader gives as many lines as are written, but each a place off, so a line with quite other words stands where a ticked one was"
+      expect: "The line is open; the ticked one stays"
+      layer: engine
+      file: src/sync-engine.test.ts
+      test: "What a page's template prints is read for Actions (Pro) > a task beside a printed box, known by its ink > gives its tick to no line with quite other words"
+
+    - id: L11.58
+      scenario: "A box is ticked, the strokes come in another order, larger writing is added below, or a dot lies nearer to the line above"
+      expect: "The ink of each line stays the same"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenRows > gives a line the same ink when its box is ticked, its strokes come in another order, or larger writing is added below"
+
+    - id: L11.59
+      scenario: "A stroke is added to a line, erased from it or changed"
+      expect: "The line has another ink"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenRows > gives a line another ink when a stroke is added to it, erased from it or changed"
+
+    - id: L11.60
+      scenario: "A line stands above the first printed box; another has only a dot beside its box"
+      expect: "Neither has an ink, as nothing says which strokes are its"
+      layer: unit
+      file: src/form-boxes.test.ts
+      test: "writtenRows > gives no ink to a line without a box, nor to one of dots alone"
+
+    - id: L11.61
+      scenario: "A form with two fields is read with headings, blank lines and empty boxes between the lines"
+      expect: "Each line gets the ink beside its own box"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "lineInks > gives each line of a field the ink beside its box, passing over headings, blank lines and empty boxes"
+
+    - id: L11.62
+      scenario: "One field is read as more or fewer lines than are written in it"
+      expect: "Its lines get no ink; the other field's do"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "lineInks > gives a field none when it was read as more or fewer lines than are written in it, and the other fields theirs"
+
+    - id: L11.63
+      scenario: "Two fields have the same heading; a page has typed text, or no template"
+      expect: "No line gets an ink"
+      layer: unit
+      file: src/llm-transcript.test.ts
+      test: "lineInks > gives none to fields of the same heading, to a page with typed text, and without a page or a template"
+
 - feature: L12
   name: A task takes the printed heading it stands under as its tag
   code: src/form-fields.ts
