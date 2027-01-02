@@ -71,6 +71,8 @@ Every feature at a glance, Free against Pro. Most rows link to the section that 
 | [Notebook highlights from the tablet](#what-gets-synced) | ✓ | ✓ |
 | [EPUB books, with their own chapter names](#books-you-read-as-epub) | ✓ | ✓ |
 | [Tasks from the signs you draw, with due dates, for the Tasks plugin](#actions-tasks-from-your-signs-pro) | — | ✓ |
+| [Tasks from the checkboxes your template prints](#templates-with-checkboxes) | — | ✓ |
+| [Tasks from PDF planners and forms, and from the margins of books and articles](#actions-on-pdfs) | — | ✓ |
 | **Transcription backends** | | |
 | [Apple Vision — zero set-up on macOS](#apple-vision-macos) | ✓ | ✓ |
 | [A local server you run yourself (Ollama, LM Studio)](#a-local-server-you-run-yourself) | ✓ | ✓ |
@@ -755,10 +757,10 @@ Everything not listed here is free and stays free. These are paid:
   and the note's link to its Zotero item are free.
 - **[Pushing to Readwise](#readwise)** — your highlights and margin notes go into your Readwise
   library and come up in your Daily Review.
-- **[Actions](#actions-tasks-from-your-signs-pro)** — the tasks you mark on a handwritten page or
-  in a PDF planner with a sign, listed in its note after the transcript for the Tasks plugin, with due dates and your own
-  tags.
-  Measured only on the managed Qwen3-VL-8B model.
+- **[Actions](#actions-tasks-from-your-signs-pro)** — the tasks you mark with a sign, or write beside a
+  [checkbox your template prints](#templates-with-checkboxes), on a handwritten page or
+  [in a PDF](#actions-on-pdfs). They are listed in the note for the Tasks plugin, with due dates and
+  your own tags. Measured only on the managed Qwen3-VL-8B model.
 - **[The Todoist connection](#todoist)** — those tasks in your own Todoist account, and what you tick
   or change there back in the note.
 
