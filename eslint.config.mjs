@@ -86,6 +86,13 @@ export default defineConfig(
 		},
 	},
 	{
+		// The published preset switched this rule off in 0.5.0, the store scanner did not: with the nine
+		// disables gone as unused, the scorecard went from 5 Warnings (1.12.0) to 16 (1.13.2). On here,
+		// so that each `require` keeps its disable and a new one is seen before the store sees it.
+		files: ["**/*.ts"],
+		rules: { "@typescript-eslint/no-require-imports": "warn" },
+	},
+	{
 		rules: {
 			// The rule's own brand list, which the scanner uses, plus "reMarkable". A `brands` option
 			// replaces the defaults rather than adding to them, so a list of our own would flag names the
