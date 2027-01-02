@@ -19,6 +19,7 @@ import { Platform } from "obsidian";
 
 function nodeFs(): typeof import("fs") {
 	if (!Platform.isDesktop) throw new Error("Tagged Sync: reading a file by path is desktop-only");
+	// eslint-disable-next-line @typescript-eslint/no-require-imports -- Deliberate: see the file header.
 	const loaded: unknown = require("fs");
 	return loaded as typeof import("fs");
 }
